@@ -16,6 +16,8 @@ __all__ = [
     'notify_admins_about_pending_leads',
     'notify_admins_about_pending_lead',
     'notify_admins_about_attendance_correction',
+    'notify_admins_about_project_due_date_request',
+    'notify_employee_about_project_due_date_update',
     'check_push_receipts',
 ]
 
@@ -183,3 +185,108 @@ def notify_admins_about_attendance_correction(correction):
             body=body,
             data=data,
         )
+
+
+def notify_admins_about_project_due_date_request(extension_request):
+    """
+    Notifies active administrators and managers when an employee requests
+    a project due-date extension.
+    """
+    from apps.accounts.models import User
+    from .models import Notification
+
+    admin_qs = User.objects.filter(
+        role__in=[User.Role.ADMIN, User.Role.SUPER_ADMIN, User.Role.MANAGER],
+        is_active=True,
+    ).exclude(pk=extension_request.requested_by_id)
+
+    employee_name = extension_request.requested_by.get_full_name() or extension_request.requested_by.username
+    req_date = (
+        extension_request.requested_due_date.strftime('%d %b %Y')
+        if hasattr(extension_request.requested_due_date, 'strftime')
+        else str(extension_request.requested_due_date)
+    )
+    title = f"Due Date Extension: {extension_request.project.title[:60]}"
+    reason_snippet = (extension_request.reason or '').strip()[:100]
+    body = f"{employee_name} requested extension to {req_date}"
+    if reason_snippet:
+        body = f"{body}: {reason_snippet}"
+    data = {
+        'type': Notification.Type.PROJECT_DUE_DATE,
+        'project_id': extension_request.project_id,
+        'extension_request_id': extension_request.pk,
+        'employee_id': extension_request.requested_by_id,
+        'employee_name': employee_name,
+        'requested_due_date': extension_request.requested_due_date.isoformat(),
+    }
+
+    for admin in admin_qs:
+        create_notification(
+            recipient=admin,
+            notification_type=Notification.Type.PROJECT_DUE_DATE,
+            title=title,
+            body=body,
+            data=data,
+        )
+        send_push_to_user(
+            user=admin,
+            title=title,
+            body=body,
+            data=data,
+        )
+
+
+def notify_employee_about_project_due_date_update(
+    project,
+    *,
+    decision_label,
+    new_due_date=None,
+    previous_due_date=None,
+    note='',
+    actor=None,
+    extension_request_id=None,
+):
+    """
+    Notifies the assigned employee when management approves/rejects a due-date
+    extension request or directly adjusts a project's due date.
+    """
+    from .models import Notification
+
+    recipient = project.employee
+    if not recipient or not recipient.is_active:
+        return
+    if actor and actor.pk == recipient.pk:
+        return
+
+    new_str = new_due_date.strftime('%d %b %Y') if hasattr(new_due_date, 'strftime') else (str(new_due_date) if new_due_date else '')
+    title = f"Project Due Date {decision_label}: {project.title[:55]}"
+    parts = []
+    if new_str:
+        parts.append(f"Due date is now {new_str}.")
+    clean_note = (note or '').strip()[:120]
+    if clean_note:
+        parts.append(clean_note)
+    body = " ".join(parts) or f"Due date update for {project.title}."
+
+    data = {
+        'type': Notification.Type.PROJECT_DUE_DATE,
+        'project_id': project.pk,
+        'decision': decision_label,
+        'new_due_date': new_due_date.isoformat() if hasattr(new_due_date, 'isoformat') else None,
+        'previous_due_date': previous_due_date.isoformat() if hasattr(previous_due_date, 'isoformat') else None,
+        'extension_request_id': extension_request_id,
+    }
+
+    create_notification(
+        recipient=recipient,
+        notification_type=Notification.Type.PROJECT_DUE_DATE,
+        title=title,
+        body=body,
+        data=data,
+    )
+    send_push_to_user(
+        user=recipient,
+        title=title,
+        body=body,
+        data=data,
+    )

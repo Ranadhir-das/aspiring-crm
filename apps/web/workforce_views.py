@@ -24,7 +24,7 @@ from apps.leads.models import Lead
 from apps.leads.services import bulk_assign_leads
 from .forms import MANAGEMENT
 from .views import workspace, page, paginate, visible_leads
-from .models import (LeaveRequest, Attendance, Holiday, WorkReport, Project, ProjectWorkReport, Expense,
+from .models import (LeaveRequest, Attendance, Holiday, WorkReport, Project, ProjectDueDateExtensionRequest, ProjectWorkReport, Expense,
                      Payroll, PayrollQuery, AuditEvent, LeadCollaboration, LeadQualification,
                      Customer, Invoice, Payment, FEEDBACK, AttendanceCorrectionRequest)
 from .workforce_forms import (RegistrationForm, EmployeeForm, LeaveForm, ReportForm, HolidayForm,
@@ -971,7 +971,7 @@ def holiday_remove(request, pk):
 
 @workspace(employee=True)
 def projects(request):
-    from apps.web.project_services import format_minutes_to_duration
+    from apps.web.project_services import attach_due_date_request_summaries, format_minutes_to_duration
     base_query = (
         Project.objects.select_related('employee', 'created_by', 'assigned_by', 'reviewed_by')
         .annotate(
@@ -992,6 +992,12 @@ def projects(request):
     if priority_filter in dict(Project.Priority.choices):
         query = query.filter(priority=priority_filter)
 
+    extension_filter = request.GET.get('extension', '').strip().upper()
+    if extension_filter == 'PENDING':
+        query = query.filter(
+            due_date_requests__status=ProjectDueDateExtensionRequest.Status.PENDING
+        ).distinct()
+
     q = request.GET.get('q', '').strip()
     if q:
         query = query.filter(Q(title__icontains=q) | Q(description__icontains=q))
@@ -1005,6 +1011,10 @@ def projects(request):
         in_progress=Count('id', filter=Q(status__in=[Project.Status.STARTED, Project.Status.IN_PROGRESS])),
         completed=Count('id', filter=Q(status=Project.Status.COMPLETED)),
     )
+    pending_due_date_requests = ProjectDueDateExtensionRequest.objects.filter(
+        project__in=accessible_projects,
+        status=ProjectDueDateExtensionRequest.Status.PENDING,
+    ).count()
 
     # Calculate duration exclusively from ProjectWorkReport.duration_minutes
     accessible_pwr = ProjectWorkReport.objects.filter(project__in=accessible_projects)
@@ -1016,6 +1026,7 @@ def projects(request):
         'needs_changes': metrics_agg['needs_changes'] or 0,
         'in_progress': metrics_agg['in_progress'] or 0,
         'completed': metrics_agg['completed'] or 0,
+        'pending_due_date_requests': pending_due_date_requests,
         'total_duration_display': format_minutes_to_duration(total_minutes),
         'total_hours': round(total_minutes / 60.0, 1),
     }
@@ -1025,17 +1036,22 @@ def projects(request):
         if request.user.role in MANAGEMENT else []
     )
 
+    records_page = paginate(request, query)
+    attach_due_date_request_summaries(list(records_page.object_list))
+
     return page(
         request, 'projects', 'projects',
-        records=paginate(request, query),
+        records=records_page,
         metrics=metrics,
         status_filter=status_filter,
         emp_filter=emp_filter,
         priority_filter=priority_filter,
+        extension_filter=extension_filter,
         q=q,
         assignable_employees=assignable_employees,
         status_choices=Project.Status.choices,
         priority_choices=Project.Priority.choices,
+        today_iso=timezone.localdate().isoformat(),
     )
 
 
@@ -1084,6 +1100,44 @@ def project_detail(request, pk):
     can_reopen = is_management and project.status == Project.Status.COMPLETED
     self_review_blocked = is_management and project.status == Project.Status.PENDING_REVIEW and is_self and request.user.role != 'SUPER_ADMIN'
 
+    due_date_requests = list(
+        project.due_date_requests.select_related('requested_by', 'reviewed_by')
+        .order_by('-created_at', '-id')[:25]
+    )
+    pending_due_date_request = next(
+        (r for r in due_date_requests if r.status == ProjectDueDateExtensionRequest.Status.PENDING),
+        None,
+    )
+    can_request_due_date_extension = (
+        project.can_request_due_date_extension
+        and pending_due_date_request is None
+        and (project.employee_id == request.user.id or project.created_by_id == request.user.id)
+    )
+    can_cancel_due_date_request = (
+        pending_due_date_request is not None
+        and (pending_due_date_request.requested_by_id == request.user.id or is_management)
+    )
+    can_review_due_date_request = (
+        is_management
+        and project.can_request_due_date_extension
+        and pending_due_date_request is not None
+        and (pending_due_date_request.requested_by_id != request.user.id or request.user.role == 'SUPER_ADMIN')
+    )
+    due_date_self_review_blocked = (
+        is_management
+        and pending_due_date_request is not None
+        and pending_due_date_request.requested_by_id == request.user.id
+        and request.user.role != 'SUPER_ADMIN'
+    )
+    can_adjust_due_date = is_management and project.can_request_due_date_extension
+
+    today = timezone.localdate()
+    min_extension_date = (
+        max(today, project.due_date + timedelta(days=1)).isoformat()
+        if project.due_date
+        else today.isoformat()
+    )
+
     # Compute remaining characters for comments and reopen reasons based on AuditEvent.description (max 500)
     audit_desc_max = AuditEvent._meta.get_field('description').max_length or 500
     review_prefix_len = len(f'Management {request.user.username} reviewed project #{project.pk} (NEEDS_CHANGES): "')
@@ -1103,6 +1157,15 @@ def project_detail(request, pk):
         self_review_blocked=self_review_blocked,
         max_comment_length=max_comment_length,
         max_reason_length=max_reason_length,
+        due_date_requests=due_date_requests,
+        pending_due_date_request=pending_due_date_request,
+        can_request_due_date_extension=can_request_due_date_extension,
+        can_cancel_due_date_request=can_cancel_due_date_request,
+        can_review_due_date_request=can_review_due_date_request,
+        due_date_self_review_blocked=due_date_self_review_blocked,
+        can_adjust_due_date=can_adjust_due_date,
+        min_extension_date=min_extension_date,
+        today_iso=today.isoformat(),
     )
 
 
@@ -1253,6 +1316,124 @@ def project_update(request, pk):
         messages.success(request, f"Project status updated to {project.get_status_display()}.")
 
     return redirect('web:projects')
+
+
+@require_POST
+@workspace(employee=True)
+def project_due_date_request(request, pk):
+    from apps.web.project_services import request_project_due_date_extension
+
+    get_object_or_404(scoped(Project.objects.all(), request.user), pk=pk)
+    requested_due_date = request.POST.get('requested_due_date', '').strip()
+    reason = request.POST.get('reason', '').strip()
+
+    try:
+        ext_req = request_project_due_date_extension(
+            project_id=pk,
+            user=request.user,
+            requested_due_date=requested_due_date,
+            reason=reason,
+        )
+        messages.success(
+            request,
+            f"Due-date extension to {ext_req.requested_due_date.strftime('%d %b %Y')} requested for admin review.",
+        )
+    except (ValueError, PermissionError) as e:
+        messages.error(request, str(e))
+
+    if request.POST.get('next') == 'projects':
+        return redirect('web:projects')
+    return redirect('web:project-detail', pk=pk)
+
+
+@require_POST
+@workspace(employee=True)
+def project_due_date_cancel(request, pk, req_id):
+    from apps.web.project_services import cancel_project_due_date_extension
+
+    get_object_or_404(scoped(Project.objects.all(), request.user), pk=pk)
+    get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+
+    try:
+        cancel_project_due_date_extension(project_id=pk, request_id=req_id, user=request.user)
+        messages.info(request, "Due-date extension request cancelled.")
+    except (ValueError, PermissionError) as e:
+        messages.error(request, str(e))
+
+    if request.POST.get('next') == 'projects':
+        return redirect('web:projects')
+    return redirect('web:project-detail', pk=pk)
+
+
+@require_POST
+@workspace(management=True)
+def project_due_date_review(request, pk, req_id):
+    from apps.web.project_services import review_project_due_date_extension
+
+    get_object_or_404(Project, pk=pk)
+    get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+
+    action = request.POST.get('action', '').strip().upper()
+    approved_due_date = request.POST.get('approved_due_date', '').strip() or None
+    review_note = request.POST.get('review_note', '').strip()
+
+    try:
+        project, ext_req = review_project_due_date_extension(
+            project_id=pk,
+            request_id=req_id,
+            reviewer=request.user,
+            action=action,
+            approved_due_date=approved_due_date if action == 'APPROVE' else None,
+            review_note=review_note,
+        )
+        if ext_req.status == ProjectDueDateExtensionRequest.Status.APPROVED:
+            if ext_req.was_adjusted:
+                messages.success(
+                    request,
+                    f"Extension approved with adjusted due date: {project.due_date.strftime('%d %b %Y')}.",
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Due-date extension approved. New due date: {project.due_date.strftime('%d %b %Y')}.",
+                )
+        else:
+            messages.info(request, "Due-date extension request rejected.")
+    except (ValueError, PermissionError) as e:
+        messages.error(request, str(e))
+
+    if request.POST.get('next') == 'projects':
+        return redirect('web:projects')
+    return redirect('web:project-detail', pk=pk)
+
+
+@require_POST
+@workspace(management=True)
+def project_adjust_due_date(request, pk):
+    from apps.web.project_services import adjust_project_due_date
+
+    get_object_or_404(Project, pk=pk)
+    new_due_date = request.POST.get('due_date', '').strip()
+    reason = request.POST.get('reason', '').strip()
+
+    try:
+        project, resolved_req = adjust_project_due_date(
+            project_id=pk,
+            manager=request.user,
+            new_due_date=new_due_date,
+            reason=reason,
+        )
+        suffix = " (pending extension request resolved)" if resolved_req else ""
+        messages.success(
+            request,
+            f"Project due date updated to {project.due_date.strftime('%d %b %Y')}{suffix}.",
+        )
+    except (ValueError, PermissionError) as e:
+        messages.error(request, str(e))
+
+    if request.POST.get('next') == 'projects':
+        return redirect('web:projects')
+    return redirect('web:project-detail', pk=pk)
 
 
 def project_work_report_photo(request, pk):

@@ -15,6 +15,7 @@ class Notification(models.Model):
         PENDING_LEADS = 'PENDING_LEADS', 'Pending leads alert'
         ATTENDANCE_CORRECTION = 'ATTENDANCE_CORRECTION', 'Attendance correction request'
         WORK_REPORT_REMINDER = 'WORK_REPORT_REMINDER', 'Work report reminder'
+        PROJECT_DUE_DATE = 'PROJECT_DUE_DATE', 'Project due date update'
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                   related_name='notifications')

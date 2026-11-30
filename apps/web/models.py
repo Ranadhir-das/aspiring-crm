@@ -197,6 +197,10 @@ class Project(models.Model):
         return self.status in {self.Status.STARTED, self.Status.IN_PROGRESS, self.Status.NEEDS_CHANGES}
 
     @property
+    def can_request_due_date_extension(self):
+        return self.status not in {self.Status.COMPLETED, self.Status.CANCELLED}
+
+    @property
     def total_duration_minutes(self):
         """Returns total duration in minutes aggregated exclusively from ProjectWorkReport."""
         if hasattr(self, '_total_duration_minutes'):
@@ -264,6 +268,55 @@ class Project(models.Model):
             reopen_note += f": {reason}"
         self.review_comments = f"{self.review_comments}\n{reopen_note}".strip()
         self.save(update_fields=['status', 'completion_reviewed_at', 'review_comments', 'updated_at'])
+
+
+class ProjectDueDateExtensionRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending review'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+        CANCELLED = 'CANCELLED', 'Cancelled'
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='due_date_requests')
+    requested_by = models.ForeignKey(USER, on_delete=models.PROTECT, related_name='project_due_date_requests')
+    current_due_date = models.DateField(null=True, blank=True)
+    requested_due_date = models.DateField()
+    approved_due_date = models.DateField(null=True, blank=True)
+    reason = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reviewed_by = models.ForeignKey(
+        USER,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='reviewed_project_due_date_requests',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['project'],
+                condition=models.Q(status='PENDING'),
+                name='one_pending_due_date_req_per_project',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['project', 'status']),
+            models.Index(fields=['status', 'created_at']),
+            models.Index(fields=['requested_by', 'created_at']),
+        ]
+
+    @property
+    def was_adjusted(self):
+        return bool(self.approved_due_date and self.approved_due_date != self.requested_due_date)
+
+    def __str__(self):
+        return f"Due date request #{self.pk} for {self.project.title} -> {self.requested_due_date} ({self.status})"
 
 
 class ProjectWorkReport(models.Model):

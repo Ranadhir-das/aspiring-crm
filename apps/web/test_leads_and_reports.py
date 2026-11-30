@@ -411,7 +411,7 @@ class VisualEmployeeReportsTests(TestCase):
         self.assertContains(resp, 'id="sidebar-collapse-btn"')
         self.assertContains(resp, 'id="sidebar-rail-toggle"')
         self.assertContains(resp, 'id="sidebar-rail-tooltip"')
-        self.assertContains(resp, 'workspace.css?v=2')
+        self.assertContains(resp, 'workspace.css?v=3')
         self.assertContains(resp, 'crm.js?v=17')
         self.assertContains(resp, 'theme.js?v=15')
         self.assertContains(resp, 'employee-reports.css?v=4')

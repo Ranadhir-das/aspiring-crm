@@ -6,7 +6,7 @@
 <div class="page-heading">
   <div>
     <h1>Projects<span class="accent">.</span></h1>
-    <p>Departmental projects, assignment tracking, and completion review queue.</p>
+    <p>Departmental projects, assignment tracking, due-date extensions, and completion review queue.</p>
   </div>
   {% if can_manage %}
     <a class="button primary" href="{% url 'web:project-new' %}">＋ Assign project</a>
@@ -25,6 +25,13 @@
     <strong style="color: var(--warning, #d97706);">{{ metrics.pending_review }}</strong>
     <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">Awaiting management</span>
   </div>
+  <a class="metric metric-link {% if metrics.pending_due_date_requests %}has-alert{% endif %}" href="{% url 'web:projects' %}?extension=PENDING">
+    <div class="metric-top">Due Date Requests</div>
+    <strong style="color: var(--warning, #d97706);">{{ metrics.pending_due_date_requests }}</strong>
+    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">
+      {% if metrics.pending_due_date_requests %}Click to review queue{% else %}No pending extensions{% endif %}
+    </span>
+  </a>
   <div class="metric">
     <div class="metric-top">Needs Changes</div>
     <strong style="color: var(--danger, #dc2626);">{{ metrics.needs_changes }}</strong>
@@ -69,6 +76,13 @@
         <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
       </select>
     </div>
+    <div style="min-width: 175px;">
+      <label for="id_extension" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Due Date Queue</label>
+      <select id="id_extension" name="extension" onchange="this.form.submit()" style="width: 100%;">
+        <option value="">All Due Dates</option>
+        <option value="PENDING" {% if extension_filter == 'PENDING' %}selected{% endif %}>⏳ Extension Requested ({{ metrics.pending_due_date_requests }})</option>
+      </select>
+    </div>
     {% if can_manage and assignable_employees %}
     <div style="min-width: 160px;">
       <label for="id_employee" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Assigned Employee</label>
@@ -82,7 +96,7 @@
     {% endif %}
     <div style="display: flex; gap: 8px;">
       <button type="submit" class="button primary">Filter</button>
-      {% if q or status_filter or emp_filter or priority_filter %}
+      {% if q or status_filter or emp_filter or priority_filter or extension_filter %}
         <a class="button" href="{% url 'web:projects' %}">Reset</a>
       {% endif %}
     </div>
@@ -106,7 +120,7 @@
       </thead>
       <tbody>
         {% for project in records %}
-        <tr {% if project.status == 'PENDING_REVIEW' %}class="row-pending-review"{% endif %}>
+        <tr {% if project.status == 'PENDING_REVIEW' or project.pending_due_date_request_obj %}class="row-pending-review"{% endif %}>
           <td>
             <a href="{% url 'web:project-detail' project.pk %}" style="color: inherit; text-decoration: none;">
               <strong style="color: var(--accent, #3b82f6);">{{ project.title }}</strong>
@@ -128,10 +142,25 @@
           </td>
           <td>{% employee_link project.employee %}</td>
           <td>
-            {{ project.due_date|default:'—' }}
-            {% if project.is_overdue %}
-              <span class="badge rose" style="font-size: 0.7rem; display: block; width: fit-content;">Overdue</span>
-            {% endif %}
+            <div class="due-cell">
+              <span class="due-cell-date">{{ project.due_date|date:'d M Y'|default:'—' }}</span>
+              {% if project.is_overdue %}
+                <span class="badge rose" style="font-size: 0.7rem; width: fit-content;">Overdue</span>
+              {% endif %}
+              {% if project.pending_due_date_request_obj %}
+                <span class="due-ext-pill pending" title="{{ project.pending_due_date_request_obj.reason }}">
+                  ⏳ Ext. → {{ project.pending_due_date_request_obj.requested_due_date|date:'d M Y' }}
+                </span>
+              {% elif project.latest_due_date_request_obj %}
+                {% if project.latest_due_date_request_obj.status == 'APPROVED' %}
+                  <span class="due-ext-pill approved">
+                    ✓ {% if project.latest_due_date_request_obj.was_adjusted %}Adjusted{% else %}Extended{% endif %}
+                  </span>
+                {% elif project.latest_due_date_request_obj.status == 'REJECTED' %}
+                  <span class="due-ext-pill rejected">✕ Ext. Rejected</span>
+                {% endif %}
+              {% endif %}
+            </div>
           </td>
           <td style="white-space: nowrap; font-variant-numeric: tabular-nums;">
             {{ project.total_duration_minutes|minutes_to_duration }}
@@ -142,61 +171,110 @@
             </span>
           </td>
           <td style="text-align: right; white-space: nowrap;">
-            {% if can_manage %}
-              {% if project.status == 'PENDING_REVIEW' %}
-                <a class="button small primary" href="{% url 'web:project-detail' project.pk %}#review" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
-                  ⚡ Review
-                </a>
-              {% elif project.status == 'COMPLETED' %}
-                <a class="button small" href="{% url 'web:project-detail' project.pk %}#reopen">
-                  ↺ Reopen
-                </a>
+            <div class="project-row-actions">
+              {% if can_manage %}
+                {% if project.pending_due_date_request_obj %}
+                  {% if request.user.role == 'SUPER_ADMIN' or project.pending_due_date_request_obj.requested_by_id != request.user.pk %}
+                  <button
+                    type="button"
+                    class="button small primary"
+                    style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;"
+                    data-project-title="{{ project.title }}"
+                    data-current-due="{{ project.due_date|date:'Y-m-d'|default:'' }}"
+                    data-requested-due="{{ project.pending_due_date_request_obj.requested_due_date|date:'Y-m-d' }}"
+                    data-reason="{{ project.pending_due_date_request_obj.reason }}"
+                    data-requester="{{ project.pending_due_date_request_obj.requested_by.get_full_name|default:project.pending_due_date_request_obj.requested_by.username }}"
+                    data-action-url="{% url 'web:project-due-date-review' project.pk project.pending_due_date_request_obj.pk %}"
+                    onclick="openListReviewExtDialog(this)"
+                  >
+                    📅 Review Ext.
+                  </button>
+                  {% endif %}
+                {% elif project.can_request_due_date_extension %}
+                  <button
+                    type="button"
+                    class="button small"
+                    data-project-title="{{ project.title }}"
+                    data-current-due="{{ project.due_date|date:'Y-m-d'|default:'' }}"
+                    data-action-url="{% url 'web:project-adjust-due-date' project.pk %}"
+                    onclick="openListAdjustDueDialog(this)"
+                  >
+                    🗓️ Adjust Due
+                  </button>
+                {% endif %}
+                {% if project.status == 'PENDING_REVIEW' %}
+                  <a class="button small primary" href="{% url 'web:project-detail' project.pk %}#review" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+                    ⚡ Review
+                  </a>
+                {% elif project.status == 'COMPLETED' %}
+                  <a class="button small" href="{% url 'web:project-detail' project.pk %}#reopen">
+                    ↺ Reopen
+                  </a>
+                {% else %}
+                  <a class="button small" href="{% url 'web:project-detail' project.pk %}">
+                    Details ↗
+                  </a>
+                {% endif %}
               {% else %}
-                <a class="button small" href="{% url 'web:project-detail' project.pk %}">
-                  Details ↗
-                </a>
+                {% if project.can_request_due_date_extension %}
+                  {% if project.pending_due_date_request_obj %}
+                    <a class="button small" href="{% url 'web:project-detail' project.pk %}#due-date-history">
+                      ⏳ Pending Ext.
+                    </a>
+                  {% else %}
+                    <button
+                      type="button"
+                      class="button small"
+                      data-project-title="{{ project.title }}"
+                      data-current-due="{{ project.due_date|date:'Y-m-d'|default:'' }}"
+                      data-action-url="{% url 'web:project-due-date-request' project.pk %}"
+                      onclick="openListRequestExtDialog(this)"
+                    >
+                      📅 Extend Due
+                    </button>
+                  {% endif %}
+                {% endif %}
+                {% if project.status == 'COMPLETED' %}
+                  <span class="field-hint" style="color: var(--muted, #64748b);">Terminal (Completed)</span>
+                {% elif project.status == 'CANCELLED' %}
+                  <span class="field-hint" style="color: var(--muted, #64748b);">Terminal (Cancelled)</span>
+                {% elif project.status == 'PENDING_REVIEW' %}
+                  <span class="field-hint" style="color: var(--warning, #d97706);">Under review</span>
+                {% else %}
+                  <form method="post" action="{% url 'web:project-update' project.pk %}" style="display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end;">
+                    {% csrf_token %}
+                    <select name="status" aria-label="Project status" style="font-size: 0.8rem; padding: 4px 6px;">
+                      {% if project.status == 'ASSIGNED' %}
+                        <option value="ASSIGNED" selected>Assigned</option>
+                        <option value="STARTED">Started</option>
+                        <option value="IN_PROGRESS">In progress</option>
+                      {% elif project.status == 'STARTED' %}
+                        <option value="STARTED" selected>Started</option>
+                        <option value="IN_PROGRESS">In progress</option>
+                        <option value="PENDING_REVIEW">Request completion review</option>
+                      {% elif project.status == 'IN_PROGRESS' %}
+                        <option value="IN_PROGRESS" selected>In progress</option>
+                        <option value="PENDING_REVIEW">Request completion review</option>
+                      {% elif project.status == 'NEEDS_CHANGES' %}
+                        <option value="NEEDS_CHANGES" selected>Needs changes</option>
+                        <option value="IN_PROGRESS">In progress (fixing)</option>
+                        <option value="PENDING_REVIEW">Request completion review</option>
+                      {% elif project.status == 'ON_HOLD' %}
+                        <option value="ON_HOLD" selected>On hold</option>
+                      {% endif %}
+                    </select>
+                    <button class="button small">Save</button>
+                  </form>
+                {% endif %}
               {% endif %}
-            {% else %}
-              {% if project.status == 'COMPLETED' %}
-                <span class="field-hint" style="color: var(--muted, #64748b);">Terminal (Completed)</span>
-              {% elif project.status == 'CANCELLED' %}
-                <span class="field-hint" style="color: var(--muted, #64748b);">Terminal (Cancelled)</span>
-              {% elif project.status == 'PENDING_REVIEW' %}
-                <span class="field-hint" style="color: var(--warning, #d97706);">Under review</span>
-              {% else %}
-                <form method="post" action="{% url 'web:project-update' project.pk %}" style="display: flex; gap: 6px; align-items: center; justify-content: flex-end;">
-                  {% csrf_token %}
-                  <select name="status" aria-label="Project status" style="font-size: 0.8rem; padding: 4px 6px;">
-                    {% if project.status == 'ASSIGNED' %}
-                      <option value="ASSIGNED" selected>Assigned</option>
-                      <option value="STARTED">Started</option>
-                      <option value="IN_PROGRESS">In progress</option>
-                    {% elif project.status == 'STARTED' %}
-                      <option value="STARTED" selected>Started</option>
-                      <option value="IN_PROGRESS">In progress</option>
-                      <option value="PENDING_REVIEW">Request completion review</option>
-                    {% elif project.status == 'IN_PROGRESS' %}
-                      <option value="IN_PROGRESS" selected>In progress</option>
-                      <option value="PENDING_REVIEW">Request completion review</option>
-                    {% elif project.status == 'NEEDS_CHANGES' %}
-                      <option value="NEEDS_CHANGES" selected>Needs changes</option>
-                      <option value="IN_PROGRESS">In progress (fixing)</option>
-                      <option value="PENDING_REVIEW">Request completion review</option>
-                    {% elif project.status == 'ON_HOLD' %}
-                      <option value="ON_HOLD" selected>On hold</option>
-                    {% endif %}
-                  </select>
-                  <button class="button small">Save</button>
-                </form>
-              {% endif %}
-            {% endif %}
+            </div>
           </td>
         </tr>
         {% empty %}
         <tr>
           <td colspan="7" class="empty" style="text-align: center; padding: 40px 20px;">
             No projects found matching your criteria.
-            {% if q or status_filter or emp_filter %}
+            {% if q or status_filter or emp_filter or extension_filter %}
               <div style="margin-top: 10px;">
                 <a class="button small" href="{% url 'web:projects' %}">Clear Filters</a>
               </div>
@@ -209,4 +287,273 @@
   </div>
   {% include 'web/pagination.html' %}
 </section>
+
+{% if can_manage %}
+<!-- Admin: Quick Review Extension Dialog -->
+<dialog id="projectsReviewExtDialog" class="ws-dialog" closedby="any" aria-labelledby="projectsReviewExtTitle">
+  <div class="ws-dialog-header">
+    <h1 id="projectsReviewExtTitle" class="ws-dialog-title">Review Due-Date Extension</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
+  </div>
+  <form id="projectsReviewExtForm" method="post" action="" class="ws-dialog-body">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="projects">
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Project</span>
+        <strong id="listRevProjectTitle">—</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Requested By</span>
+        <strong id="listRevRequester">—</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong id="listRevCurrentDue">—</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Requested Due Date</span>
+        <strong id="listRevRequestedDue" style="color: var(--warning, #f59e0b);">—</strong>
+      </div>
+    </div>
+    <div class="ws-dialog-field">
+      <span class="ws-dialog-label" style="display: block; margin-bottom: 4px;">Employee Reason</span>
+      <p id="listRevReason" style="margin: 0; font-size: 0.88rem; color: var(--ws-text); background: var(--ws-surface-2); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ws-border);"></p>
+    </div>
+    <div class="ws-dialog-field">
+      <span class="ws-dialog-label" style="display: block; margin-bottom: 8px;">Decision</span>
+      <div class="ws-decision-stack">
+        <label class="ws-decision-option">
+          <input type="radio" name="review_mode" value="APPROVE_EXACT" checked onchange="syncListReviewMode()">
+          <span style="font-weight: 600; color: #10b981;">✓ Approve Requested Date</span>
+          <span class="ws-decision-option-meta">Grant requested date</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="review_mode" value="APPROVE_ADJUST" onchange="syncListReviewMode()">
+          <span style="font-weight: 600; color: var(--ws-accent);">🗓️ Approve with Adjusted Date</span>
+          <span class="ws-decision-option-meta">Pick custom due date</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="review_mode" value="REJECT" onchange="syncListReviewMode()">
+          <span style="font-weight: 600; color: var(--danger, #ef4444);">✕ Reject Request</span>
+          <span class="ws-decision-option-meta">Keep current due date</span>
+        </label>
+      </div>
+      <input type="hidden" name="action" id="listRevActionInput" value="APPROVE">
+    </div>
+    <div class="ws-dialog-field" id="listRevAdjustWrap" hidden>
+      <label for="listRevApprovedDate" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Admin Adjusted Due Date</label>
+      <input type="date" id="listRevApprovedDate" name="approved_due_date" class="ws-dialog-input">
+    </div>
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="listRevNote" class="ws-dialog-label">Review Note <span id="listRevNoteReq" style="color: var(--danger, #ef4444);" hidden>*</span></label>
+        <span class="muted" style="font-size: 0.74rem;">Optional on approve, required on reject</span>
+      </div>
+      <textarea id="listRevNote" name="review_note" rows="3" maxlength="500" class="ws-dialog-textarea" placeholder="Add approval guidance or rejection explanation..."></textarea>
+    </div>
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary" id="listRevSubmitBtn">Confirm Approval</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Admin: Quick Direct Adjust Due Date Dialog -->
+<dialog id="projectsAdjustDueDialog" class="ws-dialog" closedby="any" aria-labelledby="projectsAdjustDueTitle">
+  <div class="ws-dialog-header">
+    <h1 id="projectsAdjustDueTitle" class="ws-dialog-title">Adjust Project Due Date</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
+  </div>
+  <form id="projectsAdjustDueForm" method="post" action="" class="ws-dialog-body">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="projects">
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Project</span>
+        <strong id="listAdjProjectTitle">—</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong id="listAdjCurrentDue">—</strong>
+      </div>
+    </div>
+    <div class="ws-dialog-field">
+      <label for="listAdjNewDate" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">New Due Date *</label>
+      <input type="date" id="listAdjNewDate" name="due_date" required autofocus class="ws-dialog-input">
+      <div class="ws-dialog-chips">
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listAdjNewDate', 3)">+3 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listAdjNewDate', 7)">+1 week</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listAdjNewDate', 14)">+2 weeks</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listAdjNewDate', 30)">+30 days</button>
+      </div>
+    </div>
+    <div class="ws-dialog-field">
+      <label for="listAdjReason" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Adjustment Note (Optional)</label>
+      <textarea id="listAdjReason" name="reason" rows="3" maxlength="500" class="ws-dialog-textarea" placeholder="Explain schedule adjustment for the employee and audit trail..."></textarea>
+    </div>
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary">Update Due Date</button>
+    </div>
+  </form>
+</dialog>
+{% else %}
+<!-- Employee: Quick Request Due-Date Extension Dialog -->
+<dialog id="projectsRequestExtDialog" class="ws-dialog" closedby="any" aria-labelledby="projectsRequestExtTitle">
+  <div class="ws-dialog-header">
+    <h1 id="projectsRequestExtTitle" class="ws-dialog-title">Request Due-Date Extension</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
+  </div>
+  <form id="projectsRequestExtForm" method="post" action="" class="ws-dialog-body">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="projects">
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Project</span>
+        <strong id="listReqProjectTitle">—</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong id="listReqCurrentDue">—</strong>
+      </div>
+    </div>
+    <div class="ws-dialog-field">
+      <label for="listReqDate" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Requested New Due Date *</label>
+      <input type="date" id="listReqDate" name="requested_due_date" required autofocus class="ws-dialog-input">
+      <div class="ws-dialog-chips">
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listReqDate', 2)">+2 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listReqDate', 5)">+5 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listReqDate', 7)">+1 week</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDialogDate('listReqDate', 14)">+2 weeks</button>
+      </div>
+    </div>
+    <div class="ws-dialog-field">
+      <label for="listReqReason" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Reason for Extension *</label>
+      <textarea id="listReqReason" name="reason" rows="3" maxlength="500" required class="ws-dialog-textarea" placeholder="Explain blockers, scope changes, or revised delivery timeline..."></textarea>
+    </div>
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary">Submit Request</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<script>
+const PROJECTS_TODAY_ISO = '{{ today_iso }}';
+
+function addDaysIso(baseIso, days) {
+  const parts = (baseIso || PROJECTS_TODAY_ISO).split('-').map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function bumpDialogDate(inputId, days) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const base = input.dataset.baseDue && input.dataset.baseDue > PROJECTS_TODAY_ISO ? input.dataset.baseDue : PROJECTS_TODAY_ISO;
+  input.value = addDaysIso(base, days);
+  input.focus();
+}
+
+function openListReviewExtDialog(btn) {
+  const dialog = document.getElementById('projectsReviewExtDialog');
+  if (!dialog) return;
+  document.getElementById('projectsReviewExtForm').action = btn.dataset.actionUrl;
+  document.getElementById('listRevProjectTitle').textContent = btn.dataset.projectTitle || '—';
+  document.getElementById('listRevRequester').textContent = btn.dataset.requester || '—';
+  document.getElementById('listRevCurrentDue').textContent = btn.dataset.currentDue || 'Unset';
+  document.getElementById('listRevRequestedDue').textContent = btn.dataset.requestedDue || '—';
+  document.getElementById('listRevReason').textContent = btn.dataset.reason || '—';
+  const dateInput = document.getElementById('listRevApprovedDate');
+  dateInput.value = btn.dataset.requestedDue || PROJECTS_TODAY_ISO;
+  document.getElementById('listRevNote').value = '';
+  const exactRadio = dialog.querySelector('input[name="review_mode"][value="APPROVE_EXACT"]');
+  if (exactRadio) exactRadio.checked = true;
+  syncListReviewMode();
+  dialog.showModal();
+}
+
+function syncListReviewMode() {
+  const dialog = document.getElementById('projectsReviewExtDialog');
+  if (!dialog) return;
+  const mode = dialog.querySelector('input[name="review_mode"]:checked')?.value || 'APPROVE_EXACT';
+  const actionInput = document.getElementById('listRevActionInput');
+  const adjustWrap = document.getElementById('listRevAdjustWrap');
+  const dateInput = document.getElementById('listRevApprovedDate');
+  const noteInput = document.getElementById('listRevNote');
+  const noteReq = document.getElementById('listRevNoteReq');
+  const submitBtn = document.getElementById('listRevSubmitBtn');
+
+  if (mode === 'REJECT') {
+    actionInput.value = 'REJECT';
+    adjustWrap.hidden = true;
+    dateInput.disabled = true;
+    noteInput.required = true;
+    noteReq.hidden = false;
+    submitBtn.textContent = 'Confirm Rejection';
+  } else if (mode === 'APPROVE_ADJUST') {
+    actionInput.value = 'APPROVE';
+    adjustWrap.hidden = false;
+    dateInput.disabled = false;
+    dateInput.required = true;
+    noteInput.required = false;
+    noteReq.hidden = true;
+    submitBtn.textContent = 'Approve Adjusted Date';
+  } else {
+    actionInput.value = 'APPROVE';
+    adjustWrap.hidden = true;
+    dateInput.disabled = true;
+    dateInput.required = false;
+    noteInput.required = false;
+    noteReq.hidden = true;
+    submitBtn.textContent = 'Confirm Approval';
+  }
+}
+
+function openListAdjustDueDialog(btn) {
+  const dialog = document.getElementById('projectsAdjustDueDialog');
+  if (!dialog) return;
+  document.getElementById('projectsAdjustDueForm').action = btn.dataset.actionUrl;
+  document.getElementById('listAdjProjectTitle').textContent = btn.dataset.projectTitle || '—';
+  const currentDue = btn.dataset.currentDue || '';
+  document.getElementById('listAdjCurrentDue').textContent = currentDue || 'Unset';
+  const dateInput = document.getElementById('listAdjNewDate');
+  dateInput.dataset.baseDue = currentDue;
+  dateInput.value = currentDue ? addDaysIso(currentDue, 3) : addDaysIso(PROJECTS_TODAY_ISO, 3);
+  document.getElementById('listAdjReason').value = '';
+  dialog.showModal();
+}
+
+function openListRequestExtDialog(btn) {
+  const dialog = document.getElementById('projectsRequestExtDialog');
+  if (!dialog) return;
+  document.getElementById('projectsRequestExtForm').action = btn.dataset.actionUrl;
+  document.getElementById('listReqProjectTitle').textContent = btn.dataset.projectTitle || '—';
+  const currentDue = btn.dataset.currentDue || '';
+  document.getElementById('listReqCurrentDue').textContent = currentDue || 'Unset';
+  const minDate = currentDue && addDaysIso(currentDue, 1) > PROJECTS_TODAY_ISO ? addDaysIso(currentDue, 1) : PROJECTS_TODAY_ISO;
+  const dateInput = document.getElementById('listReqDate');
+  dateInput.min = minDate;
+  dateInput.dataset.baseDue = currentDue;
+  dateInput.value = addDaysIso(minDate, 2);
+  document.getElementById('listReqReason').value = '';
+  dialog.showModal();
+}
+
+// Progressive enhancement fallback for browsers without native <dialog closedby="any">
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+  }
+}
+</script>
 {% endblock %}

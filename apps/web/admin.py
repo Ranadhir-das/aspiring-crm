@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Notice, NoticeAttachment, Project, ProjectWorkReport, WorkReport
+from .models import Notice, NoticeAttachment, Project, ProjectDueDateExtensionRequest, ProjectWorkReport, WorkReport
 
 
 class NoticeAttachmentInline(admin.TabularInline):
@@ -46,6 +46,23 @@ class ProjectWorkReportAdmin(admin.ModelAdmin):
     list_filter = ('status', 'work_date', 'created_at')
     search_fields = ('project__title', 'employee__username', 'description')
     readonly_fields = ('created_at', 'updated_at', 'submitted_at')
+
+
+@admin.register(ProjectDueDateExtensionRequest)
+class ProjectDueDateExtensionRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        'project',
+        'requested_by',
+        'current_due_date',
+        'requested_due_date',
+        'approved_due_date',
+        'status',
+        'reviewed_by',
+        'created_at',
+    )
+    list_filter = ('status', 'created_at', 'reviewed_at')
+    search_fields = ('project__title', 'requested_by__username', 'reason', 'review_note')
+    readonly_fields = ('created_at', 'updated_at', 'reviewed_at')
 
 
 @admin.register(WorkReport)

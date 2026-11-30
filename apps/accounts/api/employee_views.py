@@ -18,8 +18,29 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.accounts.models import User
-from apps.web.project_services import format_minutes_to_duration, merge_project_reports_json, parse_duration_to_minutes, sync_project_work_report
-from apps.web.models import Attendance, AttendanceCorrectionRequest, LeaveRequest, Project, ProjectWorkReport, WorkReport, Holiday, AuditEvent
+from apps.web.project_services import (
+    adjust_project_due_date,
+    attach_due_date_request_summaries,
+    cancel_project_due_date_extension,
+    format_minutes_to_duration,
+    merge_project_reports_json,
+    parse_duration_to_minutes,
+    request_project_due_date_extension,
+    review_project_due_date_extension,
+    serialize_due_date_request,
+    sync_project_work_report,
+)
+from apps.web.models import (
+    Attendance,
+    AttendanceCorrectionRequest,
+    LeaveRequest,
+    Project,
+    ProjectDueDateExtensionRequest,
+    ProjectWorkReport,
+    WorkReport,
+    Holiday,
+    AuditEvent,
+)
 from apps.web.workforce_forms import LeaveForm
 from apps.web.models import AttendancePhotoChallenge, AttendancePhotoRequest, Notice, NoticeAttachment
 
@@ -58,6 +79,14 @@ class EmployeeHomeView(EmployeeView):
         today = timezone.localdate(now)
         attendance_overview = build_employee_attendance_overview(user=user, now=now)
         shift_attendance = attendance_overview.get('daily_records', [])
+        home_projects = list(
+            Project.objects.filter(Q(employee=user) | Q(created_by=user))
+            .select_related('employee')
+            .distinct()
+            .order_by('status', 'due_date')[:100]
+        )
+        attach_due_date_request_summaries(home_projects)
+
         return Response({
             'enrolled': AttendancePhotoRequest.objects.filter(employee=user, action='ENROLL', status='APPROVED').exists(),
             'photo_requests': list(AttendancePhotoRequest.objects.filter(employee=user).order_by('-created_at').values('id', 'action', 'status', 'created_at', 'review_note')[:20]),
@@ -73,7 +102,25 @@ class EmployeeHomeView(EmployeeView):
                 .order_by('-created_at')[:20]
             ],
             'leaves': list(LeaveRequest.objects.filter(employee=user).order_by('-created_at').values('id', 'start_date', 'end_date', 'reason', 'status', 'review_note')[:50]),
-            'projects': list(Project.objects.filter(Q(employee=user) | Q(created_by=user)).distinct().order_by('status', 'due_date').values('id', 'title', 'description', 'due_date', 'status', 'priority', 'self_created')[:100]),
+            'projects': [
+                {
+                    'id': p.id,
+                    'title': p.title,
+                    'description': p.description,
+                    'due_date': p.due_date.isoformat() if p.due_date else None,
+                    'status': p.status,
+                    'status_display': p.get_status_display(),
+                    'priority': p.priority,
+                    'priority_display': p.get_priority_display(),
+                    'self_created': p.self_created,
+                    'is_overdue': p.is_overdue,
+                    'can_request_completion': p.can_request_completion,
+                    'can_request_due_date_extension': p.can_request_due_date_extension,
+                    'pending_due_date_request': serialize_due_date_request(getattr(p, 'pending_due_date_request_obj', None)),
+                    'latest_due_date_request': serialize_due_date_request(getattr(p, 'latest_due_date_request_obj', None)),
+                }
+                for p in home_projects
+            ],
             'reports': list(WorkReport.objects.filter(employee=user).order_by('-date')
                              .annotate(has_photo=Case(When(photo__isnull=False, then=Value(True)), default=Value(False), output_field=BooleanField()))
                              .values('id', 'date', 'notes', 'work_link', 'work_links', 'project_reports', 'has_photo')[:30]),
@@ -119,12 +166,18 @@ class EmployeeLeaveView(EmployeeView):
 
 class EmployeeProjectListView(EmployeeView):
     def get(self, request):
-        query = Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user)).distinct()
+        query = (
+            Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
+            .select_related('employee')
+            .distinct()
+        )
         status_param = request.GET.get('status')
         if status_param and status_param in dict(Project.Status.choices):
             query = query.filter(status=status_param)
+        projects_list = list(query.order_by('-created_at')[:100])
+        attach_due_date_request_summaries(projects_list)
         projects_data = []
-        for p in query.order_by('-created_at')[:100]:
+        for p in projects_list:
             projects_data.append({
                 'id': p.id,
                 'title': p.title,
@@ -137,9 +190,12 @@ class EmployeeProjectListView(EmployeeView):
                 'self_created': p.self_created,
                 'created_at': p.created_at.isoformat(),
                 'can_request_completion': p.can_request_completion,
+                'can_request_due_date_extension': p.can_request_due_date_extension,
                 'is_overdue': p.is_overdue,
                 'review_comments': p.review_comments,
                 'completion_requested_at': p.completion_requested_at.isoformat() if p.completion_requested_at else None,
+                'pending_due_date_request': serialize_due_date_request(getattr(p, 'pending_due_date_request_obj', None)),
+                'latest_due_date_request': serialize_due_date_request(getattr(p, 'latest_due_date_request_obj', None)),
             })
         return Response({'projects': projects_data})
 
@@ -178,13 +234,17 @@ class EmployeeProjectListView(EmployeeView):
             'status': project.status,
             'status_display': project.get_status_display(),
             'priority': project.priority,
+            'priority_display': project.get_priority_display(),
             'due_date': project.due_date.isoformat() if project.due_date else None,
             'self_created': project.self_created,
             'created_at': project.created_at.isoformat(),
             'can_request_completion': project.can_request_completion,
+            'can_request_due_date_extension': project.can_request_due_date_extension,
             'is_overdue': project.is_overdue,
             'review_comments': project.review_comments,
             'completion_requested_at': project.completion_requested_at.isoformat() if project.completion_requested_at else None,
+            'pending_due_date_request': None,
+            'latest_due_date_request': None,
         }, status=201)
 
 
@@ -204,6 +264,16 @@ class EmployeeProjectView(EmployeeView):
         for w in recent_work:
             w['duration_formatted'] = format_minutes_to_duration(w['duration_minutes'])
 
+        due_date_reqs = list(
+            project.due_date_requests.select_related('requested_by', 'reviewed_by')
+            .order_by('-created_at', '-id')[:20]
+        )
+        pending_req = next(
+            (r for r in due_date_reqs if r.status == ProjectDueDateExtensionRequest.Status.PENDING),
+            None,
+        )
+        latest_req = due_date_reqs[0] if due_date_reqs else None
+
         return Response({
             'id': project.id,
             'title': project.title,
@@ -215,10 +285,22 @@ class EmployeeProjectView(EmployeeView):
             'due_date': project.due_date.isoformat() if project.due_date else None,
             'self_created': project.self_created,
             'created_at': project.created_at.isoformat(),
+            'employee_name': project.employee.get_full_name() or project.employee.username,
             'can_request_completion': project.can_request_completion,
+            'can_request_due_date_extension': project.can_request_due_date_extension,
+            'can_adjust_due_date': is_management and project.can_request_due_date_extension,
+            'can_review_due_date_request': bool(
+                is_management
+                and project.can_request_due_date_extension
+                and pending_req is not None
+                and (pending_req.requested_by_id != request.user.pk or request.user.role == 'SUPER_ADMIN')
+            ),
             'is_overdue': project.is_overdue,
             'review_comments': project.review_comments,
             'completion_requested_at': project.completion_requested_at.isoformat() if project.completion_requested_at else None,
+            'pending_due_date_request': serialize_due_date_request(pending_req),
+            'latest_due_date_request': serialize_due_date_request(latest_req),
+            'due_date_requests': [serialize_due_date_request(r) for r in due_date_reqs],
             'work_reports': recent_work,
         })
 
@@ -359,6 +441,154 @@ class EmployeeProjectReviewCompletionView(EmployeeView):
                 description=f'Management {request.user.username} reviewed project #{project.pk} with action {data.validated_data["action"]}'
             )
             return Response({'id': project.pk, 'status': project.status, 'detail': f'Project review completed with status {project.status}.'})
+        except PermissionError as e:
+            return Response({'detail': str(e)}, status=403)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+
+
+class EmployeeProjectDueDateRequestListCreateView(EmployeeView):
+    def get(self, request, pk):
+        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
+        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
+        project = get_object_or_404(base_query, pk=pk)
+        reqs = list(
+            project.due_date_requests.select_related('requested_by', 'reviewed_by')
+            .order_by('-created_at', '-id')[:30]
+        )
+        return Response({
+            'project_id': project.pk,
+            'current_due_date': project.due_date.isoformat() if project.due_date else None,
+            'can_request_due_date_extension': project.can_request_due_date_extension,
+            'requests': [serialize_due_date_request(r) for r in reqs],
+        })
+
+    def post(self, request, pk):
+        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
+        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
+        get_object_or_404(base_query, pk=pk)
+
+        class Input(serializers.Serializer):
+            requested_due_date = serializers.DateField()
+            reason = serializers.CharField(max_length=500, allow_blank=False)
+
+        data = Input(data=request.data)
+        if not data.is_valid():
+            msg = ' '.join(
+                str(err) for errs in data.errors.values() for err in (errs if isinstance(errs, list) else [errs])
+            )
+            return Response({'detail': msg or 'Invalid due-date extension payload.'}, status=400)
+
+        try:
+            ext_req = request_project_due_date_extension(
+                project_id=pk,
+                user=request.user,
+                requested_due_date=data.validated_data['requested_due_date'],
+                reason=data.validated_data['reason'],
+            )
+            return Response({
+                'project_id': pk,
+                'request': serialize_due_date_request(ext_req),
+                'detail': 'Due-date extension request submitted for admin review.',
+            }, status=201)
+        except PermissionError as e:
+            return Response({'detail': str(e)}, status=403)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+
+
+class EmployeeProjectDueDateRequestDetailView(EmployeeView):
+    def delete(self, request, pk, req_id):
+        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
+        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
+        get_object_or_404(base_query, pk=pk)
+        get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+
+        try:
+            ext_req = cancel_project_due_date_extension(
+                project_id=pk,
+                request_id=req_id,
+                user=request.user,
+            )
+            return Response({
+                'project_id': pk,
+                'request': serialize_due_date_request(ext_req),
+                'detail': 'Due-date extension request cancelled.',
+            }, status=200)
+        except PermissionError as e:
+            return Response({'detail': str(e)}, status=403)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+
+
+class EmployeeProjectDueDateRequestReviewView(EmployeeView):
+    def post(self, request, pk, req_id):
+        if request.user.role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
+            return Response({'detail': 'Only management can review due-date extension requests.'}, status=403)
+        get_object_or_404(Project, pk=pk)
+        get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+
+        class Input(serializers.Serializer):
+            action = serializers.ChoiceField(choices=['APPROVE', 'REJECT'])
+            approved_due_date = serializers.DateField(required=False, allow_null=True)
+            review_note = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+
+        data = Input(data=request.data)
+        if not data.is_valid():
+            msg = ' '.join(
+                str(err) for errs in data.errors.values() for err in (errs if isinstance(errs, list) else [errs])
+            )
+            return Response({'detail': msg or 'Invalid review payload.'}, status=400)
+
+        try:
+            project, ext_req = review_project_due_date_extension(
+                project_id=pk,
+                request_id=req_id,
+                reviewer=request.user,
+                action=data.validated_data['action'],
+                approved_due_date=data.validated_data.get('approved_due_date'),
+                review_note=data.validated_data.get('review_note', ''),
+            )
+            return Response({
+                'project_id': project.pk,
+                'due_date': project.due_date.isoformat() if project.due_date else None,
+                'is_overdue': project.is_overdue,
+                'request': serialize_due_date_request(ext_req),
+                'detail': (
+                    'Due-date extension approved.'
+                    if ext_req.status == ProjectDueDateExtensionRequest.Status.APPROVED
+                    else 'Due-date extension rejected.'
+                ),
+            }, status=200)
+        except PermissionError as e:
+            return Response({'detail': str(e)}, status=403)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+
+
+class EmployeeProjectAdjustDueDateView(EmployeeView):
+    def post(self, request, pk):
+        if request.user.role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
+            return Response({'detail': 'Only management can adjust project due dates.'}, status=403)
+        get_object_or_404(Project, pk=pk)
+
+        raw_date = request.data.get('due_date') or request.data.get('new_due_date')
+        reason = request.data.get('reason', '')
+
+        try:
+            project, resolved_req = adjust_project_due_date(
+                project_id=pk,
+                manager=request.user,
+                new_due_date=raw_date,
+                reason=reason,
+            )
+            return Response({
+                'project_id': project.pk,
+                'due_date': project.due_date.isoformat() if project.due_date else None,
+                'is_overdue': project.is_overdue,
+                'resolved_request': serialize_due_date_request(resolved_req),
+                'detail': f'Project due date updated to {project.due_date.isoformat()}.',
+            }, status=200)
         except PermissionError as e:
             return Response({'detail': str(e)}, status=403)
         except ValueError as e:

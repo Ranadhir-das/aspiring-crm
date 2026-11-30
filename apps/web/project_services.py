@@ -7,7 +7,16 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Project, ProjectWorkReport, WorkReport
+from .models import AuditEvent, Project, ProjectDueDateExtensionRequest, ProjectWorkReport, WorkReport
+
+MANAGEMENT_ROLES = {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
+
+
+def _safe_audit_description(text: str) -> str:
+    max_len = AuditEvent._meta.get_field('description').max_length or 500
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 3].rstrip() + '...'
 
 
 def parse_duration_to_minutes(value: Any) -> int:
@@ -363,3 +372,415 @@ def _sync_project_lifecycle_on_work(project: Project, reported_status: str, empl
             raise ValidationError({
                 'status': f"Cannot request completion for project #{project.pk} currently in '{project.get_status_display()}' status."
             })
+
+
+def serialize_due_date_request(req: Optional[ProjectDueDateExtensionRequest]) -> Optional[Dict[str, Any]]:
+    if not req:
+        return None
+    requested_by_name = (
+        (req.requested_by.get_full_name() or req.requested_by.username)
+        if req.requested_by_id and getattr(req, 'requested_by', None)
+        else ''
+    )
+    reviewed_by_name = (
+        (req.reviewed_by.get_full_name() or req.reviewed_by.username)
+        if req.reviewed_by_id and getattr(req, 'reviewed_by', None)
+        else None
+    )
+    return {
+        'id': req.pk,
+        'project_id': req.project_id,
+        'requested_by_id': req.requested_by_id,
+        'requested_by_name': requested_by_name,
+        'current_due_date': req.current_due_date.isoformat() if req.current_due_date else None,
+        'requested_due_date': req.requested_due_date.isoformat() if req.requested_due_date else None,
+        'approved_due_date': req.approved_due_date.isoformat() if req.approved_due_date else None,
+        'reason': req.reason or '',
+        'status': req.status,
+        'status_display': req.get_status_display(),
+        'reviewed_by_name': reviewed_by_name,
+        'reviewed_at': req.reviewed_at.isoformat() if req.reviewed_at else None,
+        'review_note': req.review_note or '',
+        'created_at': req.created_at.isoformat() if req.created_at else None,
+        'was_adjusted': req.was_adjusted,
+    }
+
+
+def attach_due_date_request_summaries(projects_list: List[Project]) -> List[Project]:
+    """
+    Efficiently attaches `pending_due_date_request_obj` and `latest_due_date_request_obj`
+    onto each Project instance in a single query (zero N+1 queries).
+    """
+    project_ids = [p.pk for p in projects_list if p.pk]
+    pending_map: Dict[int, ProjectDueDateExtensionRequest] = {}
+    latest_map: Dict[int, ProjectDueDateExtensionRequest] = {}
+    if project_ids:
+        reqs = (
+            ProjectDueDateExtensionRequest.objects.filter(project_id__in=project_ids)
+            .select_related('requested_by', 'reviewed_by')
+            .order_by('-created_at', '-id')
+        )
+        for req in reqs:
+            if req.project_id not in latest_map:
+                latest_map[req.project_id] = req
+            if req.status == ProjectDueDateExtensionRequest.Status.PENDING and req.project_id not in pending_map:
+                pending_map[req.project_id] = req
+    for p in projects_list:
+        p.pending_due_date_request_obj = pending_map.get(p.pk)
+        p.latest_due_date_request_obj = latest_map.get(p.pk)
+    return projects_list
+
+
+def parse_iso_date_strict(raw_value: Any, field_label: str = 'Date') -> date:
+    if isinstance(raw_value, date) and not hasattr(raw_value, 'hour'):
+        return raw_value
+    text = str(raw_value or '').strip()
+    if not text:
+        raise ValueError(f"{field_label} is required.")
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"{field_label} must be a valid YYYY-MM-DD date.")
+
+
+@transaction.atomic
+def request_project_due_date_extension(
+    *,
+    project_id: int,
+    user: Any,
+    requested_due_date: Any,
+    reason: str,
+) -> ProjectDueDateExtensionRequest:
+    """
+    Creates a due-date extension request for an active project.
+    Enforces ownership, active status, date monotonicity, non-empty reason,
+    and single pending request per project under row-level locking.
+    """
+    project = Project.objects.select_for_update().get(pk=project_id)
+    role = getattr(user, 'role', None)
+    is_management = role in MANAGEMENT_ROLES
+    if user.pk not in {project.employee_id, project.created_by_id} and not is_management:
+        raise PermissionError("You do not have permission to request a due-date extension for this project.")
+
+    if not project.can_request_due_date_extension:
+        raise ValueError(
+            f"Cannot request a due-date extension for a project in '{project.get_status_display()}' status."
+        )
+
+    target_date = parse_iso_date_strict(requested_due_date, 'Requested due date')
+    today = timezone.localdate()
+    if target_date < today:
+        raise ValueError("Requested due date cannot be in the past.")
+    if project.due_date and target_date <= project.due_date:
+        raise ValueError(
+            f"Requested due date must be later than the current due date ({project.due_date.isoformat()})."
+        )
+
+    clean_reason = (reason or '').strip()
+    if not clean_reason:
+        raise ValueError("Please provide a reason for requesting the due-date extension.")
+    if len(clean_reason) > 500:
+        raise ValueError("Reason cannot exceed 500 characters.")
+
+    if ProjectDueDateExtensionRequest.objects.filter(
+        project=project,
+        status=ProjectDueDateExtensionRequest.Status.PENDING,
+    ).exists():
+        raise ValueError(
+            "A due-date extension request is already pending for this project. Cancel it first to submit a new date."
+        )
+
+    try:
+        ext_req = ProjectDueDateExtensionRequest.objects.create(
+            project=project,
+            requested_by=user,
+            current_due_date=project.due_date,
+            requested_due_date=target_date,
+            reason=clean_reason,
+            status=ProjectDueDateExtensionRequest.Status.PENDING,
+        )
+    except IntegrityError:
+        raise ValueError(
+            "A due-date extension request is already pending for this project. Cancel it first to submit a new date."
+        )
+
+    old_label = project.due_date.isoformat() if project.due_date else 'Unset'
+    AuditEvent.objects.create(
+        actor=user,
+        category='PROJECT',
+        description=_safe_audit_description(
+            f'Employee {user.username} requested due-date extension for project #{project.pk} '
+            f'({old_label} -> {target_date.isoformat()}): "{clean_reason}"'
+        ),
+    )
+
+    from apps.notifications.services import notify_admins_about_project_due_date_request
+
+    req_pk = ext_req.pk
+
+    def _notify():
+        fresh = ProjectDueDateExtensionRequest.objects.select_related('project', 'requested_by').filter(pk=req_pk).first()
+        if fresh:
+            notify_admins_about_project_due_date_request(fresh)
+
+    transaction.on_commit(_notify)
+    return ext_req
+
+
+@transaction.atomic
+def cancel_project_due_date_extension(
+    *,
+    project_id: int,
+    request_id: int,
+    user: Any,
+) -> ProjectDueDateExtensionRequest:
+    project = Project.objects.select_for_update().get(pk=project_id)
+    ext_req = ProjectDueDateExtensionRequest.objects.select_for_update().get(pk=request_id, project=project)
+    role = getattr(user, 'role', None)
+    if ext_req.requested_by_id != user.pk and role not in MANAGEMENT_ROLES:
+        raise PermissionError("Only the requester or management can cancel this due-date extension request.")
+    if ext_req.status != ProjectDueDateExtensionRequest.Status.PENDING:
+        raise ValueError("Only pending due-date extension requests can be cancelled.")
+
+    ext_req.status = ProjectDueDateExtensionRequest.Status.CANCELLED
+    ext_req.save(update_fields=['status', 'updated_at'])
+
+    AuditEvent.objects.create(
+        actor=user,
+        category='PROJECT',
+        description=_safe_audit_description(
+            f'{user.username} cancelled due-date extension request #{ext_req.pk} '
+            f'(requested {ext_req.requested_due_date.isoformat()}) for project #{project.pk}'
+        ),
+    )
+    return ext_req
+
+
+@transaction.atomic
+def review_project_due_date_extension(
+    *,
+    project_id: int,
+    request_id: int,
+    reviewer: Any,
+    action: str,
+    approved_due_date: Any = None,
+    review_note: str = '',
+) -> Tuple[Project, ProjectDueDateExtensionRequest]:
+    """
+    Management review for a pending due-date extension request.
+    Supports:
+      - APPROVE (uses requested_due_date by default, or optional admin-adjusted approved_due_date)
+      - REJECT (requires a review_note explaining why)
+    """
+    role = getattr(reviewer, 'role', None)
+    if role not in MANAGEMENT_ROLES:
+        raise PermissionError("Only management can review due-date extension requests.")
+
+    project = Project.objects.select_for_update().get(pk=project_id)
+    ext_req = ProjectDueDateExtensionRequest.objects.select_for_update().get(pk=request_id, project=project)
+
+    if reviewer.pk == ext_req.requested_by_id and role != 'SUPER_ADMIN':
+        raise PermissionError("Employees cannot review their own due-date extension request.")
+
+    if ext_req.status != ProjectDueDateExtensionRequest.Status.PENDING:
+        raise ValueError(f"This extension request is already {ext_req.get_status_display().lower()}.")
+
+    if not project.can_request_due_date_extension:
+        raise ValueError(
+            f"Cannot review a due-date extension while project is in '{project.get_status_display()}' status."
+        )
+
+    norm_action = (action or '').strip().upper()
+    clean_note = (review_note or '').strip()
+    if len(clean_note) > 500:
+        raise ValueError("Review note cannot exceed 500 characters.")
+
+    previous_due_date = project.due_date
+    old_label = previous_due_date.isoformat() if previous_due_date else 'Unset'
+
+    if norm_action == 'APPROVE':
+        final_date = (
+            parse_iso_date_strict(approved_due_date, 'Approved due date')
+            if approved_due_date not in (None, '')
+            else ext_req.requested_due_date
+        )
+        project.due_date = final_date
+        project.save(update_fields=['due_date', 'updated_at'])
+
+        ext_req.status = ProjectDueDateExtensionRequest.Status.APPROVED
+        ext_req.approved_due_date = final_date
+        ext_req.reviewed_by = reviewer
+        ext_req.reviewed_at = timezone.now()
+        ext_req.review_note = clean_note
+        ext_req.save(
+            update_fields=[
+                'status',
+                'approved_due_date',
+                'reviewed_by',
+                'reviewed_at',
+                'review_note',
+                'updated_at',
+            ]
+        )
+
+        adjusted = final_date != ext_req.requested_due_date
+        verb = 'approved with adjusted due date' if adjusted else 'approved due-date extension'
+        note_part = f': "{clean_note}"' if clean_note else ''
+        AuditEvent.objects.create(
+            actor=reviewer,
+            category='PROJECT',
+            description=_safe_audit_description(
+                f'Management {reviewer.username} {verb} for project #{project.pk} '
+                f'({old_label} -> {final_date.isoformat()}, requested {ext_req.requested_due_date.isoformat()}){note_part}'
+            ),
+        )
+
+        decision_label = 'Adjusted & Approved' if adjusted else 'Extension Approved'
+        notify_new_date = final_date
+
+    elif norm_action == 'REJECT':
+        if not clean_note:
+            raise ValueError("A review note is required when rejecting a due-date extension request.")
+        ext_req.status = ProjectDueDateExtensionRequest.Status.REJECTED
+        ext_req.reviewed_by = reviewer
+        ext_req.reviewed_at = timezone.now()
+        ext_req.review_note = clean_note
+        ext_req.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_note', 'updated_at'])
+
+        AuditEvent.objects.create(
+            actor=reviewer,
+            category='PROJECT',
+            description=_safe_audit_description(
+                f'Management {reviewer.username} rejected due-date extension for project #{project.pk} '
+                f'(requested {ext_req.requested_due_date.isoformat()}): "{clean_note}"'
+            ),
+        )
+
+        decision_label = 'Extension Rejected'
+        notify_new_date = previous_due_date
+    else:
+        raise ValueError("Invalid action. Must be APPROVE or REJECT.")
+
+    from apps.notifications.services import notify_employee_about_project_due_date_update
+
+    proj_pk = project.pk
+    ext_pk = ext_req.pk
+    reviewer_pk = reviewer.pk
+
+    def _notify():
+        from apps.accounts.models import User
+
+        fresh_proj = Project.objects.select_related('employee').filter(pk=proj_pk).first()
+        actor_obj = User.objects.filter(pk=reviewer_pk).first()
+        if fresh_proj:
+            notify_employee_about_project_due_date_update(
+                fresh_proj,
+                decision_label=decision_label,
+                new_due_date=notify_new_date,
+                previous_due_date=previous_due_date,
+                note=clean_note,
+                actor=actor_obj,
+                extension_request_id=ext_pk,
+            )
+
+    transaction.on_commit(_notify)
+    return project, ext_req
+
+
+@transaction.atomic
+def adjust_project_due_date(
+    *,
+    project_id: int,
+    manager: Any,
+    new_due_date: Any,
+    reason: str = '',
+) -> Tuple[Project, Optional[ProjectDueDateExtensionRequest]]:
+    """
+    Allows management to directly adjust a project's due date (extend, shorten, or set)
+    at any time on active projects. If a pending extension request exists on the project,
+    it is automatically resolved with the admin's adjusted due date so state stays consistent.
+    """
+    role = getattr(manager, 'role', None)
+    if role not in MANAGEMENT_ROLES:
+        raise PermissionError("Only management can adjust project due dates.")
+
+    project = Project.objects.select_for_update().get(pk=project_id)
+    if project.status == Project.Status.CANCELLED:
+        raise ValueError("Cannot adjust the due date of a cancelled project.")
+    if project.status == Project.Status.COMPLETED:
+        raise ValueError("Completed projects must be reopened before adjusting the due date.")
+
+    target_date = parse_iso_date_strict(new_due_date, 'New due date')
+    if project.due_date == target_date:
+        raise ValueError("The selected due date is already the current due date.")
+
+    clean_reason = (reason or '').strip()
+    if len(clean_reason) > 500:
+        raise ValueError("Adjustment note cannot exceed 500 characters.")
+
+    previous_due_date = project.due_date
+    old_label = previous_due_date.isoformat() if previous_due_date else 'Unset'
+
+    project.due_date = target_date
+    project.save(update_fields=['due_date', 'updated_at'])
+
+    resolved_pending = (
+        ProjectDueDateExtensionRequest.objects.select_for_update()
+        .filter(project=project, status=ProjectDueDateExtensionRequest.Status.PENDING)
+        .first()
+    )
+    if resolved_pending:
+        if resolved_pending.requested_by_id == manager.pk and role != 'SUPER_ADMIN':
+            raise PermissionError("Employees cannot self-approve their own due-date extension request.")
+        resolved_pending.status = ProjectDueDateExtensionRequest.Status.APPROVED
+        resolved_pending.approved_due_date = target_date
+        resolved_pending.reviewed_by = manager
+        resolved_pending.reviewed_at = timezone.now()
+        resolved_pending.review_note = (
+            clean_reason or f"Due date adjusted directly to {target_date.isoformat()} by {manager.username}."
+        )
+        resolved_pending.save(
+            update_fields=[
+                'status',
+                'approved_due_date',
+                'reviewed_by',
+                'reviewed_at',
+                'review_note',
+                'updated_at',
+            ]
+        )
+
+    reason_part = f': "{clean_reason}"' if clean_reason else ''
+    AuditEvent.objects.create(
+        actor=manager,
+        category='PROJECT',
+        description=_safe_audit_description(
+            f'Management {manager.username} adjusted due date for project #{project.pk} '
+            f'({old_label} -> {target_date.isoformat()}){reason_part}'
+        ),
+    )
+
+    from apps.notifications.services import notify_employee_about_project_due_date_update
+
+    proj_pk = project.pk
+    mgr_pk = manager.pk
+    resolved_pk = resolved_pending.pk if resolved_pending else None
+
+    def _notify():
+        from apps.accounts.models import User
+
+        fresh_proj = Project.objects.select_related('employee').filter(pk=proj_pk).first()
+        actor_obj = User.objects.filter(pk=mgr_pk).first()
+        if fresh_proj:
+            notify_employee_about_project_due_date_update(
+                fresh_proj,
+                decision_label='Adjusted',
+                new_due_date=target_date,
+                previous_due_date=previous_due_date,
+                note=clean_reason,
+                actor=actor_obj,
+                extension_request_id=resolved_pk,
+            )
+
+    transaction.on_commit(_notify)
+    return project, resolved_pending

@@ -23,10 +23,28 @@
       {% if project.is_overdue %}
         <span class="badge rose">Overdue</span>
       {% endif %}
+      {% if pending_due_date_request %}
+        <span class="due-ext-pill pending">⏳ Due Date Ext. → {{ pending_due_date_request.requested_due_date|date:'d M Y' }}</span>
+      {% endif %}
     </div>
   </div>
-  <div class="actions" style="display: flex; gap: 8px; align-items: center;">
+  <div class="actions project-header-actions">
     <a class="button" href="{% url 'web:projects' %}">← Back to Projects</a>
+    {% if can_review_due_date_request %}
+      <button type="button" class="button primary" id="openDueDateReviewBtn" onclick="openDueDateReviewDialog()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+        📅 Review Due Date Request
+      </button>
+    {% endif %}
+    {% if can_adjust_due_date %}
+      <button type="button" class="button" id="openAdjustDueDateBtn" onclick="openAdjustDueDateDialog()">
+        🗓️ Adjust Due Date
+      </button>
+    {% endif %}
+    {% if can_request_due_date_extension %}
+      <button type="button" class="button primary" id="openRequestExtBtn" onclick="openRequestExtDialog()">
+        📅 Request Due Date Extension
+      </button>
+    {% endif %}
     {% if can_review %}
       <button type="button" class="button primary" id="openReviewBtn" onclick="openReviewModal()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
         ⚡ Review Completion
@@ -77,11 +95,48 @@
 </div>
 {% endif %}
 
-<!-- Two-Column Layout -->
-<div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr); gap: 20px; align-items: start;">
+<!-- Pending Due-Date Extension Request Banner -->
+{% if pending_due_date_request %}
+<section class="due-ext-banner" id="due-date-extension-banner" aria-label="Pending due-date extension request">
+  <div class="due-ext-banner-body">
+    <div class="due-ext-banner-title">
+      <span>📅</span>
+      <span>Pending Due-Date Extension Request</span>
+    </div>
+    <div class="due-ext-banner-meta">
+      <span><strong>Requested by:</strong> {{ pending_due_date_request.requested_by.get_full_name|default:pending_due_date_request.requested_by.username }}</span>
+      <span><strong>Current due:</strong> {{ pending_due_date_request.current_due_date|date:'d M Y'|default:'Unset' }}</span>
+      <span><strong>Requested due:</strong> <strong style="color: var(--warning, #d97706);">{{ pending_due_date_request.requested_due_date|date:'d M Y' }}</strong></span>
+      <span><strong>Submitted:</strong> {{ pending_due_date_request.created_at|date:'d M Y, H:i' }}</span>
+    </div>
+    <p class="due-ext-banner-reason"><strong>Reason:</strong> {{ pending_due_date_request.reason }}</p>
+    {% if due_date_self_review_blocked %}
+      <p style="margin: 8px 0 0 0; font-size: 0.82rem; color: var(--danger, #dc2626); font-weight: 600;">
+        🛡️ Policy Notice: Another administrator must review your own due-date extension request.
+      </p>
+    {% endif %}
+  </div>
+  <div class="due-ext-banner-actions">
+    {% if can_review_due_date_request %}
+      <button type="button" class="button primary" onclick="openDueDateReviewDialog()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+        ✓ Approve / Adjust / Reject
+      </button>
+    {% endif %}
+    {% if can_cancel_due_date_request %}
+      <form method="post" action="{% url 'web:project-due-date-cancel' project.pk pending_due_date_request.pk %}" style="margin: 0;">
+        {% csrf_token %}
+        <button type="submit" class="button small">Cancel Request</button>
+      </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Responsive Two-Column Layout -->
+<div class="project-detail-grid">
 
   <!-- Left Column: Scope & Work Reports Timeline -->
-  <div style="display: flex; flex-direction: column; gap: 20px;">
+  <div style="display: flex; flex-direction: column; gap: 20px; min-width: 0;">
 
     <!-- Project Description Panel -->
     <section class="panel">
@@ -99,7 +154,7 @@
 
     <!-- Work Sessions Timeline -->
     <section class="panel">
-      <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+      <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
         <h2 style="font-size: 1rem; margin: 0;">Work Sessions Timeline ({{ work_sessions|length }})</h2>
         <span style="font-size: 0.82rem; color: var(--muted); font-weight: 600;">Total: {{ total_duration_formatted }}</span>
       </div>
@@ -168,13 +223,16 @@
 
   </div>
 
-  <!-- Right Column: Project Metadata & Audit Trail -->
-  <div style="display: flex; flex-direction: column; gap: 20px;">
+  <!-- Right Column: Project Metadata, Due-Date Extensions & Audit Trail -->
+  <div style="display: flex; flex-direction: column; gap: 20px; min-width: 0;">
 
     <!-- Project Metadata Card -->
     <section class="panel">
-      <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border);">
+      <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px;">
         <h2 style="font-size: 1rem; margin: 0;">Project Overview</h2>
+        {% if can_adjust_due_date %}
+          <button type="button" class="button small" onclick="openAdjustDueDateDialog()">🗓️ Adjust Due</button>
+        {% endif %}
       </div>
       <div style="padding: 14px 18px;">
         <dl style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px 8px; margin: 0; font-size: 0.85rem;">
@@ -187,7 +245,10 @@
           <div>
             <dt style="color: var(--muted); font-size: 0.72rem; text-transform: uppercase; font-weight: 600;">Due Date</dt>
             <dd style="margin: 2px 0 0 0; font-weight: 600;">
-              {{ project.due_date|default:'—' }}
+              {{ project.due_date|date:'d M Y'|default:'—' }}
+              {% if project.is_overdue %}
+                <span class="badge rose" style="font-size: 0.68rem; margin-left: 4px;">Overdue</span>
+              {% endif %}
             </dd>
           </div>
           <div>
@@ -234,6 +295,58 @@
       </div>
     </section>
 
+    <!-- Due Date Extension Requests History -->
+    <section class="panel" id="due-date-history">
+      <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <h2 style="font-size: 1rem; margin: 0;">Due Date Extensions ({{ due_date_requests|length }})</h2>
+        {% if can_request_due_date_extension %}
+          <button type="button" class="button small" onclick="openRequestExtDialog()">＋ Request</button>
+        {% endif %}
+      </div>
+      <div style="padding: 14px 18px;">
+        {% if due_date_requests %}
+          <ul class="due-ext-history-list">
+            {% for req in due_date_requests %}
+              <li class="due-ext-history-item">
+                <div class="due-ext-history-top">
+                  <span class="due-ext-pill {% if req.status == 'PENDING' %}pending{% elif req.status == 'APPROVED' %}approved{% elif req.status == 'REJECTED' %}rejected{% endif %}">
+                    {% if req.status == 'APPROVED' and req.was_adjusted %}
+                      ✓ Approved (Adjusted)
+                    {% else %}
+                      {{ req.get_status_display }}
+                    {% endif %}
+                  </span>
+                  <span class="muted" style="font-size: 0.72rem;">{{ req.created_at|date:'d M Y, H:i' }}</span>
+                </div>
+                <div class="due-ext-history-dates">
+                  {{ req.current_due_date|date:'d M Y'|default:'Unset' }} → {{ req.requested_due_date|date:'d M Y' }}
+                  {% if req.approved_due_date and req.was_adjusted %}
+                    <span style="color: var(--ws-accent);"> (Admin set: {{ req.approved_due_date|date:'d M Y' }})</span>
+                  {% endif %}
+                </div>
+                <div style="color: var(--ws-muted); margin-bottom: 4px;">
+                  <strong>{{ req.requested_by.get_full_name|default:req.requested_by.username }}:</strong> {{ req.reason }}
+                </div>
+                {% if req.reviewed_by %}
+                  <div style="font-size: 0.76rem; color: var(--ws-muted); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--ws-border);">
+                    Reviewed by <strong>{{ req.reviewed_by.get_full_name|default:req.reviewed_by.username }}</strong>
+                    {% if req.reviewed_at %} on {{ req.reviewed_at|date:'d M Y, H:i' }}{% endif %}
+                    {% if req.review_note %}
+                      <div style="color: var(--ws-text); margin-top: 2px;">“{{ req.review_note }}”</div>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div style="text-align: center; color: var(--muted); padding: 14px 0; font-size: 0.82rem;">
+            No due-date extension requests yet for this project.
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
     <!-- Project Audit Trail -->
     <section class="panel">
       <div class="panel-heading" style="padding: 14px 18px; border-bottom: 1px solid var(--border);">
@@ -264,127 +377,428 @@
 
 </div>
 
-<!-- Review Completion Modal -->
-{% if can_review %}
-<div id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
-  <div class="panel" style="max-width: 520px; width: 100%; border: 1px solid var(--border); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); border-radius: 12px;">
-    <div class="panel-heading" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-      <h3 id="reviewModalTitle" style="margin: 0; font-size: 1.1rem; color: var(--text);">Project Completion Review</h3>
-      <button type="button" class="icon-button" onclick="closeReviewModal()" aria-label="Close dialog">✕</button>
-    </div>
-    <form method="post" action="{% url 'web:project-review' project.pk %}" style="padding: 20px;" onsubmit="return handleReviewSubmit(this)">
-      {% csrf_token %}
-
-      <div style="margin-bottom: 16px;">
-        <label style="display: block; font-size: 0.82rem; font-weight: 600; text-transform: uppercase; color: var(--muted); margin-bottom: 8px;">
-          Review Decision <span style="color: var(--danger, #dc2626);">*</span>
-        </label>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          <label class="decision-card approve">
-            <input type="radio" name="action" value="APPROVE" checked onchange="toggleCommentRequirement()">
-            <span style="font-weight: 600; color: #10b981;">✓ Approve Completion</span>
-            <span style="font-size: 0.75rem; color: var(--muted); margin-left: auto;">Mark Completed</span>
-          </label>
-          <label class="decision-card needs-changes">
-            <input type="radio" name="action" value="NEEDS_CHANGES" onchange="toggleCommentRequirement()">
-            <span style="font-weight: 600; color: var(--danger, #dc2626);">⚠️ Request Changes</span>
-            <span style="font-size: 0.75rem; color: var(--muted); margin-left: auto;">Requires feedback</span>
-          </label>
-          <label class="decision-card reject">
-            <input type="radio" name="action" value="REJECT" onchange="toggleCommentRequirement()">
-            <span style="font-weight: 600; color: var(--accent, #3b82f6);">✕ Reject Completion</span>
-            <span style="font-size: 0.75rem; color: var(--muted); margin-left: auto;">Return to In Progress</span>
-          </label>
-        </div>
-      </div>
-
-      <div style="margin-bottom: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <label for="reviewComments" style="font-size: 0.82rem; font-weight: 600; text-transform: uppercase; color: var(--muted);">
-            Feedback Comments <span id="commentRequiredTag" style="display:none; color: var(--danger, #dc2626);">*</span>
-          </label>
-          <span style="font-size: 0.75rem; color: var(--muted);"><span id="reviewCharCount">0</span>/{{ max_comment_length|default:350 }}</span>
-        </div>
-        <textarea id="reviewComments" name="comments" rows="4" maxlength="{{ max_comment_length|default:350 }}" placeholder="Provide feedback, instructions, or praise for the employee..." style="width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px;" oninput="updateCharCount(this, 'reviewCharCount')"></textarea>
-        <span class="field-hint" style="font-size: 0.72rem; color: var(--muted); display: block; margin-top: 4px;">
-          Comments are stored in both the project record and audit history. Max {{ max_comment_length|default:350 }} characters.
-        </span>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button type="button" class="button" onclick="closeReviewModal()">Cancel</button>
-        <button type="submit" class="button primary" id="reviewSubmitBtn">Submit Review</button>
-      </div>
-    </form>
+<!-- Native Modal: Review Due-Date Extension Request (Admin) -->
+{% if can_review_due_date_request and pending_due_date_request %}
+<dialog id="dueDateReviewDialog" class="ws-dialog" closedby="any" aria-labelledby="dueDateReviewTitle">
+  <div class="ws-dialog-header">
+    <h1 id="dueDateReviewTitle" class="ws-dialog-title">Review Due-Date Extension</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
   </div>
-</div>
+  <form method="post" action="{% url 'web:project-due-date-review' project.pk pending_due_date_request.pk %}" class="ws-dialog-body" onsubmit="return handleDueDateReviewSubmit(this)">
+    {% csrf_token %}
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong>{{ project.due_date|date:'d M Y'|default:'Unset' }}</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Requested Due Date</span>
+        <strong style="color: var(--warning, #f59e0b);">{{ pending_due_date_request.requested_due_date|date:'d M Y' }}</strong>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <span class="ws-dialog-label" style="display: block; margin-bottom: 4px;">Employee Reason</span>
+      <p style="margin: 0; font-size: 0.88rem; background: var(--ws-surface-2); border: 1px solid var(--ws-border); border-radius: 10px; padding: 10px 12px;">
+        {{ pending_due_date_request.reason }}
+      </p>
+    </div>
+
+    <div class="ws-dialog-field">
+      <span class="ws-dialog-label" style="display: block; margin-bottom: 8px;">Admin Decision *</span>
+      <div class="ws-decision-stack">
+        <label class="ws-decision-option">
+          <input type="radio" name="detail_review_mode" value="APPROVE_EXACT" checked autofocus onchange="syncDetailDueReviewMode()">
+          <span style="font-weight: 600; color: #10b981;">✓ Approve Requested Date</span>
+          <span class="ws-decision-option-meta">{{ pending_due_date_request.requested_due_date|date:'d M Y' }}</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="detail_review_mode" value="APPROVE_ADJUST" onchange="syncDetailDueReviewMode()">
+          <span style="font-weight: 600; color: var(--ws-accent);">🗓️ Approve with Adjusted Date</span>
+          <span class="ws-decision-option-meta">Set admin counter-date</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="detail_review_mode" value="REJECT" onchange="syncDetailDueReviewMode()">
+          <span style="font-weight: 600; color: var(--danger, #ef4444);">✕ Reject Extension</span>
+          <span class="ws-decision-option-meta">Requires review note</span>
+        </label>
+      </div>
+      <input type="hidden" name="action" id="detailDueReviewAction" value="APPROVE">
+    </div>
+
+    <div class="ws-dialog-field" id="detailDueAdjustWrap" hidden>
+      <label for="detailApprovedDueDate" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Admin Adjusted Due Date *</label>
+      <input
+        type="date"
+        id="detailApprovedDueDate"
+        name="approved_due_date"
+        value="{{ pending_due_date_request.requested_due_date|date:'Y-m-d' }}"
+        class="ws-dialog-input"
+      >
+      <div class="ws-dialog-chips">
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('detailApprovedDueDate', 2, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+2d from current</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('detailApprovedDueDate', 5, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+5d from current</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('detailApprovedDueDate', 7, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+1 week</button>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="detailDueReviewNote" class="ws-dialog-label">Review Note <span id="detailDueNoteReq" style="color: var(--danger, #ef4444);" hidden>*</span></label>
+        <span class="muted" style="font-size: 0.74rem;"><span id="detailDueNoteCount">0</span>/500</span>
+      </div>
+      <textarea
+        id="detailDueReviewNote"
+        name="review_note"
+        rows="3"
+        maxlength="500"
+        class="ws-dialog-textarea"
+        placeholder="Provide guidance, adjusted schedule details, or rejection reason..."
+        oninput="updateCharCount(this, 'detailDueNoteCount')"
+      ></textarea>
+    </div>
+
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary" id="detailDueReviewSubmit">Approve Extension</button>
+    </div>
+  </form>
+</dialog>
 {% endif %}
 
-<!-- Reopen Modal -->
-{% if can_reopen %}
-<div id="reopenModal" role="dialog" aria-modal="true" aria-labelledby="reopenModalTitle" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
-  <div class="panel" style="max-width: 500px; width: 100%; border: 1px solid var(--border); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); border-radius: 12px;">
-    <div class="panel-heading" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-      <h3 id="reopenModalTitle" style="margin: 0; font-size: 1.1rem; color: var(--text);">Reopen Completed Project</h3>
-      <button type="button" class="icon-button" onclick="closeReopenModal()" aria-label="Close dialog">✕</button>
-    </div>
-    <form method="post" action="{% url 'web:project-reopen' project.pk %}" style="padding: 20px;" onsubmit="return handleReopenSubmit(this)">
-      {% csrf_token %}
-
-      <div style="margin-bottom: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <label for="reopenReason" style="font-size: 0.82rem; font-weight: 600; text-transform: uppercase; color: var(--muted);">
-            Reason for Reopening <span style="color: var(--danger, #dc2626);">*</span>
-          </label>
-          <span style="font-size: 0.75rem; color: var(--muted);"><span id="reopenCharCount">0</span>/{{ max_reason_length|default:350 }}</span>
-        </div>
-        <textarea id="reopenReason" name="reopen_reason" rows="4" maxlength="{{ max_reason_length|default:350 }}" required placeholder="State why this completed project is being reopened for further work..." style="width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px;" oninput="updateCharCount(this, 'reopenCharCount')"></textarea>
-        <span class="field-hint" style="font-size: 0.72rem; color: var(--muted); display: block; margin-top: 4px;">
-          Reopening sets status back to 'In Progress'. Reason is permanently appended to project notes and audit logs. Max {{ max_reason_length|default:350 }} characters.
-        </span>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button type="button" class="button" onclick="closeReopenModal()">Cancel</button>
-        <button type="submit" class="button secondary" id="reopenSubmitBtn">Confirm Reopen</button>
-      </div>
-    </form>
+<!-- Native Modal: Admin Direct Due-Date Adjustment -->
+{% if can_adjust_due_date %}
+<dialog id="adjustDueDateDialog" class="ws-dialog" closedby="any" aria-labelledby="adjustDueDateTitle">
+  <div class="ws-dialog-header">
+    <h1 id="adjustDueDateTitle" class="ws-dialog-title">Adjust Project Due Date</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
   </div>
-</div>
+  <form method="post" action="{% url 'web:project-adjust-due-date' project.pk %}" class="ws-dialog-body">
+    {% csrf_token %}
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Project</span>
+        <strong>{{ project.title }}</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong>{{ project.due_date|date:'d M Y'|default:'Unset' }}</strong>
+      </div>
+    </div>
+
+    {% if pending_due_date_request %}
+      <div class="notice notice-warning" style="margin-bottom: 16px; font-size: 0.82rem;">
+        ⏳ There is a pending extension request for <strong>{{ pending_due_date_request.requested_due_date|date:'d M Y' }}</strong>. Saving a direct due date adjustment will automatically resolve it with your chosen date.
+      </div>
+    {% endif %}
+
+    <div class="ws-dialog-field">
+      <label for="adminAdjustDueInput" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">New Due Date *</label>
+      <input
+        type="date"
+        id="adminAdjustDueInput"
+        name="due_date"
+        value="{{ project.due_date|date:'Y-m-d'|default:today_iso }}"
+        required
+        autofocus
+        class="ws-dialog-input"
+      >
+      <div class="ws-dialog-chips">
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('adminAdjustDueInput', 3, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+3 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('adminAdjustDueInput', 7, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+1 week</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('adminAdjustDueInput', 14, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+2 weeks</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('adminAdjustDueInput', 30, '{{ project.due_date|date:'Y-m-d'|default:today_iso }}')">+30 days</button>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="adminAdjustReason" class="ws-dialog-label">Reason / Schedule Note (Optional)</label>
+        <span class="muted" style="font-size: 0.74rem;"><span id="adminAdjustCount">0</span>/500</span>
+      </div>
+      <textarea
+        id="adminAdjustReason"
+        name="reason"
+        rows="3"
+        maxlength="500"
+        class="ws-dialog-textarea"
+        placeholder="Explain why the due date is being updated (notifies the employee and logs to audit trail)..."
+        oninput="updateCharCount(this, 'adminAdjustCount')"
+      ></textarea>
+    </div>
+
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary">Save Due Date</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<!-- Native Modal: Employee Request Due-Date Extension -->
+{% if can_request_due_date_extension %}
+<dialog id="requestExtensionDialog" class="ws-dialog" closedby="any" aria-labelledby="requestExtensionTitle">
+  <div class="ws-dialog-header">
+    <h1 id="requestExtensionTitle" class="ws-dialog-title">Request Due-Date Extension</h1>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
+  </div>
+  <form method="post" action="{% url 'web:project-due-date-request' project.pk %}" class="ws-dialog-body">
+    {% csrf_token %}
+    <div class="ws-dialog-summary">
+      <div>
+        <span class="ws-dialog-summary-label">Project</span>
+        <strong>{{ project.title }}</strong>
+      </div>
+      <div>
+        <span class="ws-dialog-summary-label">Current Due Date</span>
+        <strong>{{ project.due_date|date:'d M Y'|default:'Unset' }}</strong>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <label for="empReqDueInput" class="ws-dialog-label" style="display: block; margin-bottom: 6px;">Requested New Due Date *</label>
+      <input
+        type="date"
+        id="empReqDueInput"
+        name="requested_due_date"
+        min="{{ min_extension_date }}"
+        value="{{ min_extension_date }}"
+        required
+        autofocus
+        class="ws-dialog-input"
+      >
+      <div class="ws-dialog-chips">
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('empReqDueInput', 2, '{{ min_extension_date }}')">+2 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('empReqDueInput', 5, '{{ min_extension_date }}')">+5 days</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('empReqDueInput', 7, '{{ min_extension_date }}')">+1 week</button>
+        <button type="button" class="ws-date-chip" onclick="bumpDetailDate('empReqDueInput', 14, '{{ min_extension_date }}')">+2 weeks</button>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="empReqReason" class="ws-dialog-label">Reason for Extension *</label>
+        <span class="muted" style="font-size: 0.74rem;"><span id="empReqCount">0</span>/500</span>
+      </div>
+      <textarea
+        id="empReqReason"
+        name="reason"
+        rows="4"
+        maxlength="500"
+        required
+        class="ws-dialog-textarea"
+        placeholder="Explain dependencies, blockers, or updated delivery scope..."
+        oninput="updateCharCount(this, 'empReqCount')"
+      ></textarea>
+    </div>
+
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="button primary">Submit Extension Request</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<!-- Native Modal: Review Completion Modal -->
+{% if can_review %}
+<dialog id="reviewModal" class="ws-dialog" closedby="any" aria-labelledby="reviewModalTitle">
+  <div class="ws-dialog-header">
+    <h1 id="reviewModalTitle" class="ws-dialog-title">Project Completion Review</h1>
+    <button type="button" class="icon-button" onclick="closeReviewModal()" aria-label="Close dialog">✕</button>
+  </div>
+  <form method="post" action="{% url 'web:project-review' project.pk %}" class="ws-dialog-body" onsubmit="return handleReviewSubmit(this)">
+    {% csrf_token %}
+
+    <div class="ws-dialog-field">
+      <span class="ws-dialog-label" style="display: block; margin-bottom: 8px;">
+        Review Decision <span style="color: var(--danger, #dc2626);">*</span>
+      </span>
+      <div class="ws-decision-stack">
+        <label class="ws-decision-option">
+          <input type="radio" name="action" value="APPROVE" checked autofocus onchange="toggleCommentRequirement()">
+          <span style="font-weight: 600; color: #10b981;">✓ Approve Completion</span>
+          <span class="ws-decision-option-meta">Mark Completed</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="action" value="NEEDS_CHANGES" onchange="toggleCommentRequirement()">
+          <span style="font-weight: 600; color: var(--danger, #dc2626);">⚠️ Request Changes</span>
+          <span class="ws-decision-option-meta">Requires feedback</span>
+        </label>
+        <label class="ws-decision-option">
+          <input type="radio" name="action" value="REJECT" onchange="toggleCommentRequirement()">
+          <span style="font-weight: 600; color: var(--accent, #3b82f6);">✕ Reject Completion</span>
+          <span class="ws-decision-option-meta">Return to In Progress</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="reviewComments" class="ws-dialog-label">
+          Feedback Comments <span id="commentRequiredTag" style="display:none; color: var(--danger, #dc2626);">*</span>
+        </label>
+        <span class="muted" style="font-size: 0.75rem;"><span id="reviewCharCount">0</span>/{{ max_comment_length|default:350 }}</span>
+      </div>
+      <textarea id="reviewComments" name="comments" rows="4" maxlength="{{ max_comment_length|default:350 }}" placeholder="Provide feedback, instructions, or praise for the employee..." class="ws-dialog-textarea" oninput="updateCharCount(this, 'reviewCharCount')"></textarea>
+      <span class="field-hint" style="font-size: 0.72rem; color: var(--muted); display: block; margin-top: 4px;">
+        Comments are stored in both the project record and audit history. Max {{ max_comment_length|default:350 }} characters.
+      </span>
+    </div>
+
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="closeReviewModal()">Cancel</button>
+      <button type="submit" class="button primary" id="reviewSubmitBtn">Submit Review</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<!-- Native Modal: Reopen Modal -->
+{% if can_reopen %}
+<dialog id="reopenModal" class="ws-dialog" closedby="any" aria-labelledby="reopenModalTitle">
+  <div class="ws-dialog-header">
+    <h1 id="reopenModalTitle" class="ws-dialog-title">Reopen Completed Project</h1>
+    <button type="button" class="icon-button" onclick="closeReopenModal()" aria-label="Close dialog">✕</button>
+  </div>
+  <form method="post" action="{% url 'web:project-reopen' project.pk %}" class="ws-dialog-body" onsubmit="return handleReopenSubmit(this)">
+    {% csrf_token %}
+
+    <div class="ws-dialog-field">
+      <div class="ws-dialog-label-row">
+        <label for="reopenReason" class="ws-dialog-label">
+          Reason for Reopening <span style="color: var(--danger, #dc2626);">*</span>
+        </label>
+        <span class="muted" style="font-size: 0.75rem;"><span id="reopenCharCount">0</span>/{{ max_reason_length|default:350 }}</span>
+      </div>
+      <textarea id="reopenReason" name="reopen_reason" rows="4" maxlength="{{ max_reason_length|default:350 }}" required autofocus placeholder="State why this completed project is being reopened for further work..." class="ws-dialog-textarea" oninput="updateCharCount(this, 'reopenCharCount')"></textarea>
+      <span class="field-hint" style="font-size: 0.72rem; color: var(--muted); display: block; margin-top: 4px;">
+        Reopening sets status back to 'In Progress'. Reason is permanently appended to project notes and audit logs. Max {{ max_reason_length|default:350 }} characters.
+      </span>
+    </div>
+
+    <div class="ws-dialog-footer">
+      <button type="button" class="button" onclick="closeReopenModal()">Cancel</button>
+      <button type="submit" class="button secondary" id="reopenSubmitBtn">Confirm Reopen</button>
+    </div>
+  </form>
+</dialog>
 {% endif %}
 
 <script>
+const DETAIL_TODAY_ISO = '{{ today_iso }}';
+
+function addDaysDetailIso(baseIso, days) {
+  const parts = (baseIso || DETAIL_TODAY_ISO).split('-').map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function bumpDetailDate(inputId, days, baseIso) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const effectiveBase = baseIso && baseIso > DETAIL_TODAY_ISO ? baseIso : DETAIL_TODAY_ISO;
+  let nextIso = addDaysDetailIso(effectiveBase, days);
+  if (input.min && nextIso < input.min) {
+    nextIso = input.min;
+  }
+  input.value = nextIso;
+  input.focus();
+}
+
+function openDueDateReviewDialog() {
+  const dialog = document.getElementById('dueDateReviewDialog');
+  if (dialog) {
+    syncDetailDueReviewMode();
+    dialog.showModal();
+  }
+}
+
+function syncDetailDueReviewMode() {
+  const dialog = document.getElementById('dueDateReviewDialog');
+  if (!dialog) return;
+  const mode = dialog.querySelector('input[name="detail_review_mode"]:checked')?.value || 'APPROVE_EXACT';
+  const actionInput = document.getElementById('detailDueReviewAction');
+  const adjustWrap = document.getElementById('detailDueAdjustWrap');
+  const dateInput = document.getElementById('detailApprovedDueDate');
+  const noteInput = document.getElementById('detailDueReviewNote');
+  const noteReq = document.getElementById('detailDueNoteReq');
+  const submitBtn = document.getElementById('detailDueReviewSubmit');
+
+  if (mode === 'REJECT') {
+    actionInput.value = 'REJECT';
+    adjustWrap.hidden = true;
+    dateInput.disabled = true;
+    noteInput.required = true;
+    noteReq.hidden = false;
+    submitBtn.textContent = 'Reject Request';
+  } else if (mode === 'APPROVE_ADJUST') {
+    actionInput.value = 'APPROVE';
+    adjustWrap.hidden = false;
+    dateInput.disabled = false;
+    dateInput.required = true;
+    noteInput.required = false;
+    noteReq.hidden = true;
+    submitBtn.textContent = 'Approve Adjusted Date';
+  } else {
+    actionInput.value = 'APPROVE';
+    adjustWrap.hidden = true;
+    dateInput.disabled = true;
+    dateInput.required = false;
+    noteInput.required = false;
+    noteReq.hidden = true;
+    submitBtn.textContent = 'Approve Extension';
+  }
+}
+
+function handleDueDateReviewSubmit(form) {
+  const actionInput = document.getElementById('detailDueReviewAction');
+  const noteInput = document.getElementById('detailDueReviewNote');
+  if (actionInput && actionInput.value === 'REJECT' && (!noteInput || !noteInput.value.trim())) {
+    alert('A review note is required when rejecting a due-date extension request.');
+    if (noteInput) noteInput.focus();
+    return false;
+  }
+  const submitBtn = document.getElementById('detailDueReviewSubmit');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Saving...';
+  }
+  return true;
+}
+
+function openAdjustDueDateDialog() {
+  const dialog = document.getElementById('adjustDueDateDialog');
+  if (dialog) dialog.showModal();
+}
+
+function openRequestExtDialog() {
+  const dialog = document.getElementById('requestExtensionDialog');
+  if (dialog) dialog.showModal();
+}
+
 function openReviewModal() {
   const modal = document.getElementById('reviewModal');
   if (modal) {
-    modal.style.display = 'flex';
-    document.body.style.overflow = 'hidden';
     toggleCommentRequirement();
+    modal.showModal();
   }
 }
 
 function closeReviewModal() {
   const modal = document.getElementById('reviewModal');
-  if (modal) {
-    modal.style.display = 'none';
-    document.body.style.overflow = '';
-  }
+  if (modal) modal.close();
 }
 
 function openReopenModal() {
   const modal = document.getElementById('reopenModal');
-  if (modal) {
-    modal.style.display = 'flex';
-    document.body.style.overflow = 'hidden';
-  }
+  if (modal) modal.showModal();
 }
 
 function closeReopenModal() {
   const modal = document.getElementById('reopenModal');
-  if (modal) {
-    modal.style.display = 'none';
-    document.body.style.overflow = '';
-  }
+  if (modal) modal.close();
 }
 
 function updateCharCount(el, counterId) {
@@ -395,7 +809,7 @@ function updateCharCount(el, counterId) {
 }
 
 function toggleCommentRequirement() {
-  const actionEl = document.querySelector('input[name="action"]:checked');
+  const actionEl = document.querySelector('#reviewModal input[name="action"]:checked');
   const commentRequiredTag = document.getElementById('commentRequiredTag');
   const commentsInput = document.getElementById('reviewComments');
   if (actionEl && commentsInput) {
@@ -410,7 +824,7 @@ function toggleCommentRequirement() {
 }
 
 function handleReviewSubmit(form) {
-  const actionEl = document.querySelector('input[name="action"]:checked');
+  const actionEl = document.querySelector('#reviewModal input[name="action"]:checked');
   const commentsInput = document.getElementById('reviewComments');
   if (actionEl && actionEl.value === 'NEEDS_CHANGES' && (!commentsInput || !commentsInput.value.trim())) {
     alert('Feedback comments are required when requesting changes.');
@@ -440,10 +854,26 @@ function handleReopenSubmit(form) {
   return true;
 }
 
-// Auto open modal if URL hash specifies #review or #reopen
+// Progressive enhancement fallback for browsers without native <dialog closedby="any">
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+  }
+}
+
+// Auto open modal if URL hash specifies a modal anchor
 window.addEventListener('DOMContentLoaded', () => {
   if (window.location.hash === '#review') openReviewModal();
   if (window.location.hash === '#reopen') openReopenModal();
+  if (window.location.hash === '#due-date-review') openDueDateReviewDialog();
+  if (window.location.hash === '#adjust-due-date') openAdjustDueDateDialog();
+  if (window.location.hash === '#request-extension') openRequestExtDialog();
 });
 </script>
 {% endblock %}
