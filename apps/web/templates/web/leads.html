@@ -4,7 +4,7 @@
 {% block breadcrumb %}Lead directory{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=5">
 
 <div class="leads-workspace">
   <div class="page-heading leads-header">
@@ -33,6 +33,10 @@
       <a class="button subtle-btn" href="{% url 'web:lead-import' %}" title="Import new leads from file or paste">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span>Import leads</span>
+      </a>
+      <a class="button subtle-btn" href="{% url 'messaging:hub' %}?tab=campaigns{% if selected_temperature %}&amp;temperatures={{ selected_temperature }}{% endif %}{% if selected_status %}&amp;statuses={{ selected_status }}{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" title="Launch bulk WhatsApp or Email campaign for these leads">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <span>Bulk WA / Email</span>
       </a>
       <a class="button primary action-new-lead" href="{% url 'web:lead-create' %}" title="Create a single lead">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>

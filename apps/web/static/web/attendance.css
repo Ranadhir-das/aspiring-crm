@@ -340,23 +340,33 @@ body[data-theme="dark"],
 
 .table-responsive {
   width: 100%;
+  max-block-size: clamp(340px, 60dvh, 580px);
   overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .attendance-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
   text-align: left;
 }
 
 .attendance-table th {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   padding: 12px 16px;
   background: var(--att-subtle-bg);
   border-bottom: 1px solid var(--att-card-border);
+  box-shadow: inset 0 -1px 0 var(--att-card-border);
   color: var(--att-muted);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -366,6 +376,7 @@ body[data-theme="dark"],
   padding: 14px 16px;
   border-bottom: 1px solid var(--att-card-border);
   color: var(--att-text);
+  font-size: 0.875rem;
   vertical-align: middle;
 }
 
@@ -380,9 +391,12 @@ body[data-theme="dark"],
   gap: 5px;
   padding: 4px 10px;
   border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  font-weight: 650;
+  white-space: normal;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .status-pill.badge-success {

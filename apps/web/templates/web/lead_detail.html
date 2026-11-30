@@ -4,8 +4,8 @@
 {% block breadcrumb %}Lead details{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=4">
-<link rel="stylesheet" href="{% static 'web/lead-detail.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'web/lead-detail.css' %}?v=4">
 
 <div class="lead-detail-page leads-workspace">
   <!-- ======================================================================
@@ -59,6 +59,9 @@
         <button type="button" class="ld-action-btn wa" id="open-wa-btn" onclick="openWhatsAppModal()">
           <span>💬</span> WhatsApp
         </button>
+        <a class="ld-action-btn" href="{% url 'messaging:hub' %}?tab=compose&amp;lead_id={{ lead.pk }}" title="Send rich WhatsApp API or branded Email with images, video link or PDF">
+          <span>✉</span> Email / Rich WA
+        </a>
         {% if lead_snapshot.recordings_count > 0 %}
         <a class="ld-action-btn rec" href="{% url 'web:call-recordings' %}?q={{ lead.phone|urlencode }}" title="Open call recordings for this lead">
           🎙 Recordings ({{ lead_snapshot.recordings_count }})

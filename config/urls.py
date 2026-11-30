@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from apps.accounts.api.location import LiveEmployeeLocations, EmployeeLocationHistory
@@ -11,6 +13,7 @@ urlpatterns = [
     path('api/v1/admin/employee-locations/history/', EmployeeLocationHistory.as_view(), name='employee-locations-history'),
     path('api/v1/public/', include('apps.leads.api.public_urls')),
     path('api/v1/points/', include('apps.performance.urls')),
+    path('', include('apps.messaging.urls')),
     path('', include('apps.web.urls')),
     path('admin/', admin.site.urls),
 
@@ -57,4 +60,7 @@ handler400 = 'apps.web.error_views.custom_400_view'
 handler403 = 'apps.web.error_views.custom_403_view'
 handler404 = 'apps.web.error_views.custom_404_view'
 handler500 = 'apps.web.error_views.custom_500_view'
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 

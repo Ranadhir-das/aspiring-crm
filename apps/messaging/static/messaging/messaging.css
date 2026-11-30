@@ -1,0 +1,1041 @@
+/* ==========================================================================
+   Vaani CRM — Omnichannel Messaging & Campaigns Studio (v1)
+   Unified with Employee Reports / workspace.css tokens, Light + Dark modes,
+   modern-web-guidance tabs, native <dialog>, :user-invalid & responsive tables
+   ========================================================================== */
+
+@property --msg-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --msg-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.msg-studio {
+  --ms-surface: #141824;
+  --ms-surface-2: #1b2131;
+  --ms-surface-3: #222a3e;
+  --ms-border: rgba(148, 163, 184, 0.16);
+  --ms-border-strong: rgba(148, 163, 184, 0.28);
+  --ms-text: #f1f5f9;
+  --ms-muted: #94a3b8;
+  --ms-accent: #6366f1;
+  --ms-wa: #25D366;
+  --ms-wa-dark: #128C7E;
+  --ms-email: #3b82f6;
+  --ms-ok: #22c55e;
+  --ms-warn: #f59e0b;
+  --ms-danger: #f43f5e;
+  --ms-shadow: 0 8px 28px rgba(2, 6, 23, 0.28);
+
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1520px;
+  margin-inline: auto;
+  padding-bottom: 28px;
+}
+
+:root[data-theme="light"] .msg-studio,
+:root[data-theme="light"] dialog.msg-dialog {
+  --ms-surface: #ffffff;
+  --ms-surface-2: #f8fafc;
+  --ms-surface-3: #eef2f7;
+  --ms-border: #e2e8f0;
+  --ms-border-strong: #cbd5e1;
+  --ms-text: #0f172a;
+  --ms-muted: #475569;
+  --ms-accent: #4f46e5;
+  --ms-wa: #16a34a;
+  --ms-wa-dark: #15803d;
+  --ms-email: #2563eb;
+  --ms-ok: #15803d;
+  --ms-warn: #b45309;
+  --ms-danger: #be123c;
+  --ms-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+}
+
+/* Visually hidden live region */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* ==========================================================================
+   1. Hero Command Header & Provider Status Chips
+   ========================================================================== */
+.msg-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 20px 24px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in oklab, var(--ms-accent) 28%, var(--ms-border));
+  background:
+    radial-gradient(560px circle at 100% 0%, color-mix(in oklab, var(--ms-accent) 16%, transparent), transparent 55%),
+    radial-gradient(420px circle at 0% 100%, color-mix(in oklab, var(--ms-wa) 13%, transparent), transparent 55%),
+    var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+}
+
+.msg-hero-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.msg-hero-copy h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 850;
+  color: var(--ms-text);
+  letter-spacing: -0.025em;
+}
+
+.msg-hero-copy p {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: var(--ms-muted);
+  max-width: 66ch;
+}
+
+.msg-hero-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .msg-hero-right { align-items: flex-start; }
+}
+
+.msg-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.msg-provider-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-text);
+}
+
+.msg-provider-chip .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ms-ok);
+  flex-shrink: 0;
+}
+
+.msg-provider-chip.is-sandbox .dot { background: var(--ms-warn); }
+.msg-provider-chip.is-off .dot { background: var(--ms-danger); }
+
+.msg-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   2. 6-Tile Visual KPI Strip
+   ========================================================================== */
+.msg-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1280px) {
+  .msg-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+  .msg-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .msg-kpi-grid { grid-template-columns: 1fr; }
+}
+
+.msg-kpi-card {
+  position: relative;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 15px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  box-shadow: var(--ms-shadow);
+}
+
+.msg-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--kpi-accent, var(--ms-accent));
+}
+
+.msg-kpi-card.wa { --kpi-accent: #22c55e; }
+.msg-kpi-card.email { --kpi-accent: #3b82f6; }
+.msg-kpi-card.camp { --kpi-accent: #8b5cf6; }
+.msg-kpi-card.auto { --kpi-accent: #06b6d4; }
+.msg-kpi-card.warn { --kpi-accent: #f59e0b; }
+
+.msg-kpi-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ms-muted);
+}
+
+.msg-kpi-val {
+  font-size: 1.55rem;
+  font-weight: 850;
+  line-height: 1.15;
+  color: var(--ms-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-kpi-sub {
+  font-size: 0.78rem;
+  color: var(--ms-muted);
+  line-height: 1.35;
+}
+
+/* ==========================================================================
+   3. Accessible Single-Row Tabs (modern-web-guidance: tabs)
+   ========================================================================== */
+.msg-tabs-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.msg-tablist-wrap {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 14px;
+  padding: 4px 8px 0;
+  box-shadow: var(--ms-shadow);
+}
+
+.msg-tablist {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: inline proximity;
+  scroll-padding-inline: 2.5rem;
+  scrollbar-width: none;
+  --fade-size: 2.5rem;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--msg-fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--msg-fade-end) 100% no-repeat no-clip;
+  animation: msg-reveal-fade-start linear both, msg-hide-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  transition: --msg-fade-start .2s, --msg-fade-end .2s;
+}
+
+.msg-tablist::-webkit-scrollbar { display: none; }
+.msg-tablist.more-start { --msg-fade-start: var(--fade-size); }
+.msg-tablist.more-end { --msg-fade-end: var(--fade-size); }
+
+@keyframes msg-reveal-fade-start {
+  to { --msg-fade-start: var(--fade-size); }
+}
+
+@keyframes msg-hide-fade-end {
+  from { --msg-fade-end: var(--fade-size); }
+}
+
+.msg-tab-btn {
+  flex: none;
+  scroll-snap-align: start;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 13px;
+  border: 0;
+  background: transparent;
+  color: var(--ms-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s ease;
+}
+
+.msg-tab-btn:hover { color: var(--ms-text); }
+
+.msg-tab-btn[aria-selected="true"] {
+  color: var(--ms-accent);
+}
+
+.msg-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  border-block-end: 3px solid var(--ms-accent);
+  border-radius: 3px 3px 0 0;
+}
+
+.msg-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-muted);
+}
+
+.msg-tab-btn[aria-selected="true"] .msg-tab-pill {
+  background: color-mix(in oklab, var(--ms-accent) 16%, var(--ms-surface));
+  border-color: color-mix(in oklab, var(--ms-accent) 36%, transparent);
+  color: var(--ms-accent);
+}
+
+/* ZERO padding/border/margin on [role="tabpanel"] itself (hidden=until-found compliance) */
+.msg-tabpanels-stack {
+  display: block;
+}
+
+.msg-tabpanels-stack > [role="tabpanel"] {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.msg-tabpanels-stack > [role="tabpanel"][hidden] {
+  pointer-events: none;
+}
+
+.msg-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ==========================================================================
+   4. Shared Studio Cards, Two-Column Grids & Form Validation (:user-invalid)
+   ========================================================================== */
+.msg-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.msg-two-col-eq {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .msg-two-col,
+  .msg-two-col-eq {
+    grid-template-columns: 1fr;
+  }
+}
+
+.msg-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: var(--ms-shadow);
+  min-width: 0;
+}
+
+.msg-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ms-border);
+}
+
+.msg-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ms-text);
+}
+
+.msg-card-head p {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ms-muted);
+}
+
+.msg-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+@media (max-width: 680px) {
+  .msg-form-grid { grid-template-columns: 1fr; }
+}
+
+.msg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.msg-field.span-2 { grid-column: 1 / -1; }
+
+.msg-field label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ms-text);
+}
+
+.msg-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--ms-muted);
+  line-height: 1.4;
+}
+
+.msg-error-msg {
+  display: none;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ms-danger);
+}
+
+.msg-studio :is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--ms-danger) !important;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ms-danger) 16%, transparent);
+}
+
+.msg-studio :is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) + .msg-error-msg {
+  display: block;
+}
+
+.msg-studio :is(input, select, textarea):user-valid {
+  border-color: color-mix(in oklab, var(--ms-ok) 60%, var(--ms-border-strong));
+}
+
+/* Segmented Channel Switch */
+.msg-channel-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.msg-channel-opt {
+  position: relative;
+}
+
+.msg-channel-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.msg-channel-opt label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--ms-border-strong);
+  background: var(--ms-surface-2);
+  color: var(--ms-text);
+  font-size: 0.85rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+
+.msg-channel-opt input:checked + label {
+  border-color: var(--ms-accent);
+  background: color-mix(in oklab, var(--ms-accent) 14%, var(--ms-surface));
+  color: var(--ms-accent);
+}
+
+.msg-channel-opt input[value="WHATSAPP"]:checked + label {
+  border-color: var(--ms-wa);
+  background: color-mix(in oklab, var(--ms-wa) 14%, var(--ms-surface));
+  color: var(--ms-wa);
+}
+
+.msg-channel-opt input[value="EMAIL"]:checked + label {
+  border-color: var(--ms-email);
+  background: color-mix(in oklab, var(--ms-email) 14%, var(--ms-surface));
+  color: var(--ms-email);
+}
+
+/* Variable Placeholder Chips */
+.msg-var-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.msg-var-chip {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ms-border-strong);
+  background: var(--ms-surface-2);
+  color: var(--ms-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.msg-var-chip:hover {
+  border-color: var(--ms-accent);
+  background: color-mix(in oklab, var(--ms-accent) 12%, var(--ms-surface));
+}
+
+/* ==========================================================================
+   5. Live Dual Preview Studio (WhatsApp Phone Bubble + Branded Email Frame)
+   ========================================================================== */
+.msg-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 12px;
+}
+
+.wa-phone-frame {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--ms-border-strong);
+  background: #0b141a;
+}
+
+.wa-phone-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: #075E54;
+  color: #ffffff;
+}
+
+.wa-phone-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #25D366;
+  color: #062e16;
+  display: grid;
+  place-items: center;
+  font-weight: 850;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.wa-phone-bar strong { display: block; font-size: 0.88rem; }
+.wa-phone-bar small { display: block; font-size: 0.74rem; opacity: 0.85; }
+
+.wa-chat-canvas {
+  padding: 16px 14px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(37, 211, 102, 0.08), transparent 50%),
+    #e5ddd5;
+  min-height: 150px;
+}
+
+:root:not([data-theme="light"]) .wa-chat-canvas {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(37, 211, 102, 0.08), transparent 50%),
+    #0f1920;
+}
+
+.wa-bubble {
+  max-width: 92%;
+  margin-left: auto;
+  border-radius: 12px 2px 12px 12px;
+  padding: 10px 12px 8px;
+  background: #d9fdd3;
+  color: #111b21;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  font-size: 0.86rem;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:root:not([data-theme="light"]) .wa-bubble {
+  background: #005c4b;
+  color: #e9edef;
+}
+
+.wa-bubble-media {
+  margin-bottom: 8px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.wa-bubble-media img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.wa-bubble-video-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.09);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.wa-bubble-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.email-preview-frame {
+  width: 100%;
+  height: 360px;
+  border: 1px solid var(--ms-border-strong);
+  border-radius: 12px;
+  background: #f1f5f9;
+}
+
+/* ==========================================================================
+   6. Live Audience Calculator Box (Bulk Campaigns)
+   ========================================================================== */
+.msg-reach-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+}
+
+@media (max-width: 720px) {
+  .msg-reach-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.msg-reach-box {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.msg-reach-box span {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  color: var(--ms-muted);
+}
+
+.msg-reach-box strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 1.3rem;
+  font-weight: 850;
+  color: var(--ms-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-check-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.msg-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ms-border-strong);
+  background: var(--ms-surface-2);
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ms-text);
+  cursor: pointer;
+}
+
+.msg-check-pill input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+/* ==========================================================================
+   7. Automation Cards & Media Asset Gallery
+   ========================================================================== */
+.msg-auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+}
+
+.msg-auto-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 15px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--ms-shadow);
+}
+
+.msg-auto-card.is-active {
+  border-color: color-mix(in oklab, var(--ms-ok) 45%, var(--ms-border));
+}
+
+.msg-auto-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.msg-auto-top h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ms-text);
+}
+
+.msg-auto-desc {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--ms-muted);
+  line-height: 1.45;
+}
+
+.msg-auto-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.msg-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.msg-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.msg-media-card {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  display: flex;
+  flex-direction: column;
+}
+
+.msg-media-thumb {
+  height: 132px;
+  background: var(--ms-surface-3);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.msg-media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.msg-media-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.msg-media-body strong {
+  font-size: 0.86rem;
+  color: var(--ms-text);
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   8. Fixed-Header, Row-Scrollable Responsive Tables (modern-web-guidance: responsive-table)
+   ========================================================================== */
+.msg-table-scroll {
+  width: 100%;
+  max-inline-size: 100%;
+  max-block-size: clamp(340px, 58dvh, 560px);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--ms-border);
+  border-radius: 14px;
+  container-type: inline-size;
+}
+
+.msg-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.msg-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 6;
+  background: var(--ms-surface-2);
+  color: var(--ms-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 12px 14px;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--ms-border-strong);
+}
+
+.msg-table tbody th,
+.msg-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ms-border);
+  vertical-align: middle;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ms-text);
+  background: var(--ms-surface);
+  overflow-wrap: anywhere;
+}
+
+.msg-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 700;
+  box-shadow: inset -1px 0 0 var(--ms-border);
+}
+
+.msg-table thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 9;
+  box-shadow: inset -1px 0 0 var(--ms-border), inset 0 -1px 0 var(--ms-border-strong);
+}
+
+.msg-table tbody tr:hover td,
+.msg-table tbody tr:hover th {
+  background: color-mix(in oklab, var(--ms-accent) 5%, var(--ms-surface));
+}
+
+/* Status Pills */
+.ms-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: normal;
+  max-inline-size: 100%;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-text);
+}
+
+.ms-pill.wa { background: color-mix(in oklab, #22c55e 14%, var(--ms-surface)); border-color: color-mix(in oklab, #22c55e 34%, transparent); color: var(--ms-wa); }
+.ms-pill.email { background: color-mix(in oklab, #3b82f6 14%, var(--ms-surface)); border-color: color-mix(in oklab, #3b82f6 34%, transparent); color: var(--ms-email); }
+.ms-pill.ok { background: color-mix(in oklab, #22c55e 14%, var(--ms-surface)); border-color: color-mix(in oklab, #22c55e 34%, transparent); color: var(--ms-ok); }
+.ms-pill.warn { background: color-mix(in oklab, #f59e0b 15%, var(--ms-surface)); border-color: color-mix(in oklab, #f59e0b 35%, transparent); color: var(--ms-warn); }
+.ms-pill.danger { background: color-mix(in oklab, #f43f5e 15%, var(--ms-surface)); border-color: color-mix(in oklab, #f43f5e 35%, transparent); color: var(--ms-danger); }
+.ms-pill.accent { background: color-mix(in oklab, #6366f1 14%, var(--ms-surface)); border-color: color-mix(in oklab, #6366f1 34%, transparent); color: var(--ms-accent); }
+
+.msg-progress-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ms-surface-3);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.msg-progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f46e5, #22c55e);
+}
+
+/* ==========================================================================
+   9. Native Modal Dialog Inspector (modern-web-guidance: dialog)
+   ========================================================================== */
+dialog.msg-dialog {
+  width: min(760px, calc(100dvw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--ms-border-strong);
+  border-radius: 18px;
+  background: var(--ms-surface);
+  color: var(--ms-text);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.48);
+}
+
+dialog.msg-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.msg-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.msg-dialog::backdrop {
+  background: rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.msg-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+}
+
+.msg-dialog-head h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ms-text);
+}
+
+.msg-dialog-body {
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.msg-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 560px) {
+  .msg-diag-grid { grid-template-columns: 1fr; }
+}
+
+.msg-test-banner {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  border: 1px solid var(--ms-border-strong);
+  background: var(--ms-surface-2);
+}
+
+.msg-test-banner.ok {
+  border-color: color-mix(in oklab, #22c55e 40%, transparent);
+  background: color-mix(in oklab, #22c55e 12%, var(--ms-surface));
+  color: var(--ms-ok);
+}
+
+.msg-test-banner.err {
+  border-color: color-mix(in oklab, #f43f5e 40%, transparent);
+  background: color-mix(in oklab, #f43f5e 12%, var(--ms-surface));
+  color: var(--ms-danger);
+}

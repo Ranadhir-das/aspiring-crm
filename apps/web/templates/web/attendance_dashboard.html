@@ -4,7 +4,7 @@
 {% block breadcrumb %}Attendance Management{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=55">
+<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=57">
 
 <div class="attendance-page">
   <!-- Header -->
@@ -207,11 +207,6 @@
           <option value="{{ code }}" {% if selected_status == code %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
-      </div>
-
-      <div class="att-field">
-        <label for="id_q">Search</label>
-        <input type="text" id="id_q" name="q" value="{{ search_q }}" placeholder="Search name or branch...">
       </div>
 
       <div class="att-field">

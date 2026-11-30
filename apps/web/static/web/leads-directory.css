@@ -389,11 +389,11 @@ dialog.lead-score-dialog {
 
 .leads-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 1200px;
   table-layout: fixed;
   border-collapse: separate !important;
   border-spacing: 0 !important;
-  font-size: 13px;
+  font-size: 0.875rem;
   text-align: left;
   --label-score: "AI Score & Temp";
   --label-stage: "CRM Stage & Team";
@@ -419,14 +419,14 @@ dialog.lead-score-dialog {
   inset-block-start: 0 !important;
   top: 0 !important;
   z-index: 12 !important;
-  height: 42px;
+  height: 44px;
   box-sizing: border-box;
   padding: 11px 14px;
-  font-size: 11px;
-  font-weight: 750;
+  font-size: 0.75rem !important;
+  font-weight: 800;
   line-height: 1.3;
   text-transform: uppercase;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.05em;
   white-space: nowrap;
   background: var(--ld-header-bg) !important;
   color: var(--ld-text-muted) !important;
@@ -471,6 +471,8 @@ dialog.lead-score-dialog {
   left: 0;
   z-index: 5;
   background: var(--ld-surface) !important;
+  font-size: 0.875rem !important;
+  line-height: 1.45 !important;
   white-space: normal !important;
   text-transform: none !important;
   letter-spacing: normal !important;
@@ -487,17 +489,17 @@ dialog.lead-score-dialog {
   left: 44px;
 }
 
-/* Sticky Batch Heading Row — aligned cleanly at exact 42px below thead */
+/* Sticky Batch Heading Row — aligned cleanly at exact 44px below thead */
 .leads-table .batch-heading th {
   position: sticky !important;
-  inset-block-start: 42px !important;
-  top: 42px !important;
+  inset-block-start: 44px !important;
+  top: 44px !important;
   z-index: 8 !important;
   background: var(--ld-batch-bg) !important;
   color: var(--ld-text) !important;
-  padding: 7px 14px;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 8px 14px;
+  font-size: 0.8125rem !important;
+  font-weight: 750;
   text-transform: none !important;
   letter-spacing: normal !important;
   white-space: nowrap !important;
@@ -529,9 +531,11 @@ dialog.lead-score-dialog {
   padding: 12px 14px;
   border-bottom: 1px solid var(--ld-border);
   vertical-align: top;
-  font-size: 12.5px;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--ld-text);
   background: var(--ld-surface);
+  overflow: hidden;
 }
 .leads-table tbody tr:hover td,
 .leads-table tbody tr:hover th.cell-lead-sticky {

@@ -29,6 +29,8 @@ class ActivityLog(models.Model):
         LOGGED_IN = "LOGGED_IN", "Logged in"
         LOGGED_OUT = "LOGGED_OUT", "Logged out"
         WHATSAPP_INITIATED = "WHATSAPP_INITIATED", "WhatsApp initiated"
+        WHATSAPP_SENT = "WHATSAPP_SENT", "WhatsApp sent"
+        EMAIL_SENT = "EMAIL_SENT", "Email sent"
         COUNSELOR_FORWARDED = "COUNSELOR_FORWARDED", "Forwarded to counselor"
         COUNSELOR_REASSIGNED = "COUNSELOR_REASSIGNED", "Counselor changed"
         ADMISSION_REQUESTED = "ADMISSION_REQUESTED", "Admission requested"

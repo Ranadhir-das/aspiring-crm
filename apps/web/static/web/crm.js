@@ -1,36 +1,162 @@
 'use strict';
-/* Sidebar Mobile Drawer & Backdrop */
+/* Sidebar Mobile Drawer, Collapsible Desktop/Tablet Rail & Floating Tooltips */
 const menu = document.querySelector('.menu-toggle');
 const sidebar = document.querySelector('.sidebar');
+const shellEl = document.querySelector('.shell');
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 const sidebarClose = document.getElementById('sidebar-close');
+const sidebarCollapseBtn = document.getElementById('sidebar-collapse-btn');
+const sidebarRailToggle = document.getElementById('sidebar-rail-toggle');
+const railTooltip = document.getElementById('sidebar-rail-tooltip');
+const SIDEBAR_COLLAPSE_KEY = 'vaani_sidebar_collapsed';
+const mobileMq = window.matchMedia('(max-width: 768px)');
+
+function syncSidebarRole() {
+  if (!sidebar) return;
+  if (mobileMq.matches) {
+    sidebar.setAttribute('role', 'dialog');
+    sidebar.setAttribute('aria-label', 'Navigation drawer');
+  } else {
+    sidebar.removeAttribute('role');
+    sidebar.removeAttribute('aria-modal');
+    sidebar.removeAttribute('aria-label');
+    if (shellEl) shellEl.inert = false;
+  }
+}
 
 function openSidebar() {
-  sidebar?.classList.add('open');
+  if (!sidebar) return;
+  sidebar.classList.add('open');
   sidebarBackdrop?.classList.add('active');
   menu?.setAttribute('aria-expanded', 'true');
+  if (mobileMq.matches) {
+    sidebar.setAttribute('aria-modal', 'true');
+    if (shellEl) shellEl.inert = true;
+    sidebarClose?.focus({ preventScroll: true });
+  }
 }
 
-function closeSidebar() {
-  sidebar?.classList.remove('open');
+function closeSidebar(restoreFocus) {
+  if (!sidebar) return;
+  const wasOpen = sidebar.classList.contains('open');
+  sidebar.classList.remove('open');
   sidebarBackdrop?.classList.remove('active');
+  sidebar.removeAttribute('aria-modal');
+  if (shellEl) shellEl.inert = false;
   menu?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && wasOpen && mobileMq.matches) {
+    menu?.focus({ preventScroll: true });
+  }
 }
+
+function isSidebarCollapsed() {
+  return document.documentElement.dataset.sidebar === 'collapsed' && !mobileMq.matches;
+}
+
+function setSidebarCollapsed(collapsed, persist) {
+  const next = collapsed ? 'collapsed' : 'expanded';
+  document.documentElement.dataset.sidebar = next;
+  if (persist) {
+    try { localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0'); } catch {}
+  }
+  const expandedStr = String(!collapsed);
+  const label = collapsed ? 'Expand sidebar' : 'Shrink sidebar';
+  [sidebarCollapseBtn, sidebarRailToggle].forEach(btn => {
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', expandedStr);
+    btn.setAttribute('aria-label', label);
+    btn.title = `${label} (Alt+S)`;
+  });
+  if (!collapsed && railTooltip) railTooltip.hidden = true;
+}
+
+// Enable smooth rail transitions only after initial paint
+requestAnimationFrame(() => {
+  document.documentElement.dataset.sidebarReady = '1';
+});
+syncSidebarRole();
+setSidebarCollapsed(document.documentElement.dataset.sidebar === 'collapsed', false);
+
+mobileMq.addEventListener?.('change', () => {
+  syncSidebarRole();
+  if (!mobileMq.matches) closeSidebar(false);
+});
+
+window.addEventListener('resize', () => {
+  // Auto-adapt on tablet/laptop resize only when user hasn't pinned a manual preference
+  let saved = null;
+  try { saved = localStorage.getItem(SIDEBAR_COLLAPSE_KEY); } catch {}
+  if (saved === null && !mobileMq.matches) {
+    setSidebarCollapsed(window.innerWidth <= 1240, false);
+  }
+}, { passive: true });
+
+[sidebarCollapseBtn, sidebarRailToggle].forEach(btn => {
+  btn?.addEventListener('click', () => {
+    if (mobileMq.matches) {
+      if (sidebar?.classList.contains('open')) closeSidebar(true);
+      else openSidebar();
+      return;
+    }
+    setSidebarCollapsed(document.documentElement.dataset.sidebar !== 'collapsed', true);
+  });
+});
 
 menu?.addEventListener('click', () => {
   if (sidebar?.classList.contains('open')) {
-    closeSidebar();
+    closeSidebar(true);
   } else {
     openSidebar();
   }
 });
 
-sidebarClose?.addEventListener('click', closeSidebar);
-sidebarBackdrop?.addEventListener('click', closeSidebar);
+sidebarClose?.addEventListener('click', () => closeSidebar(true));
+sidebarBackdrop?.addEventListener('click', () => closeSidebar(true));
 
-sidebar?.querySelectorAll('.nav-group-items a, .quick-pill').forEach(link => {
+// Expand rail automatically when clicking search box in collapsed mode
+const sidebarSearchBox = document.querySelector('.sidebar-search-box');
+sidebarSearchBox?.addEventListener('click', () => {
+  if (isSidebarCollapsed()) {
+    setSidebarCollapsed(false, false);
+    setTimeout(() => document.getElementById('nav-search-input')?.focus(), 140);
+  }
+});
+
+// Populate accessible titles & floating unclipped hover tooltips for shrunk rail icons
+function showRailTooltip(el) {
+  if (!railTooltip || !isSidebarCollapsed()) return;
+  const label = el.getAttribute('data-rail-label');
+  if (!label) return;
+  const rect = el.getBoundingClientRect();
+  railTooltip.textContent = label;
+  railTooltip.hidden = false;
+  const top = Math.max(8, Math.min(window.innerHeight - 36, rect.top + rect.height / 2 - railTooltip.offsetHeight / 2));
+  railTooltip.style.left = `${rect.right + 10}px`;
+  railTooltip.style.top = `${top}px`;
+}
+function hideRailTooltip() {
+  if (railTooltip) railTooltip.hidden = true;
+}
+
+sidebar?.querySelectorAll('.nav-group-items a').forEach(link => {
+  const txt = link.querySelector('.nav-text')?.textContent?.trim() || link.textContent.trim();
+  if (txt) {
+    link.setAttribute('data-rail-label', txt);
+    if (!link.title) link.title = txt;
+  }
+  link.addEventListener('pointerenter', () => showRailTooltip(link));
+  link.addEventListener('pointerleave', hideRailTooltip);
+  link.addEventListener('focus', () => showRailTooltip(link));
+  link.addEventListener('blur', hideRailTooltip);
   link.addEventListener('click', () => {
-    if (window.innerWidth <= 760) closeSidebar();
+    hideRailTooltip();
+    if (mobileMq.matches) closeSidebar(false);
+  });
+});
+sidebar?.querySelector('.sidebar-nav')?.addEventListener('scroll', hideRailTooltip, { passive: true });
+sidebar?.querySelectorAll('.quick-pill').forEach(link => {
+  link.addEventListener('click', () => {
+    if (mobileMq.matches) closeSidebar(false);
   });
 });
 
@@ -181,13 +307,21 @@ document.addEventListener('click', event => {
   if (notifPanel && !notifPanel.hidden && !notifPanel.contains(event.target) && event.target !== notifToggle) closeNotifications();
 });
 
-/* Keyboard Shortcuts: Ctrl+K / Cmd+K and Escape */
+/* Keyboard Shortcuts: Ctrl+K / Cmd+K, Alt+S (Sidebar Rail) and Escape */
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
+    if (isSidebarCollapsed()) setSidebarCollapsed(false, false);
     if (navSearchInput) {
-      navSearchInput.focus();
-      navSearchInput.select();
+      setTimeout(() => {
+        navSearchInput.focus();
+        navSearchInput.select();
+      }, 60);
+    }
+  } else if (event.altKey && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (!mobileMq.matches) {
+      setSidebarCollapsed(document.documentElement.dataset.sidebar !== 'collapsed', true);
     }
   } else if (event.key === 'Escape') {
     if (navSearchInput && (document.activeElement === navSearchInput || navSearchInput.value)) {
@@ -195,7 +329,7 @@ document.addEventListener('keydown', event => {
       filterNavigation();
       navSearchInput.blur();
     }
-    closeSidebar();
+    closeSidebar(true);
     closeNotifications();
   }
 });
@@ -235,7 +369,7 @@ if (dataNode) {
   for (let i = 0; i <= 4; i++) {
     const value = i * ceiling / 4;
     svg.append(element('line', { x1: 40, x2: 578, y1: y(value), y2: y(value), stroke: '#2a2e3c', 'stroke-dasharray': '3 5' }));
-    svg.append(element('text', { x: 26, y: y(value) + 3, fill: '#8390a7', 'font-size': 9, 'text-anchor': 'end' }, value));
+    svg.append(element('text', { x: 26, y: y(value) + 4, fill: '#8390a7', 'font-size': 11, 'text-anchor': 'end' }, value));
   }
   const points = data.trend.map((item, i) => `${x(i)},${y(item.count)}`).join(' ');
   svg.append(element('polygon', { points: `40,190 ${points} 578,190`, fill: 'url(#call-fill)' }));
@@ -244,7 +378,7 @@ if (dataNode) {
     const dot = element('circle', { cx: x(i), cy: y(item.count), r: data.trend.length <= 7 ? 4 : 2.5, fill: '#c7baff', stroke: '#14171f', 'stroke-width': 2 });
     dot.append(element('title', {}, `${item.date}: ${item.count} calls`)); svg.append(dot);
     if (i % Math.ceil(data.trend.length / 7) === 0 || i === data.trend.length - 1) {
-      svg.append(element('text', { x: x(i), y: 219, fill: '#8c97ab', 'font-size': 9, 'text-anchor': i === 0 ? 'start' : i === data.trend.length - 1 ? 'end' : 'middle' }, item.date));
+      svg.append(element('text', { x: x(i), y: 219, fill: '#8c97ab', 'font-size': 11, 'text-anchor': i === 0 ? 'start' : i === data.trend.length - 1 ? 'end' : 'middle' }, item.date));
     }
   });
   if (data.trend.every(item => item.count === 0)) svg.append(element('text', { x: 310, y: 108, fill: '#9fa9be', 'font-size': 12, 'text-anchor': 'middle' }, 'No calls recorded in this period'));
@@ -275,7 +409,7 @@ if (performanceNode) {
   for (let i = 0; i <= 4; i++) {
     const value = i * ceiling / 4;
     svg.append(element('line', { x1: 40, x2: 578, y1: y(value), y2: y(value), stroke: '#2a2e3c', 'stroke-dasharray': '3 5' }));
-    svg.append(element('text', { x: 26, y: y(value) + 3, fill: '#8390a7', 'font-size': 9, 'text-anchor': 'end' }, value));
+    svg.append(element('text', { x: 26, y: y(value) + 4, fill: '#8390a7', 'font-size': 11, 'text-anchor': 'end' }, value));
   }
   series.forEach(s => {
     const points = trend.map((point, i) => `${x(i)},${y(point[s.id] || 0)}`).join(' ');
@@ -288,7 +422,7 @@ if (performanceNode) {
   });
   trend.forEach((point, i) => {
     if (i % Math.ceil(trend.length / 7) === 0 || i === trend.length - 1) {
-      svg.append(element('text', { x: x(i), y: 219, fill: '#8c97ab', 'font-size': 9, 'text-anchor': i === 0 ? 'start' : i === trend.length - 1 ? 'end' : 'middle' }, point.date));
+      svg.append(element('text', { x: x(i), y: 219, fill: '#8c97ab', 'font-size': 11, 'text-anchor': i === 0 ? 'start' : i === trend.length - 1 ? 'end' : 'middle' }, point.date));
     }
   });
   if (!values.some(Boolean)) svg.append(element('text', { x: 310, y: 108, fill: '#9fa9be', 'font-size': 12, 'text-anchor': 'middle' }, 'No calls recorded in this period'));

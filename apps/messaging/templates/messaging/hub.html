@@ -1,0 +1,1267 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}Messaging &amp; Campaigns{% endblock %}
+{% block breadcrumb %}Messaging &amp; Campaigns{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'messaging/messaging.css' %}?v=1">
+
+<div
+  class="msg-studio"
+  data-csrf-token="{{ csrf_token }}"
+  data-audience-preview-url="{% url 'messaging:api-audience-preview' %}"
+  data-render-preview-url="{% url 'messaging:api-render-preview' %}"
+  data-test-channel-url="{% url 'messaging:api-test-channel' %}"
+>
+  <!-- ======================================================================
+       1. HERO COMMAND BAR & PROVIDER HEALTH CHIPS
+       ====================================================================== -->
+  <header class="msg-hero">
+    <div class="msg-hero-copy">
+      <div class="eyebrow">OMNICHANNEL WHATSAPP &amp; EMAIL ENGINE</div>
+      <h1>Messaging &amp; Campaigns<span class="accent">.</span></h1>
+      <p>Send 1:1 direct messages, segmented bulk campaigns, automated lifecycle workflows, images, PDFs &amp; video links across WhatsApp and Email from one studio.</p>
+    </div>
+
+    <div class="msg-hero-right">
+      <div class="msg-status-chips">
+        <span class="msg-provider-chip {% if not wa_cfg.is_enabled %}is-off{% elif not wa_cfg.is_live_provider %}is-sandbox{% endif %}">
+          <span class="dot" aria-hidden="true"></span>
+          <span>WhatsApp: {{ wa_cfg.provider|upper }}</span>
+        </span>
+        <span class="msg-provider-chip {% if not em_cfg.is_enabled %}is-off{% elif not em_cfg.is_live_provider %}is-sandbox{% endif %}">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Email: {{ em_cfg.provider|upper }}</span>
+        </span>
+      </div>
+
+      <div class="msg-hero-actions">
+        <button type="button" class="button primary" data-jump-tab="compose">✉ Quick Send</button>
+        {% if is_manager %}
+        <button type="button" class="button" data-jump-tab="campaigns">📣 Bulk Campaign</button>
+        {% if kpis.queued_total > 0 %}
+        <button type="button" class="button" id="btn-process-queue" data-url="{% url 'messaging:api-process-queue' %}">
+          ⚡ Process Queue ({{ kpis.queued_total }})
+        </button>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       2. VISUAL 6-KPI STRIP
+       ====================================================================== -->
+  <section class="msg-kpi-grid" aria-label="Messaging performance metrics">
+    <article class="msg-kpi-card">
+      <span class="msg-kpi-label">Messages (30d)</span>
+      <strong class="msg-kpi-val">{{ kpis.total_30d }}</strong>
+      <span class="msg-kpi-sub">{{ kpis.inbound_total }} inbound replies</span>
+    </article>
+
+    <article class="msg-kpi-card wa">
+      <span class="msg-kpi-label">WhatsApp Sent</span>
+      <strong class="msg-kpi-val">{{ kpis.wa_total }}</strong>
+      <span class="msg-kpi-sub">{{ kpis.wa_delivered }} delivered ({{ kpis.wa_delivery_pct }}%)</span>
+    </article>
+
+    <article class="msg-kpi-card email">
+      <span class="msg-kpi-label">Emails Sent</span>
+      <strong class="msg-kpi-val">{{ kpis.em_total }}</strong>
+      <span class="msg-kpi-sub">{{ kpis.em_opened }} opened ({{ kpis.em_open_pct }}%) · {{ kpis.em_clicked }} clicks</span>
+    </article>
+
+    <article class="msg-kpi-card camp">
+      <span class="msg-kpi-label">Active Campaigns</span>
+      <strong class="msg-kpi-val">{{ kpis.active_campaigns }}</strong>
+      <span class="msg-kpi-sub">{{ campaigns|length }} total campaigns</span>
+    </article>
+
+    <article class="msg-kpi-card auto">
+      <span class="msg-kpi-label">Active Auto-Rules</span>
+      <strong class="msg-kpi-val">{{ kpis.active_automations }}</strong>
+      <span class="msg-kpi-sub">{{ automations|length }} configured triggers</span>
+    </article>
+
+    <article class="msg-kpi-card warn">
+      <span class="msg-kpi-label">Queue &amp; Compliance</span>
+      <strong class="msg-kpi-val">{{ kpis.queued_total }}</strong>
+      <span class="msg-kpi-sub">{{ kpis.failed_total }} failed · {{ kpis.opted_out_count }} opted out</span>
+    </article>
+  </section>
+
+  <!-- ======================================================================
+       3. ACCESSIBLE SINGLE-ROW TABBED STUDIO (modern-web-guidance: tabs)
+       ====================================================================== -->
+  <section class="msg-tabs-shell" aria-label="Messaging Studio Workspace">
+    <div class="msg-tablist-wrap">
+      <div id="msg-tablist" class="msg-tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Messaging sections">
+        <button type="button" role="tab" id="tab-compose" class="msg-tab-btn" data-tab="compose"
+                aria-selected="{% if initial_tab == 'compose' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'compose' %}focusgroupstart{% endif %}>
+          ✉ Quick Send (1:1)
+        </button>
+        <button type="button" role="tab" id="tab-campaigns" class="msg-tab-btn" data-tab="campaigns"
+                aria-selected="{% if initial_tab == 'campaigns' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'campaigns' %}focusgroupstart{% endif %}>
+          📣 Bulk Campaigns <span class="msg-tab-pill">{{ campaigns|length }}</span>
+        </button>
+        <button type="button" role="tab" id="tab-automations" class="msg-tab-btn" data-tab="automations"
+                aria-selected="{% if initial_tab == 'automations' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'automations' %}focusgroupstart{% endif %}>
+          ⚡ Auto-Messages <span class="msg-tab-pill">{{ kpis.active_automations }}</span>
+        </button>
+        <button type="button" role="tab" id="tab-templates" class="msg-tab-btn" data-tab="templates"
+                aria-selected="{% if initial_tab == 'templates' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'templates' %}focusgroupstart{% endif %}>
+          🖼 Templates &amp; Media <span class="msg-tab-pill">{{ templates|length }}</span>
+        </button>
+        <button type="button" role="tab" id="tab-logs" class="msg-tab-btn" data-tab="logs"
+                aria-selected="{% if initial_tab == 'logs' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'logs' %}focusgroupstart{% endif %}>
+          📋 Logs &amp; Inbox <span class="msg-tab-pill">{{ logs_page.paginator.count }}</span>
+        </button>
+        {% if is_manager %}
+        <button type="button" role="tab" id="tab-settings" class="msg-tab-btn" data-tab="settings"
+                aria-selected="{% if initial_tab == 'settings' %}true{% else %}false{% endif %}"
+                {% if initial_tab == 'settings' %}focusgroupstart{% endif %}>
+          ⚙ Provider Settings &amp; Test
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="msg-tabpanels-stack">
+      <!-- ==================================================================
+           TAB 1: QUICK SEND (1:1 NORMAL MESSAGE + IMAGE / VIDEO / PDF)
+           ================================================================== -->
+      <div role="tabpanel" aria-labelledby="tab-compose" {% if initial_tab != 'compose' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          <div class="msg-two-col">
+            <article class="msg-card">
+              <div class="msg-card-head">
+                <div>
+                  <h2>Direct 1:1 Message Composer</h2>
+                  <p>Send a personalized WhatsApp, branded Email, or both — with images, videos, video links &amp; PDFs.</p>
+                </div>
+              </div>
+
+              <form id="msg-compose-form" method="post" action="{% url 'messaging:direct-send' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="msg-form-grid">
+                  <div class="msg-field span-2">
+                    <label>Delivery Channel</label>
+                    <div class="msg-channel-group">
+                      <div class="msg-channel-opt">
+                        <input type="radio" id="ch-wa" name="channel" value="WHATSAPP" checked>
+                        <label for="ch-wa">💬 WhatsApp</label>
+                      </div>
+                      <div class="msg-channel-opt">
+                        <input type="radio" id="ch-email" name="channel" value="EMAIL">
+                        <label for="ch-email">✉ Email</label>
+                      </div>
+                      <div class="msg-channel-opt">
+                        <input type="radio" id="ch-both" name="channel" value="BOTH">
+                        <label for="ch-both">⚡ Both</label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-lead-id">Pick CRM Lead (Optional — auto-fills details &amp; placeholders)</label>
+                    <select id="compose-lead-id" name="lead_id">
+                      <option value="">— Manual recipient (enter phone/email below) —</option>
+                      {% for l in quick_leads %}
+                      <option
+                        value="{{ l.pk }}"
+                        data-name="{{ l.name }}"
+                        data-phone="{{ l.phone }}"
+                        data-email="{{ l.email }}"
+                        {% if preselected_lead and preselected_lead.pk == l.pk %}selected{% endif %}
+                      >
+                        {{ l.name }} · {{ l.phone }}{% if l.email %} · {{ l.email }}{% endif %} ({{ l.get_ai_temperature_display }} {{ l.ai_score }})
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-recipient-name">Recipient Name</label>
+                    <input type="text" id="compose-recipient-name" name="recipient_name"
+                           value="{% if preselected_lead %}{{ preselected_lead.name }}{% endif %}"
+                           placeholder="e.g. Rahul Sharma">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-recipient-phone">WhatsApp Phone</label>
+                    <input type="tel" id="compose-recipient-phone" name="recipient_phone"
+                           value="{% if preselected_lead %}{{ preselected_lead.phone }}{% endif %}"
+                           placeholder="+91 9876543210">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-recipient-email">Email Address</label>
+                    <span id="compose-email-hint" class="msg-hint">Format: student@example.com (required for Email or Both)</span>
+                    <input type="email" id="compose-recipient-email" name="recipient_email"
+                           value="{% if preselected_lead %}{{ preselected_lead.email }}{% endif %}"
+                           placeholder="student@example.com"
+                           aria-describedby="compose-email-hint"
+                           data-error="compose-email-error">
+                    <div id="compose-email-error" class="msg-error-msg">Enter a valid email address in the format student@example.com.</div>
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-template-id">Load Reusable Template (Optional)</label>
+                    <select id="compose-template-id" name="template_id">
+                      <option value="">— Write custom message —</option>
+                      {% for t in templates %}
+                      <option value="{{ t.pk }}">{{ t.name }} [{{ t.get_channel_display }}]</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-subject">Email Subject Line</label>
+                    <input type="text" id="compose-subject" name="subject"
+                           placeholder="e.g. Welcome {{student_name}} — Your {{course}} Fee &amp; Campus Guide">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-body-text">Message Body (Supports WhatsApp + Email)</label>
+                    <span id="compose-body-hint" class="msg-hint">Click any placeholder chip below to personalize automatically.</span>
+                    <textarea id="compose-body-text" name="body_text" rows="5" required
+                              aria-describedby="compose-body-hint"
+                              data-error="compose-body-error"
+                              placeholder="Hi {{student_name}}, sharing our admission brochure and campus walkthrough video..."></textarea>
+                    <div id="compose-body-error" class="msg-error-msg">Please write a message body or choose a template.</div>
+                    <div class="msg-var-chips" aria-label="Insert dynamic placeholder">
+                      {% for var_key, var_desc in template_variables %}
+                      <button type="button" class="msg-var-chip" data-var="{{ var_key }}" data-target="compose-body-text" title="{{ var_desc }}">
+                        &#123;&#123;{{ var_key }}&#125;&#125;
+                      </button>
+                      {% endfor %}
+                    </div>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-media-asset">Attach from Media Library</label>
+                    <select id="compose-media-asset" name="media_asset_id">
+                      <option value="">— No library attachment —</option>
+                      {% for a in media_assets %}
+                      <option value="{{ a.pk }}">[{{ a.get_asset_type_display }}] {{ a.title }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-inline-file">Or Upload Image / Video / PDF (≤16MB)</label>
+                    <input type="file" id="compose-inline-file" name="inline_media_file" accept="image/*,video/mp4,.pdf,.doc,.docx">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-image-url">Direct Image URL (Optional)</label>
+                    <input type="url" id="compose-image-url" name="image_url" placeholder="https://.../brochure-banner.jpg">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-video-url">Video Link (YouTube / Vimeo / MP4)</label>
+                    <input type="url" id="compose-video-url" name="video_url" placeholder="https://www.youtube.com/watch?v=...">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-cta-label">Action Button Label (Optional)</label>
+                    <input type="text" id="compose-cta-label" name="cta_label" placeholder="e.g. Book Free Counselling">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="compose-cta-url">Action Button Link (Tracked)</label>
+                    <input type="url" id="compose-cta-url" name="cta_url" placeholder="https://vaaniapp.co.in/book-demo/">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="compose-wa-meta-name">Meta Cloud API Approved Template Name (Optional — for cold WhatsApp outside 24h)</label>
+                    <input type="text" id="compose-wa-meta-name" name="wa_meta_template_name" placeholder="Leave blank for freeform text/media inside 24h or Sandbox">
+                  </div>
+                </div>
+
+                <div class="form-actions" style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;">
+                  <button type="reset" class="button">Clear</button>
+                  <button type="submit" class="button primary">🚀 Send Message Now</button>
+                </div>
+              </form>
+            </article>
+
+            <!-- Live Dual WhatsApp + Email Preview Pane -->
+            <aside class="msg-preview-stack" aria-label="Live message preview">
+              <div class="msg-card">
+                <div class="msg-card-head" style="margin-bottom:12px;padding-bottom:10px;">
+                  <div>
+                    <h2>Live WhatsApp Preview</h2>
+                    <p>How your student sees the message, image &amp; video link</p>
+                  </div>
+                  <span class="ms-pill wa">{{ wa_cfg.provider }}</span>
+                </div>
+                <div class="wa-phone-frame">
+                  <div class="wa-phone-bar">
+                    <span class="wa-phone-avatar">V</span>
+                    <div>
+                      <strong id="wa-preview-name">Student Preview</strong>
+                      <small id="wa-preview-phone">+91 98XXX XXXXX</small>
+                    </div>
+                  </div>
+                  <div class="wa-chat-canvas">
+                    <div class="wa-bubble">
+                      <div id="wa-preview-media" class="wa-bubble-media" hidden></div>
+                      <div id="wa-preview-text">Type your WhatsApp or Email message to preview...</div>
+                      <div id="wa-preview-video" class="wa-bubble-video-pill" hidden></div>
+                      <div class="wa-bubble-meta"><span>Just now</span><span>✓✓</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="msg-card">
+                <div class="msg-card-head" style="margin-bottom:12px;padding-bottom:10px;">
+                  <div>
+                    <h2>Live Branded Email Preview</h2>
+                    <p id="email-preview-subject">(Email Subject Preview)</p>
+                  </div>
+                  <span class="ms-pill email">{{ em_cfg.provider }}</span>
+                </div>
+                <iframe id="email-preview-frame" class="email-preview-frame" sandbox="" title="Branded Email Preview"></iframe>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           TAB 2: BULK CAMPAIGNS & LIVE AUDIENCE SEGMENTATION
+           ================================================================== -->
+      <div role="tabpanel" aria-labelledby="tab-campaigns" {% if initial_tab != 'campaigns' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          {% if is_manager %}
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div>
+                <h2>Create &amp; Launch Bulk Campaign</h2>
+                <p>Target segmented CRM leads across WhatsApp, Email, or both — with automatic deduplication, opt-out exclusion &amp; scheduling.</p>
+              </div>
+            </div>
+
+            <form id="msg-campaign-form" method="post" action="{% url 'messaging:campaign-create' %}">
+              {% csrf_token %}
+              <input type="hidden" name="lead_ids" value="{{ prefill_campaign_filters.lead_ids }}" data-audience-filter="1">
+
+              <!-- Live Audience Reach Calculator -->
+              <div class="msg-reach-bar" style="margin-bottom:16px;" aria-live="polite">
+                <div class="msg-reach-box">
+                  <span>Matched Leads</span>
+                  <strong id="reach-total">{{ initial_reach.total_leads }}</strong>
+                </div>
+                <div class="msg-reach-box">
+                  <span>WhatsApp Reachable</span>
+                  <strong id="reach-wa" style="color:var(--ms-wa);">{{ initial_reach.whatsapp_reachable }}</strong>
+                </div>
+                <div class="msg-reach-box">
+                  <span>Email Reachable</span>
+                  <strong id="reach-email" style="color:var(--ms-email);">{{ initial_reach.email_reachable }}</strong>
+                </div>
+                <div class="msg-reach-box">
+                  <span>Auto-Excluded Opt-Outs</span>
+                  <strong id="reach-optout" style="color:var(--ms-warn);">{{ initial_reach.whatsapp_opted_out|add:initial_reach.email_opted_out }}</strong>
+                </div>
+              </div>
+
+              <div class="msg-form-grid">
+                <div class="msg-field">
+                  <label for="camp-name">Campaign Name</label>
+                  <input type="text" id="camp-name" name="name" required placeholder="e.g. MBBS 2026 Hot Leads Video Follow-up" data-error="camp-name-err">
+                  <div id="camp-name-err" class="msg-error-msg">Campaign name is required.</div>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-channel">Channel</label>
+                  <select id="camp-channel" name="channel">
+                    <option value="WHATSAPP">💬 WhatsApp Bulk Campaign</option>
+                    <option value="EMAIL">✉ Branded Email Bulk Campaign</option>
+                    <option value="BOTH">⚡ Dual-Channel (WhatsApp + Email)</option>
+                  </select>
+                </div>
+
+                <div class="msg-field span-2">
+                  <label>Filter by AI Lead Temperature (leave unchecked for all)</label>
+                  <div class="msg-check-pills">
+                    {% for code, label in lead_temperatures %}
+                    <label class="msg-check-pill">
+                      <input type="checkbox" name="temperatures" value="{{ code }}" data-audience-filter="1"
+                             {% if code in prefill_campaign_filters.temperatures %}checked{% endif %}>
+                      <span>{{ label }}</span>
+                    </label>
+                    {% endfor %}
+                  </div>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-service">Filter by Service</label>
+                  <select id="camp-service" name="service_id" data-audience-filter="1">
+                    <option value="">All Services</option>
+                    {% for s in services %}
+                    <option value="{{ s.pk }}" {% if prefill_campaign_filters.service_id == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-batch">Filter by Import Batch</label>
+                  <select id="camp-batch" name="import_batch_id" data-audience-filter="1">
+                    <option value="">All Batches</option>
+                    {% for b in import_batches %}
+                    <option value="{{ b.pk }}">{{ b.filename }} ({{ b.created_at|date:'d M' }})</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-caller">Filter by Assigned Caller</label>
+                  <select id="camp-caller" name="assigned_caller_id" data-audience-filter="1">
+                    <option value="">All Callers</option>
+                    {% for c in callers %}
+                    <option value="{{ c.pk }}">{{ c.get_full_name|default:c.username }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-min-score">Min AI Score (0–100)</label>
+                  <input type="number" id="camp-min-score" name="min_score" min="0" max="100" placeholder="e.g. 60" data-audience-filter="1">
+                </div>
+
+                <div class="msg-field span-2">
+                  <label for="camp-template-id">Template (Auto-fills content, image, video link &amp; Meta Template)</label>
+                  <select id="camp-template-id" name="template_id">
+                    <option value="">— Compose custom campaign below —</option>
+                    {% for t in templates %}
+                    <option value="{{ t.pk }}">{{ t.name }} [{{ t.get_channel_display }}]</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="msg-field span-2">
+                  <label for="camp-subject">Email Subject</label>
+                  <input type="text" id="camp-subject" name="subject" placeholder="e.g. {{student_name}}, watch our 2-min {{course}} admission briefing">
+                </div>
+
+                <div class="msg-field span-2">
+                  <label for="camp-body-text">Campaign Message Body</label>
+                  <textarea id="camp-body-text" name="body_text" rows="4" placeholder="Hello {{student_name}}, ..."></textarea>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-media-asset">Library Image / Video / PDF Brochure</label>
+                  <select id="camp-media-asset" name="media_asset_id">
+                    <option value="">— None —</option>
+                    {% for a in media_assets %}
+                    <option value="{{ a.pk }}">[{{ a.get_asset_type_display }}] {{ a.title }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-video-url">Video Link (YouTube / Vimeo / MP4)</label>
+                  <input type="url" id="camp-video-url" name="video_url" placeholder="https://youtu.be/...">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-image-url">Image Banner URL (Optional)</label>
+                  <input type="url" id="camp-image-url" name="image_url" placeholder="https://.../banner.jpg">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-wa-meta-name">Meta Approved Template Name (Required for live WhatsApp bulk)</label>
+                  <input type="text" id="camp-wa-meta-name" name="wa_meta_template_name" placeholder="e.g. vaani_hot_lead_priority">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-cta-label">CTA Button Label</label>
+                  <input type="text" id="camp-cta-label" name="cta_label" placeholder="Book Free Session">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-cta-url">CTA Link (Click-Tracked)</label>
+                  <input type="url" id="camp-cta-url" name="cta_url" placeholder="https://vaaniapp.co.in/book-demo/">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-scheduled">Schedule Date/Time (Blank = Send Immediately)</label>
+                  <input type="datetime-local" id="camp-scheduled" name="scheduled_at">
+                </div>
+
+                <div class="msg-field">
+                  <label for="camp-throttle">Throttle Rate (Messages / Minute)</label>
+                  <input type="number" id="camp-throttle" name="throttle_per_minute" value="45" min="1" max="600">
+                </div>
+
+                <div class="msg-field span-2">
+                  <label for="camp-extra">Extra External Recipients (Optional — one per line: <code>Name, phone_or_email</code>)</label>
+                  <textarea id="camp-extra" name="extra_recipients" rows="2" placeholder="Test Student, 9876543210&#10;Parent Email, parent@example.com"></textarea>
+                </div>
+              </div>
+
+              <div class="form-actions" style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+                <button type="submit" name="launch_mode" value="draft" class="button">Save as Draft</button>
+                <button type="submit" name="launch_mode" value="launch" class="button primary">📣 Launch / Schedule Campaign</button>
+              </div>
+            </form>
+          </article>
+          {% endif %}
+
+          <!-- Campaign Performance Ledger -->
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div>
+                <h2 id="camp-table-heading">Bulk Campaigns History &amp; Live Delivery</h2>
+                <p>Track progress, pause/resume active runs, or trigger queued batch dispatch</p>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="camp-table-heading" class="msg-table-scroll">
+              <table class="msg-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Campaign</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Progress</th>
+                    <th scope="col">Delivered / Read</th>
+                    <th scope="col">Opens / Clicks</th>
+                    <th scope="col">Failed / Skip</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for c in campaigns %}
+                  <tr>
+                    <th scope="row">
+                      <strong>{{ c.name }}</strong>
+                      <div class="msg-hint">{{ c.created_at|date:'d M Y, H:i' }}{% if c.scheduled_at %} · Sched {{ c.scheduled_at|date:'d M, H:i' }}{% endif %}</div>
+                    </th>
+                    <td><span class="ms-pill {% if c.channel == 'WHATSAPP' %}wa{% elif c.channel == 'EMAIL' %}email{% else %}accent{% endif %}">{{ c.get_channel_display }}</span></td>
+                    <td>
+                      <span class="ms-pill {% if c.status == 'COMPLETED' %}ok{% elif c.status == 'RUNNING' %}accent{% elif c.status == 'FAILED' or c.status == 'CANCELLED' %}danger{% else %}warn{% endif %}">
+                        {{ c.get_status_display }}
+                      </span>
+                    </td>
+                    <td style="min-width:140px;">
+                      <strong>{{ c.progress_pct }}%</strong> ({{ c.total_recipients }} total · {{ c.queued_count }} queued)
+                      <div class="msg-progress-bar"><span style="width:{{ c.progress_pct }}%;"></span></div>
+                    </td>
+                    <td>{{ c.sent_count|add:c.delivered_count }} sent/del · {{ c.read_count }} read</td>
+                    <td>{{ c.opened_count }} open · {{ c.clicked_count }} click</td>
+                    <td>{{ c.failed_count }} fail · {{ c.skipped_count }} skip</td>
+                    <td style="white-space:nowrap;">
+                      {% if is_manager %}
+                        {% if c.status == 'RUNNING' or c.status == 'SCHEDULED' %}
+                        <button type="button" class="button small" data-campaign-action="dispatch_now" data-url="{% url 'messaging:api-campaign-action' c.pk %}">⚡ Run</button>
+                        <button type="button" class="button small" data-campaign-action="pause" data-url="{% url 'messaging:api-campaign-action' c.pk %}">⏸ Pause</button>
+                        {% elif c.status == 'PAUSED' %}
+                        <button type="button" class="button small primary" data-campaign-action="resume" data-url="{% url 'messaging:api-campaign-action' c.pk %}">▶ Resume</button>
+                        {% endif %}
+                        {% if c.status != 'COMPLETED' and c.status != 'CANCELLED' %}
+                        <button type="button" class="button small" data-campaign-action="cancel" data-url="{% url 'messaging:api-campaign-action' c.pk %}">✕</button>
+                        {% endif %}
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% empty %}
+                  <tr><td colspan="8" class="empty">No bulk campaigns created yet. Use the builder above to launch your first campaign.</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           TAB 3: AUTO-MESSAGES (EVENT-DRIVEN AUTOMATION STUDIO)
+           ================================================================== -->
+      <div role="tabpanel" aria-labelledby="tab-automations" {% if initial_tab != 'automations' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          <div class="msg-auto-grid">
+            {% for rule in automations %}
+            <article class="msg-auto-card {% if rule.is_active %}is-active{% endif %}">
+              <div class="msg-auto-top">
+                <div>
+                  <h3>{{ rule.name }}</h3>
+                  <div class="msg-hint">{{ rule.get_trigger_display }}</div>
+                </div>
+                {% if is_manager %}
+                <label class="msg-switch">
+                  <input type="checkbox" data-automation-toggle="1" data-url="{% url 'messaging:api-automation-toggle' rule.pk %}" {% if rule.is_active %}checked{% endif %}>
+                  <span class="toggle-lbl">{% if rule.is_active %}Active{% else %}Paused{% endif %}</span>
+                </label>
+                {% else %}
+                <span class="ms-pill {% if rule.is_active %}ok{% else %}warn{% endif %}">{% if rule.is_active %}Active{% else %}Paused{% endif %}</span>
+                {% endif %}
+              </div>
+              {% if rule.description %}<p class="msg-auto-desc">{{ rule.description }}</p>{% endif %}
+              <div class="msg-auto-meta">
+                <span class="ms-pill {% if rule.channel == 'WHATSAPP' %}wa{% elif rule.channel == 'EMAIL' %}email{% else %}accent{% endif %}">{{ rule.get_channel_display }}</span>
+                <span class="ms-pill">Template: {{ rule.template.name }}</span>
+                <span class="ms-pill">Delay: {{ rule.delay_minutes }}m</span>
+                <span class="ms-pill">Cooldown: {{ rule.cooldown_hours }}h</span>
+                {% if rule.conditions.target_status %}<span class="ms-pill accent">Status={{ rule.conditions.target_status }}</span>{% endif %}
+                {% if rule.conditions.target_outcome %}<span class="ms-pill accent">Outcome={{ rule.conditions.target_outcome }}</span>{% endif %}
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;border-top:1px solid var(--ms-border);font-size:0.8rem;color:var(--ms-muted);">
+                <span>Fired {{ rule.triggered_count }}× · Sent {{ rule.sent_count }}×</span>
+                {% if is_manager %}
+                <form method="post" action="{% url 'messaging:automation-delete' rule.pk %}" style="margin:0;">
+                  {% csrf_token %}
+                  <button type="submit" class="button small" onclick="return confirm('Delete this automation rule?')">Delete</button>
+                </form>
+                {% endif %}
+              </div>
+            </article>
+            {% empty %}
+            <div class="msg-card"><p class="muted">No automation rules configured yet.</p></div>
+            {% endfor %}
+          </div>
+
+          {% if is_manager %}
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div>
+                <h2>Create New Auto-Message Workflow Rule</h2>
+                <p>Automatically send WhatsApp/Email (with images or video links) whenever CRM events occur</p>
+              </div>
+            </div>
+            <form method="post" action="{% url 'messaging:automation-create' %}">
+              {% csrf_token %}
+              <div class="msg-form-grid">
+                <div class="msg-field">
+                  <label for="auto-name">Rule Name</label>
+                  <input type="text" id="auto-name" name="name" required placeholder="e.g. Send Campus Video on Interested Call">
+                </div>
+                <div class="msg-field">
+                  <label for="auto-trigger">Trigger Event</label>
+                  <select id="auto-trigger" name="trigger" required>
+                    {% for code, label in automation_triggers %}
+                    <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="msg-field">
+                  <label for="auto-channel">Channel</label>
+                  <select id="auto-channel" name="channel">
+                    <option value="WHATSAPP">💬 WhatsApp</option>
+                    <option value="EMAIL">✉ Email</option>
+                    <option value="BOTH">⚡ WhatsApp + Email</option>
+                  </select>
+                </div>
+                <div class="msg-field">
+                  <label for="auto-tpl">Message Template</label>
+                  <select id="auto-tpl" name="template_id" required>
+                    {% for t in templates %}
+                    <option value="{{ t.pk }}">{{ t.name }} [{{ t.get_channel_display }}]</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="msg-field">
+                  <label for="auto-status">Condition: Target Lead Status (Optional)</label>
+                  <select id="auto-status" name="target_status">
+                    <option value="">Any Status</option>
+                    {% for code, label in lead_statuses %}
+                    <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="msg-field">
+                  <label for="auto-outcome">Condition: Target Call Outcome (Optional)</label>
+                  <input type="text" id="auto-outcome" name="target_outcome" placeholder="e.g. INTERESTED, NO_ANSWER, CALL_BACK">
+                </div>
+                <div class="msg-field">
+                  <label for="auto-delay">Delay Before Sending (Minutes, 0 = Instant)</label>
+                  <input type="number" id="auto-delay" name="delay_minutes" value="0" min="0" max="43200">
+                </div>
+                <div class="msg-field">
+                  <label for="auto-cooldown">Anti-Spam Cooldown per Lead (Hours)</label>
+                  <input type="number" id="auto-cooldown" name="cooldown_hours" value="24" min="0" max="8760">
+                </div>
+                <div class="msg-field span-2">
+                  <label for="auto-desc">Description</label>
+                  <input type="text" id="auto-desc" name="description" placeholder="Explain when and why this rule fires">
+                </div>
+                <div class="msg-field span-2" style="flex-direction:row;gap:18px;flex-wrap:wrap;align-items:center;">
+                  <label class="msg-check-pill"><input type="checkbox" name="respect_quiet_hours" checked><span>Respect Quiet Hours</span></label>
+                  <label class="msg-check-pill"><input type="checkbox" name="is_active"><span>Activate Immediately</span></label>
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top:16px;display:flex;justify-content:flex-end;">
+                <button type="submit" class="button primary">⚡ Save Automation Rule</button>
+              </div>
+            </form>
+          </article>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           TAB 4: TEMPLATES & RICH MEDIA LIBRARY (IMAGES, VIDEOS, PDFs)
+           ================================================================== -->
+      <div role="tabpanel" aria-labelledby="tab-templates" {% if initial_tab != 'templates' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          <div class="msg-two-col-eq">
+            <!-- Media Library Uploader -->
+            <article class="msg-card">
+              <div class="msg-card-head">
+                <div>
+                  <h2>Add Image, Video, PDF or Video Link</h2>
+                  <p>Upload reusable assets once and attach them to any Direct Send, Bulk Campaign, or Auto-Rule</p>
+                </div>
+              </div>
+              <form method="post" action="{% url 'messaging:media-upload' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="msg-form-grid">
+                  <div class="msg-field">
+                    <label for="media-title">Asset Title</label>
+                    <input type="text" id="media-title" name="title" required placeholder="e.g. MBBS Campus Walkthrough Video">
+                  </div>
+                  <div class="msg-field">
+                    <label for="media-type">Asset Type</label>
+                    <select id="media-type" name="asset_type">
+                      {% for code, label in asset_types %}
+                      <option value="{{ code }}">{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="msg-field span-2">
+                    <label for="media-file">Upload File (JPG/PNG/MP4/PDF ≤ 16MB)</label>
+                    <input type="file" id="media-file" name="file" accept="image/*,video/mp4,video/3gpp,.pdf,.doc,.docx,.xlsx">
+                  </div>
+                  <div class="msg-field span-2">
+                    <label for="media-ext-url">Or External Video / Image URL (YouTube thumbnails auto-detected!)</label>
+                    <input type="url" id="media-ext-url" name="external_url" placeholder="https://www.youtube.com/watch?v=... or https://.../banner.jpg">
+                  </div>
+                </div>
+                <div class="form-actions" style="margin-top:14px;display:flex;justify-content:flex-end;">
+                  <button type="submit" class="button primary">⬆ Add to Media Library</button>
+                </div>
+              </form>
+            </article>
+
+            {% if is_manager %}
+            <!-- Reusable Template Builder -->
+            <article class="msg-card">
+              <div class="msg-card-head">
+                <div>
+                  <h2>Create Reusable Omnichannel Template</h2>
+                  <p>Supports WhatsApp + Email content, Meta Cloud API template mapping, images &amp; video links</p>
+                </div>
+              </div>
+              <form method="post" action="{% url 'messaging:template-save' %}">
+                {% csrf_token %}
+                <div class="msg-form-grid">
+                  <div class="msg-field">
+                    <label for="tpl-name">Template Name</label>
+                    <input type="text" id="tpl-name" name="name" required placeholder="e.g. Fee Brochure + Video Link">
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-channel">Channel</label>
+                    <select id="tpl-channel" name="channel">
+                      <option value="BOTH">WhatsApp + Email</option>
+                      <option value="WHATSAPP">WhatsApp Only</option>
+                      <option value="EMAIL">Email Only</option>
+                    </select>
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-cat">Category</label>
+                    <select id="tpl-cat" name="category">
+                      {% for code, label in template_categories %}
+                      <option value="{{ code }}">{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-asset">Default Media Asset</label>
+                    <select id="tpl-asset" name="media_asset_id">
+                      <option value="">— None —</option>
+                      {% for a in media_assets %}
+                      <option value="{{ a.pk }}">[{{ a.get_asset_type_display }}] {{ a.title }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="msg-field span-2">
+                    <label for="tpl-subject">Email Subject</label>
+                    <input type="text" id="tpl-subject" name="subject" placeholder="Hello {{student_name}} — {{course}} Brochure &amp; Video">
+                  </div>
+                  <div class="msg-field span-2">
+                    <label for="tpl-body">Message Body</label>
+                    <textarea id="tpl-body" name="body_text" rows="3" required placeholder="Hi {{student_name}}, ..."></textarea>
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-video">Video URL (Optional)</label>
+                    <input type="url" id="tpl-video" name="video_url" placeholder="https://youtu.be/...">
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-cta">CTA URL (Optional)</label>
+                    <input type="url" id="tpl-cta" name="cta_url" placeholder="https://vaaniapp.co.in/book-demo/">
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-meta-name">Meta WA Template Name</label>
+                    <input type="text" id="tpl-meta-name" name="wa_meta_template_name" placeholder="e.g. vaani_welcome_guide">
+                  </div>
+                  <div class="msg-field">
+                    <label for="tpl-meta-vars">Meta Body Vars (comma-separated)</label>
+                    <input type="text" id="tpl-meta-vars" name="wa_meta_body_vars" placeholder="student_name, course, caller_name">
+                  </div>
+                </div>
+                <div class="form-actions" style="margin-top:14px;display:flex;justify-content:flex-end;">
+                  <button type="submit" class="button primary">💾 Save Template</button>
+                </div>
+              </form>
+            </article>
+            {% endif %}
+          </div>
+
+          <!-- Media Gallery -->
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div>
+                <h2>Media Library ({{ media_assets|length }})</h2>
+                <p>Images, videos, PDF brochures &amp; YouTube video links ready to attach</p>
+              </div>
+            </div>
+            <div class="msg-media-grid">
+              {% for a in media_assets %}
+              <div class="msg-media-card">
+                <div class="msg-media-thumb">
+                  {% if a.display_preview_url %}
+                  <img src="{{ a.display_preview_url }}" alt="{{ a.title }}" loading="lazy">
+                  {% else %}
+                  <span style="font-size:2rem;">{% if a.asset_type == 'DOCUMENT' %}📄{% elif a.asset_type == 'VIDEO' %}🎬{% else %}▶{% endif %}</span>
+                  {% endif %}
+                </div>
+                <div class="msg-media-body">
+                  <span class="ms-pill accent" style="align-self:flex-start;">{{ a.get_asset_type_display }}</span>
+                  <strong>{{ a.title }}</strong>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;gap:6px;">
+                    {% if a.resolved_url %}
+                    <a class="button small" href="{{ a.resolved_url }}" target="_blank" rel="noopener">Open ↗</a>
+                    {% endif %}
+                    {% if is_manager %}
+                    <form method="post" action="{% url 'messaging:media-delete' a.pk %}" style="margin:0;">
+                      {% csrf_token %}
+                      <button type="submit" class="button small">Remove</button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+              {% empty %}
+              <p class="muted">No media assets uploaded yet. Add images, brochures, or YouTube links above.</p>
+              {% endfor %}
+            </div>
+          </article>
+
+          <!-- Templates Table -->
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div><h2 id="tpl-table-heading">Saved Message Templates ({{ templates|length }})</h2></div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="tpl-table-heading" class="msg-table-scroll">
+              <table class="msg-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Template Name</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Meta Template</th>
+                    <th scope="col">Preview Snippet</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for t in templates %}
+                  <tr>
+                    <th scope="row">{{ t.name }}</th>
+                    <td><span class="ms-pill {% if t.channel == 'WHATSAPP' %}wa{% elif t.channel == 'EMAIL' %}email{% else %}accent{% endif %}">{{ t.get_channel_display }}</span></td>
+                    <td>{{ t.get_category_display }}</td>
+                    <td><code>{{ t.wa_meta_template_name|default:'—' }}</code></td>
+                    <td style="max-width:340px;">{{ t.body_text|truncatechars:110 }}</td>
+                    <td>
+                      {% if is_manager %}
+                      <form method="post" action="{% url 'messaging:template-delete' t.pk %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="button small">Archive</button>
+                      </form>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           TAB 5: MESSAGE LOGS, DELIVERY RECEIPTS & INBOUND REPLIES
+           ================================================================== -->
+      <div role="tabpanel" aria-labelledby="tab-logs" {% if initial_tab != 'logs' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          <article class="msg-card">
+            <div class="msg-card-head">
+              <div>
+                <h2 id="logs-table-heading">Delivery Ledger &amp; 2-Way Inbox ({{ logs_page.paginator.count }})</h2>
+                <p>Real-time delivery statuses, Email opens/clicks, inbound WhatsApp replies &amp; one-click retries</p>
+              </div>
+              <form method="get" action="{% url 'messaging:hub' %}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <input type="hidden" name="tab" value="logs">
+                <input type="search" name="log_q" value="{{ log_filters.q }}" placeholder="Search name, phone, email...">
+                <select name="log_channel">
+                  <option value="">All Channels</option>
+                  <option value="WHATSAPP" {% if log_filters.channel == 'WHATSAPP' %}selected{% endif %}>WhatsApp</option>
+                  <option value="EMAIL" {% if log_filters.channel == 'EMAIL' %}selected{% endif %}>Email</option>
+                </select>
+                <select name="log_status">
+                  <option value="">All Statuses</option>
+                  {% for code, label in log_statuses %}
+                  <option value="{{ code }}" {% if log_filters.status == code %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="button primary">Filter</button>
+              </form>
+            </div>
+
+            <div tabindex="0" role="region" aria-labelledby="logs-table-heading" class="msg-table-scroll">
+              <table class="msg-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Recipient</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Content &amp; Media</th>
+                    <th scope="col">Provider</th>
+                    <th scope="col">When</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for m in logs_page %}
+                  <tr>
+                    <th scope="row">
+                      {% if m.lead_id %}
+                      <a href="{% url 'web:lead-detail' m.lead_id %}" class="employee-link">{{ m.recipient_name|default:m.lead.name }}</a>
+                      {% else %}
+                      <strong>{{ m.recipient_name|default:'Recipient' }}</strong>
+                      {% endif %}
+                      <div class="msg-hint">{{ m.recipient_phone|default:m.recipient_email }}</div>
+                    </th>
+                    <td>
+                      <span class="ms-pill {% if m.channel == 'WHATSAPP' %}wa{% else %}email{% endif %}">
+                        {% if m.direction == 'INBOUND' %}↙ {% endif %}{{ m.get_channel_display }}
+                      </span>
+                    </td>
+                    <td>{{ m.get_mode_display }}</td>
+                    <td>
+                      <span class="ms-pill {% if m.status == 'DELIVERED' or m.status == 'READ' or m.status == 'OPENED' or m.status == 'CLICKED' %}ok{% elif m.status == 'FAILED' %}danger{% elif m.status == 'SENT' or m.status == 'RECEIVED' %}accent{% else %}warn{% endif %}">
+                        {{ m.get_status_display }}
+                      </span>
+                      {% if m.open_count or m.click_count %}
+                      <div class="msg-hint">{{ m.open_count }} open · {{ m.click_count }} click</div>
+                      {% endif %}
+                    </td>
+                    <td style="max-width:300px;">
+                      {% if m.subject %}<strong>{{ m.subject|truncatechars:65 }}</strong><br>{% endif %}
+                      <span>{{ m.body_text|truncatechars:95 }}</span>
+                      {% if m.media_type != 'NONE' %}
+                      <div class="msg-hint">📎 {{ m.get_media_type_display }}</div>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <code>{{ m.provider_name|default:'—' }}</code>
+                      {% if m.error_code %}<div class="msg-hint" style="color:var(--ms-danger);">{{ m.error_code }}</div>{% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">{{ m.created_at|date:'d M, H:i' }}</td>
+                    <td style="white-space:nowrap;">
+                      <button type="button" class="button small" data-inspect-url="{% url 'messaging:api-message-detail' m.pk %}">Inspect</button>
+                      {% if m.status == 'FAILED' %}
+                      <button type="button" class="button small primary" data-retry-url="{% url 'messaging:api-message-retry' m.pk %}">↻ Retry</button>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% empty %}
+                  <tr><td colspan="8" class="empty">No messages logged yet. Send your first test or 1:1 message from the Quick Send tab!</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            {% if logs_page.has_other_pages %}
+            <div class="pagination">
+              <span>Page {{ logs_page.number }} of {{ logs_page.paginator.num_pages }}</span>
+              <div>
+                {% if logs_page.has_previous %}
+                <a class="button" href="?tab=logs&page={{ logs_page.previous_page_number }}&log_channel={{ log_filters.channel }}&log_status={{ log_filters.status }}&log_q={{ log_filters.q|urlencode }}">← Prev</a>
+                {% endif %}
+                {% if logs_page.has_next %}
+                <a class="button" href="?tab=logs&page={{ logs_page.next_page_number }}&log_channel={{ log_filters.channel }}&log_status={{ log_filters.status }}&log_q={{ log_filters.q|urlencode }}">Next →</a>
+                {% endif %}
+              </div>
+            </div>
+            {% endif %}
+          </article>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           TAB 6: PROVIDER SETTINGS & LIVE DIAGNOSTIC TESTING (ADMIN ONLY)
+           ================================================================== -->
+      {% if is_manager %}
+      <div role="tabpanel" aria-labelledby="tab-settings" {% if initial_tab != 'settings' %}hidden="until-found"{% endif %}>
+        <div class="msg-panel-inner">
+          <div class="msg-two-col-eq">
+            <!-- WhatsApp Provider Config -->
+            <article class="msg-card">
+              <div class="msg-card-head">
+                <div>
+                  <h2>WhatsApp Channel Configuration</h2>
+                  <p>Meta WhatsApp Cloud API (Official), Custom BSP Webhook, Manual Handoff, or Local Sandbox</p>
+                </div>
+                <span class="ms-pill wa">{{ wa_cfg.provider }}</span>
+              </div>
+
+              <form method="post" action="{% url 'messaging:settings-save' %}">
+                {% csrf_token %}
+                <input type="hidden" name="channel" value="WHATSAPP">
+                <div class="msg-form-grid">
+                  <div class="msg-field span-2">
+                    <label for="wa-provider">WhatsApp Provider</label>
+                    <select id="wa-provider" name="provider">
+                      <option value="sandbox" {% if wa_cfg.provider == 'sandbox' %}selected{% endif %}>Sandbox (Local Test Simulator — Free)</option>
+                      <option value="meta_cloud" {% if wa_cfg.provider == 'meta_cloud' %}selected{% endif %}>Meta WhatsApp Cloud API (Official v21.0)</option>
+                      <option value="webhook_bsp" {% if wa_cfg.provider == 'webhook_bsp' %}selected{% endif %}>Custom BSP Webhook (AiSensy / Interakt / WATI / Gupshup)</option>
+                      <option value="manual_handoff" {% if wa_cfg.provider == 'manual_handoff' %}selected{% endif %}>Manual Handoff (wa.me Link Fallback)</option>
+                    </select>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="wa-phone-id">Meta Phone Number ID</label>
+                    <input type="text" id="wa-phone-id" name="whatsapp_phone_number_id" value="{{ wa_cfg.whatsapp_phone_number_id }}" placeholder="e.g. 109238475612345">
+                  </div>
+                  <div class="msg-field">
+                    <label for="wa-waba-id">WhatsApp Business Account (WABA) ID</label>
+                    <input type="text" id="wa-waba-id" name="whatsapp_business_account_id" value="{{ wa_cfg.whatsapp_business_account_id }}" placeholder="e.g. 104567890123456">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="wa-token">Permanent System User Access Token {% if wa_masked_token %}<span class="ms-pill ok">Saved: {{ wa_masked_token }}</span>{% endif %}</label>
+                    <input type="password" id="wa-token" name="access_token" autocomplete="new-password" placeholder="Leave blank to keep existing / .env WHATSAPP_ACCESS_TOKEN">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="wa-secret">Meta App Secret {% if wa_masked_secret %}<span class="ms-pill ok">Set</span>{% endif %}</label>
+                    <input type="password" id="wa-secret" name="app_secret" autocomplete="new-password" placeholder="For X-Hub-Signature-256 verification">
+                  </div>
+                  <div class="msg-field">
+                    <label for="wa-verify-token">Webhook Verify Token</label>
+                    <input type="text" id="wa-verify-token" name="webhook_verify_token" value="{{ wa_cfg.webhook_verify_token }}">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label>Meta Webhook Callback URL (Paste in Meta Developers)</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                      <input type="text" readonly value="{{ webhook_url }}" style="flex:1;font-family:monospace;">
+                      <button type="button" class="button small" id="btn-copy-webhook" data-copy="{{ webhook_url }}">Copy URL</button>
+                    </div>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="wa-bsp-url">Custom BSP Webhook URL (Optional)</label>
+                    <input type="url" id="wa-bsp-url" name="bsp_webhook_url" value="{{ wa_cfg.credentials.bsp_webhook_url|default:'' }}" placeholder="https://api.bsp.com/v1/send">
+                  </div>
+                  <div class="msg-field">
+                    <label for="wa-bsp-key">BSP API Key {% if wa_masked_bsp_key %}<span class="ms-pill ok">Set</span>{% endif %}</label>
+                    <input type="password" id="wa-bsp-key" name="bsp_api_key" autocomplete="new-password" placeholder="Optional BSP bearer/key">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="wa-rate">Rate Limit (msgs/min)</label>
+                    <input type="number" id="wa-rate" name="rate_limit_per_minute" value="{{ wa_cfg.rate_limit_per_minute }}" min="1" max="600">
+                  </div>
+                  <div class="msg-field">
+                    <label for="wa-daily">Daily Cap (Ban Protection)</label>
+                    <input type="number" id="wa-daily" name="daily_limit" value="{{ wa_cfg.daily_limit }}" min="1" max="100000">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="wa-base-url">Public HTTPS Base URL (for hosted images &amp; tracking)</label>
+                    <input type="url" id="wa-base-url" name="public_base_url" value="{{ wa_cfg.public_base_url }}" placeholder="https://vaaniapp.co.in">
+                  </div>
+
+                  <div class="msg-field span-2" style="flex-direction:row;gap:16px;flex-wrap:wrap;align-items:center;">
+                    <label class="msg-check-pill"><input type="checkbox" name="is_enabled" {% if wa_cfg.is_enabled %}checked{% endif %}><span>WhatsApp Enabled</span></label>
+                    <label class="msg-check-pill"><input type="checkbox" name="quiet_hours_enabled" {% if wa_cfg.quiet_hours_enabled %}checked{% endif %}><span>Quiet Hours ({{ wa_cfg.quiet_hours_start }}:00–{{ wa_cfg.quiet_hours_end }}:00)</span></label>
+                  </div>
+                </div>
+
+                <div class="form-actions" style="margin-top:16px;display:flex;justify-content:flex-end;">
+                  <button type="submit" class="button primary">Save WhatsApp Settings</button>
+                </div>
+              </form>
+
+              <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--ms-border);">
+                <label for="test-wa-dest" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:6px;">Send Diagnostic Test WhatsApp</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input type="tel" id="test-wa-dest" placeholder="e.g. 9876543210" style="flex:1;min-width:180px;">
+                  <button type="button" class="button" data-test-channel="WHATSAPP" data-dest-input="test-wa-dest" data-result-box="test-wa-result">
+                    💬 Test WhatsApp
+                  </button>
+                </div>
+                <div id="test-wa-result" class="msg-test-banner" hidden></div>
+              </div>
+            </article>
+
+            <!-- Email Provider Config -->
+            <article class="msg-card">
+              <div class="msg-card-head">
+                <div>
+                  <h2>Email Channel Configuration</h2>
+                  <p>SMTP (Gmail Workspace / Zoho / Hostinger / SES), Resend API, Brevo API, or Sandbox</p>
+                </div>
+                <span class="ms-pill email">{{ em_cfg.provider }}</span>
+              </div>
+
+              <form method="post" action="{% url 'messaging:settings-save' %}">
+                {% csrf_token %}
+                <input type="hidden" name="channel" value="EMAIL">
+                <div class="msg-form-grid">
+                  <div class="msg-field span-2">
+                    <label for="em-provider">Email Provider</label>
+                    <select id="em-provider" name="provider">
+                      <option value="sandbox" {% if em_cfg.provider == 'sandbox' %}selected{% endif %}>Sandbox (Local Test Simulator — Free)</option>
+                      <option value="smtp" {% if em_cfg.provider == 'smtp' %}selected{% endif %}>SMTP (Gmail App Password / Zoho / Hostinger / SES)</option>
+                      <option value="resend" {% if em_cfg.provider == 'resend' %}selected{% endif %}>Resend REST API</option>
+                      <option value="brevo" {% if em_cfg.provider == 'brevo' %}selected{% endif %}>Brevo (Sendinblue) REST API</option>
+                    </select>
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="em-from-name">Sender Display Name</label>
+                    <input type="text" id="em-from-name" name="from_name" value="{{ em_cfg.from_name }}" placeholder="Vaani Admissions">
+                  </div>
+                  <div class="msg-field">
+                    <label for="em-from-email">Verified From Email</label>
+                    <input type="email" id="em-from-email" name="from_email" value="{{ em_cfg.from_email }}" placeholder="admissions@vaaniapp.co.in">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="em-reply-to">Reply-To Email (Optional)</label>
+                    <input type="email" id="em-reply-to" name="reply_to_email" value="{{ em_cfg.reply_to_email }}" placeholder="counsellor@vaaniapp.co.in">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="em-smtp-host">SMTP Host</label>
+                    <input type="text" id="em-smtp-host" name="smtp_host" value="{{ em_cfg.credentials.smtp_host|default:'' }}" placeholder="smtp.gmail.com / smtp.zoho.in">
+                  </div>
+                  <div class="msg-field">
+                    <label for="em-smtp-port">SMTP Port</label>
+                    <input type="number" id="em-smtp-port" name="smtp_port" value="{{ em_cfg.credentials.smtp_port|default:'587' }}">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="em-smtp-user">SMTP Username</label>
+                    <input type="text" id="em-smtp-user" name="smtp_user" value="{{ em_cfg.credentials.smtp_user|default:'' }}" placeholder="admissions@vaaniapp.co.in">
+                  </div>
+                  <div class="msg-field">
+                    <label for="em-smtp-pass">SMTP Password / App Password {% if em_masked_smtp_pass %}<span class="ms-pill ok">Set</span>{% endif %}</label>
+                    <input type="password" id="em-smtp-pass" name="smtp_password" autocomplete="new-password" placeholder="Leave blank to keep existing / .env">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="em-resend">Resend API Key {% if em_masked_resend_key %}<span class="ms-pill ok">Set</span>{% endif %}</label>
+                    <input type="password" id="em-resend" name="resend_api_key" autocomplete="new-password" placeholder="re_...">
+                  </div>
+                  <div class="msg-field">
+                    <label for="em-brevo">Brevo API Key {% if em_masked_brevo_key %}<span class="ms-pill ok">Set</span>{% endif %}</label>
+                    <input type="password" id="em-brevo" name="brevo_api_key" autocomplete="new-password" placeholder="xkeysib-...">
+                  </div>
+
+                  <div class="msg-field">
+                    <label for="em-rate">Rate Limit (emails/min)</label>
+                    <input type="number" id="em-rate" name="rate_limit_per_minute" value="{{ em_cfg.rate_limit_per_minute }}" min="1" max="600">
+                  </div>
+                  <div class="msg-field">
+                    <label for="em-daily">Daily Cap</label>
+                    <input type="number" id="em-daily" name="daily_limit" value="{{ em_cfg.daily_limit }}" min="1" max="100000">
+                  </div>
+
+                  <div class="msg-field span-2">
+                    <label for="em-base-url">Public HTTPS Base URL (for open/click tracking &amp; unsubscribe)</label>
+                    <input type="url" id="em-base-url" name="public_base_url" value="{{ em_cfg.public_base_url }}" placeholder="https://vaaniapp.co.in">
+                  </div>
+
+                  <div class="msg-field span-2" style="flex-direction:row;gap:14px;flex-wrap:wrap;align-items:center;">
+                    <label class="msg-check-pill"><input type="checkbox" name="is_enabled" {% if em_cfg.is_enabled %}checked{% endif %}><span>Email Enabled</span></label>
+                    <label class="msg-check-pill"><input type="checkbox" name="smtp_use_tls" {% if em_cfg.credentials.smtp_use_tls != 'False' %}checked{% endif %}><span>SMTP STARTTLS (587)</span></label>
+                    <label class="msg-check-pill"><input type="checkbox" name="smtp_use_ssl" {% if em_cfg.credentials.smtp_use_ssl == 'True' %}checked{% endif %}><span>SMTP SSL (465)</span></label>
+                  </div>
+                </div>
+
+                <div class="form-actions" style="margin-top:16px;display:flex;justify-content:flex-end;">
+                  <button type="submit" class="button primary">Save Email Settings</button>
+                </div>
+              </form>
+
+              <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--ms-border);">
+                <label for="test-em-dest" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:6px;">Send Diagnostic Test Email</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input type="email" id="test-em-dest" placeholder="you@vaaniapp.co.in" style="flex:1;min-width:180px;">
+                  <button type="button" class="button" data-test-channel="EMAIL" data-dest-input="test-em-dest" data-result-box="test-em-result">
+                    ✉ Test Email
+                  </button>
+                </div>
+                <div id="test-em-result" class="msg-test-banner" hidden></div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<!-- Native Modal Dialog: Message Delivery & Rendered Content Inspector -->
+<dialog id="msg-inspector-dialog" class="msg-dialog" closedby="any" aria-labelledby="insp-title">
+  <div class="msg-dialog-head">
+    <h1 id="insp-title">Message Inspector</h1>
+    <form method="dialog" style="margin:0;">
+      <button type="submit" value="close" class="button small" autofocus aria-label="Close message inspector">✕ Close</button>
+    </form>
+  </div>
+  <div class="msg-dialog-body">
+    <div class="msg-diag-grid">
+      <div><strong>Recipient:</strong> <span id="insp-recipient">—</span></div>
+      <div><strong>Provider:</strong> <span id="insp-provider">—</span></div>
+      <div><strong>Timeline:</strong> <span id="insp-timing">—</span></div>
+      <div><strong>Metrics:</strong> <span id="insp-metrics">—</span></div>
+    </div>
+    <div id="insp-error" class="msg-test-banner err" hidden></div>
+    <div>
+      <strong style="display:block;font-size:0.82rem;margin-bottom:6px;">Rendered Text Body</strong>
+      <pre id="insp-body-text" style="margin:0;padding:12px;border-radius:10px;background:var(--ms-surface-2);border:1px solid var(--ms-border);white-space:pre-wrap;font-family:inherit;font-size:0.86rem;"></pre>
+    </div>
+    <div id="insp-html-wrap" hidden>
+      <strong style="display:block;font-size:0.82rem;margin-bottom:6px;">Rendered HTML Email</strong>
+      <iframe id="insp-html-frame" class="email-preview-frame" sandbox="" title="Sent Email HTML"></iframe>
+    </div>
+  </div>
+</dialog>
+
+{{ templates_json|json_script:"msg-templates-data" }}
+<script src="{% static 'messaging/messaging.js' %}?v=1" defer></script>
+{% endblock %}

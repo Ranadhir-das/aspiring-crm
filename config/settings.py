@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     "apps.web",
     "apps.chat",
     "apps.performance",
+    "apps.messaging",
 
 ]
 
@@ -329,3 +330,28 @@ AI_GROQ_LLM_MODEL = env("AI_GROQ_LLM_MODEL", default="llama-3.3-70b-versatile")
 AI_OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 AI_OPENAI_WHISPER_MODEL = env("AI_OPENAI_WHISPER_MODEL", default="whisper-1")
 AI_OPENAI_LLM_MODEL = env("AI_OPENAI_LLM_MODEL", default="gpt-4o-mini")
+
+# Omnichannel WhatsApp & Email Messaging Integration
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="http://localhost:8000")
+WHATSAPP_PROVIDER = env("WHATSAPP_PROVIDER", default="sandbox")  # sandbox | meta_cloud | webhook_bsp | manual_handoff
+WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v21.0")
+WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="")
+WHATSAPP_BUSINESS_ACCOUNT_ID = env("WHATSAPP_BUSINESS_ACCOUNT_ID", default="")
+WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
+WHATSAPP_APP_SECRET = env("WHATSAPP_APP_SECRET", default="")
+WHATSAPP_WEBHOOK_VERIFY_TOKEN = env("WHATSAPP_WEBHOOK_VERIFY_TOKEN", default="vaani-whatsapp-verify")
+WHATSAPP_BSP_WEBHOOK_URL = env("WHATSAPP_BSP_WEBHOOK_URL", default="")
+WHATSAPP_BSP_API_KEY = env("WHATSAPP_BSP_API_KEY", default="")
+
+MESSAGING_EMAIL_PROVIDER = env("MESSAGING_EMAIL_PROVIDER", default="sandbox")  # sandbox | smtp | resend | brevo
+DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="Vaani Admissions")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="admissions@vaaniapp.co.in")
+DEFAULT_REPLY_TO_EMAIL = env("DEFAULT_REPLY_TO_EMAIL", default="")
+MESSAGING_SMTP_HOST = env("EMAIL_HOST", default="")
+MESSAGING_SMTP_PORT = env.int("EMAIL_PORT", default=587)
+MESSAGING_SMTP_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+MESSAGING_SMTP_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+MESSAGING_SMTP_USER = env("EMAIL_HOST_USER", default="")
+MESSAGING_SMTP_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+BREVO_API_KEY = env("BREVO_API_KEY", default="")

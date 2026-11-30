@@ -1,0 +1,20 @@
+[Unit]
+Description=Vaani Omnichannel WhatsApp & Email Campaign Dispatch Worker
+After=network.target postgresql.service vaani.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/vaani/aspiring-crm
+EnvironmentFile=/opt/vaani/aspiring-crm/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/vaani/venv/bin/python /opt/vaani/aspiring-crm/manage.py run_messaging_worker --poll-seconds 2.0
+Nice=10
+CPUQuota=100%
+MemoryMax=512M
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

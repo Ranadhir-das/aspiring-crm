@@ -4,7 +4,7 @@
 {% block breadcrumb %}{% if selected_employee %}Employee Reports / {{ selected_employee|user_name }}{% else %}Employee Reports{% endif %}{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/employee-reports.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'web/employee-reports.css' %}?v=4">
 
 <div class="emp-reports-page">
   <!-- ======================================================================
@@ -376,13 +376,13 @@
             <div tabindex="0" role="region" aria-labelledby="er-calls-table-heading" class="er-table-scroll">
               <table class="er-fixed-table er-calls-table">
                 <colgroup>
-                  <col style="width:205px;">
-                  <col style="width:150px;">
-                  <col style="width:105px;">
-                  <col style="width:140px;">
+                  <col style="width:225px;">
+                  <col style="width:165px;">
                   <col style="width:120px;">
-                  <col style="width:85px;">
-                  <col style="width:320px;">
+                  <col style="width:170px;">
+                  <col style="width:135px;">
+                  <col style="width:95px;">
+                  <col style="width:340px;">
                 </colgroup>
                 <thead>
                   <tr>
@@ -448,15 +448,15 @@
             <div tabindex="0" role="region" aria-labelledby="er-att-table-heading" class="er-table-scroll">
               <table class="er-fixed-table">
                 <colgroup>
-                  <col style="width:155px;">
-                  <col style="width:135px;">
-                  <col style="width:160px;">
+                  <col style="width:175px;">
+                  <col style="width:220px;">
+                  <col style="width:185px;">
                   <col style="width:95px;">
-                  <col style="width:110px;">
+                  <col style="width:120px;">
                   <col style="width:105px;">
-                  <col style="width:230px;">
-                  <col style="width:165px;">
-                  <col style="width:150px;">
+                  <col style="width:255px;">
+                  <col style="width:175px;">
+                  <col style="width:190px;">
                 </colgroup>
                 <thead>
                   <tr>
@@ -536,13 +536,13 @@
             <div tabindex="0" role="region" aria-labelledby="er-proj-table-heading" class="er-table-scroll">
               <table class="er-fixed-table">
                 <colgroup>
-                  <col style="width:240px;">
-                  <col style="width:105px;">
+                  <col style="width:245px;">
+                  <col style="width:115px;">
+                  <col style="width:165px;">
                   <col style="width:140px;">
                   <col style="width:125px;">
-                  <col style="width:115px;">
-                  <col style="width:260px;">
-                  <col style="width:110px;">
+                  <col style="width:265px;">
+                  <col style="width:120px;">
                 </colgroup>
                 <thead>
                   <tr>
@@ -973,5 +973,5 @@
 
 {{ report_payload|json_script:"employee-reports-data" }}
 {% if employee_detail %}{{ employee_detail|json_script:"employee-detail-data" }}{% endif %}
-<script src="{% static 'web/employee-reports.js' %}?v=3" defer></script>
+<script src="{% static 'web/employee-reports.js' %}?v=4" defer></script>
 {% endblock %}

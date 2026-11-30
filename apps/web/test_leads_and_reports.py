@@ -403,3 +403,27 @@ class VisualEmployeeReportsTests(TestCase):
         # Another employee's calls API is blocked (403)
         res_other = self.client.get(reverse('web:employee-reports-calls-api', args=[self.staff.pk]) + '?range=today')
         self.assertEqual(res_other.status_code, 403)
+
+    def test_collapsible_sidebar_rail_and_workspace_ui_regressions(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse('web:employee-reports') + f'?employee={self.caller.pk}&range=7d')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="sidebar-collapse-btn"')
+        self.assertContains(resp, 'id="sidebar-rail-toggle"')
+        self.assertContains(resp, 'id="sidebar-rail-tooltip"')
+        self.assertContains(resp, 'workspace.css?v=2')
+        self.assertContains(resp, 'crm.js?v=17')
+        self.assertContains(resp, 'theme.js?v=15')
+        self.assertContains(resp, 'employee-reports.css?v=4')
+        self.assertContains(resp, 'employee-reports.js?v=4')
+        self.assertContains(resp, '<col style="width:220px;">')
+
+        # Attendance dashboard must have unique search input ID (no duplicate id_q)
+        att_resp = self.client.get(reverse('web:attendance'))
+        self.assertEqual(att_resp.status_code, 200)
+        self.assertEqual(att_resp.content.decode('utf-8').count('id="id_q"'), 1)
+
+        # Employee attendance history must have unique status select ID (no duplicate id_status)
+        hist_resp = self.client.get(reverse('web:employee-attendance-history', args=[self.caller.pk]))
+        self.assertEqual(hist_resp.status_code, 200)
+        self.assertEqual(hist_resp.content.decode('utf-8').count('id="id_status"'), 1)

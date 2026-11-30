@@ -1,78 +1,1046 @@
-/* Shared authenticated workspace geometry; Vaani theme variables remain authoritative. */
-:root { --space-card:24px; --radius-card:12px; }
-.shell { min-width:0; }
-#main { width:100%; min-width:0; max-width:1800px; margin-inline:auto; }
-#main > * { min-width:0; max-width:100%; }
-.page-heading { gap:20px; flex-wrap:wrap; }
-.page-heading > div { min-width:0; }
-h1 { font-size:clamp(24px,2.2vw,34px); overflow-wrap:anywhere; }
-h2,h3 { line-height:1.4; }
-.panel { min-width:0; border:1px solid var(--border); border-radius:var(--radius-card); }
-.form-panel,.padded { padding:var(--space-card); }
-.panel-heading { padding:20px var(--space-card); gap:16px; flex-wrap:wrap; }
-.form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 24px; }
-.field { min-width:0; }
-.field label { line-height:1.5; margin-bottom:8px; }
-.field :is(input,select,textarea) { width:100%; }
-input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,.button { min-height:40px; }
-input,select,textarea { border-radius:8px; }
-textarea { min-height:96px; }
-.button { display:inline-flex; align-items:center; justify-content:center; gap:8px; line-height:1.4; }
-.actions,.form-actions { gap:12px; flex-wrap:wrap; }
-.filters { gap:12px; align-items:end; }
-.filters > *,.search-field { min-width:0; }
-.search-field { min-width:min(220px,100%); }
-.search-field input { min-width:0; }
-.table-scroll { max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; }
-table { width:100%; }
-th,td { padding:14px 18px; line-height:1.5; }
-td { overflow-wrap:anywhere; }
-.badge { font-size:11px; line-height:1.4; padding:4px 8px; max-width:100%; }
-.notes-cell,.activity-row p,.notice,.chat-msg-body { overflow-wrap:anywhere; }
-.activity-row { gap:14px; }
-.activity-row > div,.metric,.dashboard-grid > * { min-width:0; }
-.activity-row time { flex-shrink:0; }
-.tabs { gap:8px; }
-.tabs > a { flex-shrink:0; }
-.pagination { flex-wrap:wrap; gap:12px; }
-.employee-link { color:inherit; font:inherit; text-decoration:underline; text-decoration-color:var(--border); text-underline-offset:3px; }
-.employee-link:hover { color:var(--accent); text-decoration-color:currentColor; }
-.employee-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
-.employee-summary { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
-.caller-profile-meta,.caller-profile-header,.topbar .breadcrumbs { min-width:0; }
-.caller-profile-meta p { overflow-wrap:anywhere; }
-.nav-icon svg { flex-shrink:0; }
-img,video { max-width:100%; }
-dialog { width:min(640px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; padding:24px; border:1px solid var(--border); border-radius:12px; background:var(--panel); color:var(--text); }
-@media(max-width:1100px) { :root { --space-card:20px; } .filters { flex-wrap:wrap; } .caller-profile-header { flex-wrap:wrap; } }
-@media(max-width:768px) {
- :root { --space-card:18px; }
- .form-grid { grid-template-columns:minmax(0,1fr); }
- .form-grid .span-two { grid-column:1; }
- .topbar { gap:8px; }
- .breadcrumbs strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
- .page-heading .actions { justify-content:flex-start; }
- .filters > .field { flex:1 1 160px; }
- .activity-row { flex-wrap:wrap; }
- .caller-profile-meta { flex-wrap:wrap; }
- th,td { padding:12px 14px; }
-}
-@media(max-width:480px) {
- .topbar { padding-inline:12px; }
- .breadcrumbs > span { display:none; }
- .topbar-right { gap:6px; }
- .filters > :is(input,select,.search-field,.field) { flex-basis:100%; width:100%; }
- .employee-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
- .chat-compose { flex-wrap:wrap; }
- .chat-compose input { min-width:0; flex:1 1 120px; }
+/* ==========================================================================
+   Vaani CRM — Unified Workspace Design System & Collapsible Sidebar Rail (v2)
+   Brings Employee-Reports-grade visual polish, crisp readable typography,
+   collapsible desktop/laptop/tablet sidebar rail, zero-overlap pills, and
+   fixed-header row-scrollable data tables across EVERY CRM page.
+   ========================================================================== */
+
+:root {
+  --sidebar-w: 256px;
+  --sidebar-rail-w: 72px;
+  --space-card: 22px;
+  --radius-card: 16px;
+  --ws-surface: #141824;
+  --ws-surface-2: #1b2131;
+  --ws-th-bg: #171d2c;
+  --ws-border: rgba(148, 163, 184, 0.16);
+  --ws-border-strong: rgba(148, 163, 184, 0.28);
+  --ws-text: #f1f5f9;
+  --ws-muted: #94a3b8;
+  --ws-accent: #6366f1;
+  --ws-shadow: 0 6px 24px rgba(2, 6, 23, 0.28);
 }
 
-/* Chart grids must shrink inside the workspace, like table and form grids. */
-.analytics-dashboard-wrap :is(.an-panel,.an-chart-card,.an-donut-card,.an-card),
+:root[data-theme="light"] {
+  --ws-surface: #ffffff;
+  --ws-surface-2: #f8fafc;
+  --ws-th-bg: #f1f5f9;
+  --ws-border: #e2e8f0;
+  --ws-border-strong: #cbd5e1;
+  --ws-text: #0f172a;
+  --ws-muted: #475569;
+  --ws-accent: #4f46e5;
+  --ws-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+}
+
+/* Base readable typography — never overrides html root font-size (respect-os-text-scale) */
+body {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   1. COLLAPSIBLE SHRINK & EXPAND SIDEBAR (Desktop, Laptop, Tablet & Mobile)
+   ========================================================================== */
+.sidebar {
+  width: var(--sidebar-w);
+}
+
+.shell {
+  margin-left: var(--sidebar-w);
+  min-width: 0;
+}
+
+/* Animate rail width only after initial hydration so reload never jumps */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-sidebar-ready="1"] .sidebar {
+    transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s ease;
+  }
+  html[data-sidebar-ready="1"] .shell {
+    transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.sidebar-header {
+  gap: 8px;
+}
+
+.sidebar-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sidebar-collapse-btn,
+.sidebar-rail-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--ws-border-strong);
+  background: var(--ws-surface-2);
+  color: var(--ws-muted);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-collapse-btn:hover,
+.sidebar-rail-toggle:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+  background: color-mix(in oklab, var(--ws-accent) 12%, var(--ws-surface));
+}
+
+.sidebar-collapse-btn .collapse-chevron {
+  transition: transform 0.2s ease;
+}
+
+/* Readable expanded sidebar typography */
+.sidebar .nav-group-title {
+  font-size: 0.6875rem;
+  letter-spacing: 0.09em;
+}
+
+.sidebar .nav-group-items a {
+  min-block-size: 36px;
+  height: auto;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  line-height: 1.3;
+  border-radius: 9px;
+}
+
+.sidebar .quick-pill {
+  font-size: 0.75rem;
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+
+.sidebar .account-info strong {
+  font-size: 0.8125rem;
+}
+
+.sidebar .account-info small {
+  font-size: 0.72rem;
+}
+
+/* Shrunk Mini-Rail Mode on Desktop, Laptop & Tablet (>= 769px) */
+@media (min-width: 769px) {
+  html[data-sidebar="collapsed"] {
+    --sidebar-w: var(--sidebar-rail-w);
+  }
+
+  html[data-sidebar="collapsed"] .sidebar {
+    padding: 14px 8px 12px;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-header {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 2px 0 8px;
+  }
+
+  html[data-sidebar="collapsed"] .brand {
+    justify-content: center;
+  }
+
+  html[data-sidebar="collapsed"] .brand-title {
+    display: none;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-collapse-btn .collapse-chevron {
+    transform: rotate(180deg);
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-search-box {
+    width: 42px;
+    min-height: 40px;
+    height: 40px;
+    max-height: 40px;
+    padding: 0;
+    margin: 6px auto 10px;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 10px;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-search-box input,
+  html[data-sidebar="collapsed"] .sidebar-search-box .search-clear-btn,
+  html[data-sidebar="collapsed"] .sidebar-search-box .search-shortcut {
+    display: none !important;
+  }
+
+  html[data-sidebar="collapsed"] .quick-pills {
+    display: none;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-nav {
+    padding-right: 0;
+    margin-right: 0;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group {
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ws-border);
+  }
+
+  html[data-sidebar="collapsed"] .nav-group:last-of-type {
+    border-bottom: none;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-header {
+    display: none;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group.collapsed .nav-group-items {
+    display: flex !important;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-items {
+    align-items: center;
+    padding: 2px 0;
+    gap: 3px;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-items a {
+    width: 44px;
+    min-block-size: 40px;
+    padding: 0 !important;
+    justify-content: center;
+    border-radius: 10px;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-items a::before {
+    top: 8px;
+    bottom: 8px;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-items a .nav-text,
+  html[data-sidebar="collapsed"] .nav-group-items a .external-icon {
+    display: none;
+  }
+
+  html[data-sidebar="collapsed"] .nav-group-items a .nav-icon {
+    width: 20px;
+    height: 20px;
+    opacity: 0.92;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-bottom {
+    padding-top: 8px;
+  }
+
+  html[data-sidebar="collapsed"] .account-card {
+    flex-direction: column;
+    padding: 8px 4px;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  html[data-sidebar="collapsed"] .account-info {
+    display: none;
+  }
+}
+
+/* Override crm.css 1200px sidebar shrink rule so our explicit rail variable stays authoritative */
+@media (max-width: 1200px) and (min-width: 769px) {
+  :root {
+    --sidebar: var(--sidebar-w);
+  }
+  .sidebar {
+    width: var(--sidebar-w);
+  }
+  .shell {
+    margin-left: var(--sidebar-w);
+  }
+}
+
+/* Mobile Off-Canvas Drawer (<= 768px) — always full width when opened */
+@media (max-width: 768px) {
+  .sidebar {
+    width: min(272px, 84dvw) !important;
+    padding: 16px 14px 14px !important;
+    transform: translateX(-100%);
+    z-index: 45;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 16px 0 48px rgba(2, 6, 23, 0.45);
+  }
+  .sidebar:not(.open) {
+    box-shadow: none;
+  }
+  .sidebar-backdrop {
+    z-index: 42;
+  }
+  .shell {
+    margin-left: 0 !important;
+  }
+  .sidebar-collapse-btn,
+  .sidebar-rail-toggle {
+    display: none !important;
+  }
+  .menu-toggle {
+    display: inline-grid !important;
+  }
+  .sidebar-close {
+    display: inline-grid !important;
+  }
+}
+
+/* Floating Unclipped Tooltip for Shrunk Sidebar Icons */
+.sidebar-rail-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.36);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   2. TOPBAR, WORKSPACE SHELL & FOOTER POLISH
+   ========================================================================== */
+.topbar {
+  min-block-size: 64px;
+  height: auto;
+  padding: 10px 28px;
+  gap: 12px;
+}
+
+.topbar .breadcrumbs {
+  min-width: 0;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.topbar .breadcrumbs strong {
+  font-weight: 700;
+  color: var(--ws-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-right {
+  font-size: 0.82rem;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.theme-toggle {
+  font-size: 0.8rem;
+  min-block-size: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+
+.footer {
+  padding: 11px 28px;
+  font-size: 0.78rem;
+}
+
+.footer .muted {
+  font-size: 0.75rem;
+}
+
+#main {
+  width: 100%;
+  min-width: 0;
+  max-width: 1800px;
+  margin-inline: auto;
+  padding: 24px 28px 28px;
+}
+
+#main > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   3. UNIFIED EMPLOYEE-REPORTS-GRADE TYPOGRAPHY, CARDS & CONTROLS
+   ========================================================================== */
+#main .page-heading {
+  gap: 16px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+#main .page-heading > div {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+#main .eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ws-accent);
+  margin-bottom: 5px;
+}
+
+#main h1 {
+  font-size: clamp(1.55rem, 1.25rem + 1vw, 2.05rem);
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+#main h2 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+#main h3 {
+  font-size: 0.96rem;
+  font-weight: 750;
+  line-height: 1.38;
+}
+
+#main .page-heading p,
+#main .panel-heading p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ws-muted);
+  margin-top: 5px;
+}
+
+#main .panel {
+  min-width: 0;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--ws-shadow);
+}
+
+#main .form-panel,
+#main .padded {
+  padding: var(--space-card);
+}
+
+#main .panel-heading {
+  padding: 18px var(--space-card);
+  gap: 14px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+#main .metric {
+  border-radius: 16px;
+  border: 1px solid var(--ws-border);
+  box-shadow: var(--ws-shadow);
+  min-width: 0;
+}
+
+#main .metric-top {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+#main .metric-bottom {
+  font-size: 0.78rem;
+}
+
+#main .filter-toolbar-card {
+  border-radius: 16px;
+  border: 1px solid var(--ws-border);
+  box-shadow: var(--ws-shadow);
+}
+
+#main .status-filter-pill {
+  font-size: 0.8125rem;
+  padding: 6px 13px;
+}
+
+#main .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+}
+
+#main .field {
+  min-width: 0;
+}
+
+#main .field label {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.45;
+  margin-bottom: 6px;
+}
+
+#main .field :is(input, select, textarea) {
+  width: 100%;
+}
+
+#main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]),
+#main select,
+#main textarea {
+  font-size: 0.875rem;
+  min-block-size: 38px;
+  border-radius: 10px;
+}
+
+#main textarea {
+  min-block-size: 96px;
+}
+
+#main .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 38px;
+  padding: 8px 15px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+#main .button.primary {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+}
+
+#main .button.primary:hover {
+  filter: brightness(1.08);
+  color: #ffffff;
+}
+
+#main .button.small {
+  min-block-size: 32px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+}
+
+#main .actions,
+#main .form-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#main .filters {
+  gap: 12px;
+  align-items: end;
+}
+
+#main .filters > *,
+#main .search-field {
+  min-width: 0;
+}
+
+#main .search-field {
+  min-width: min(220px, 100%);
+}
+
+#main .search-field input {
+  min-width: 0;
+}
+
+/* ==========================================================================
+   4. ZERO-OVERLAP BADGES, STATUS PILLS & CHIPS ACROSS ALL CRM PAGES
+   ========================================================================== */
+#main :is(.badge, .pill, .status-pill, .req-type-pill) {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: normal;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: middle;
+}
+
+#main .notes-cell,
+#main .activity-row p,
+#main .notice,
+#main .chat-msg-body {
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+#main .activity-row {
+  gap: 14px;
+}
+
+#main .activity-row > div,
+#main .dashboard-grid > * {
+  min-width: 0;
+}
+
+#main .activity-row time {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+}
+
+#main .tabs {
+  gap: 8px;
+}
+
+#main .tabs > a {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+#main .pagination {
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.84rem;
+}
+
+#main .pagination .button {
+  min-block-size: 34px;
+  padding: 6px 13px;
+  font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   5. UNIVERSAL FIXED-HEADER, ROW-SCROLLABLE DATA TABLES (ALL CRM PAGES)
+   ========================================================================== */
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+) {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-inline-size: 100%;
+  max-block-size: clamp(340px, 60dvh, 580px);
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+
+#main .chart-details .table-scroll {
+  max-block-size: 240px;
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+)::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.42);
+  border-radius: 999px;
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+) > table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+) > table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 12px 14px;
+  background: var(--ws-th-bg);
+  color: var(--ws-muted);
+  box-shadow: inset 0 -1px 0 var(--ws-border-strong), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+) > table > tbody :is(td, th) {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ws-border);
+  overflow-wrap: anywhere;
+}
+
+#main :is(
+  .table-scroll,
+  .table-responsive,
+  .futuristic-table-wrap,
+  .an-table-scroll,
+  .calls-table-scroll,
+  .external-table-scroll,
+  .followups-table-scroll,
+  .admissions-table-scroll,
+  .requests-table-scroll,
+  .apostilles-table-scroll,
+  .apostille-leads-table-scroll,
+  .counselling-table-scroll,
+  .consultations-table-scroll,
+  .counselor-table-scroll,
+  .caller-table-scroll,
+  .caller-services-table-scroll,
+  .sessions-table-scroll,
+  .routing-table-scroll,
+  .leaves-table-scroll,
+  .people-table-scroll,
+  .performance-table-scroll,
+  .services-table-scroll,
+  .team-table-scroll,
+  .integrations-table-scroll,
+  .records-table-scroll
+) > table > tbody th {
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  font-weight: 650;
+  color: var(--ws-text);
+  background: var(--ws-surface);
+}
+
+/* Readable person & secondary metadata inside tables */
+#main .person strong {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+#main .person small {
+  font-size: 0.78rem;
+}
+
+/* ==========================================================================
+   6. SHARED UTILITIES, LINKS, DIALOGS & RESPONSIVE GUARDS
+   ========================================================================== */
+.employee-link {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+.employee-link:hover {
+  color: var(--ws-accent);
+  text-decoration-color: currentColor;
+}
+
+.employee-link:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.employee-summary {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.caller-profile-meta,
+.caller-profile-header {
+  min-width: 0;
+}
+
+.caller-profile-meta p {
+  overflow-wrap: anywhere;
+}
+
+.nav-icon svg {
+  flex-shrink: 0;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+dialog {
+  width: min(640px, calc(100dvw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 16px;
+  background: var(--ws-surface);
+  color: var(--ws-text);
+}
+
+/* Chart & Dashboard Grids Never Overflow on Compact Laptops or Tablets */
+.analytics-dashboard-wrap :is(.an-panel, .an-chart-card, .an-donut-card, .an-card, .an-kpi-card, .an-telemetry-chip),
 .analytics-dashboard-wrap [class$="-grid"] > *,
-.analytics-dashboard-wrap canvas { min-width:0; max-width:100%; }
+.analytics-dashboard-wrap canvas {
+  min-width: 0;
+  max-width: 100%;
+}
 
-@media(max-width:760px) {
-  /* A closed off-canvas sidebar must not cast a shadow over the page. */
-  .sidebar:not(.open) { box-shadow:none; }
+@media (max-width: 1200px) {
+  .an-telemetry-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .an-kpis-grid,
+  .calls-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .cyber-horizon-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --space-card: 18px;
+  }
+  #main {
+    padding: 20px 20px 24px;
+  }
+  .topbar {
+    padding: 10px 20px;
+  }
+  #main .filters {
+    flex-wrap: wrap;
+  }
+  .caller-profile-header {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --space-card: 16px;
+  }
+  #main {
+    padding: 16px 14px 22px;
+  }
+  .topbar {
+    padding: 8px 14px;
+    gap: 8px;
+  }
+  .footer {
+    padding: 10px 14px;
+  }
+  #main .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #main .form-grid .span-two {
+    grid-column: 1;
+  }
+  #main .page-heading .actions {
+    justify-content: flex-start;
+  }
+  #main .filters > .field {
+    flex: 1 1 160px;
+  }
+  #main .activity-row {
+    flex-wrap: wrap;
+  }
+  .caller-profile-meta {
+    flex-wrap: wrap;
+  }
+  .an-telemetry-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .cyber-horizon-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding-inline: 12px;
+  }
+  .breadcrumbs > span {
+    display: none;
+  }
+  .topbar-right {
+    gap: 8px;
+  }
+  #main .filters > :is(input, select, .search-field, .field) {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .an-kpis-grid,
+  .calls-metrics-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .employee-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chat-compose {
+    flex-wrap: wrap;
+  }
+  .chat-compose input {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
 }

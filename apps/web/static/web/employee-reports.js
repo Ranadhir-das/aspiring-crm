@@ -119,11 +119,11 @@
     if (!container) return;
     const n = labels.length || 1;
     const W = 640;
-    const H = 215;
-    const padL = 34;
+    const H = 190;
+    const padL = 24;
     const padR = 14;
-    const padT = 16;
-    const padB = 28;
+    const padT = 14;
+    const padB = 12;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -142,13 +142,14 @@
     }
 
     const step = Math.max(1, Math.ceil(n / 8));
-    let xLabelsHtml = '';
+    const tickLabels = [];
     for (let i = 0; i < n; i += step) {
-      xLabelsHtml += `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--er-muted)" font-size="10" font-weight="600">${esc(labels[i])}</text>`;
+      tickLabels.push(labels[i]);
     }
     if (n > 1 && (n - 1) % step !== 0) {
-      xLabelsHtml += `<text x="${xAt(n - 1).toFixed(1)}" y="${H - 6}" text-anchor="end" fill="var(--er-muted)" font-size="10" font-weight="600">${esc(labels[n - 1])}</text>`;
+      tickLabels.push(labels[n - 1]);
     }
+    const xLabelsHtml = `<div class="er-chart-xlabels">${tickLabels.map((lbl) => `<span>${esc(lbl)}</span>`).join('')}</div>`;
 
     let defsHtml = '<defs>';
     let pathsHtml = '';
@@ -176,7 +177,7 @@
       dotsHtml += `<circle cx="${xAt(i).toFixed(1)}" cy="${primaryY.toFixed(1)}" r="4" fill="${seriesList[0].color}" stroke="var(--er-surface)" stroke-width="2" style="cursor:pointer;" data-tip="${esc(tip)}"/>`;
     }
 
-    container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${defsHtml}${gridHtml}${pathsHtml}${dotsHtml}${xLabelsHtml}</svg>`;
+    container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${defsHtml}${gridHtml}${pathsHtml}${dotsHtml}</svg>${xLabelsHtml}`;
   }
 
   function renderHorizontalBars(container, items, emptyText) {

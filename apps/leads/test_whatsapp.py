@@ -190,7 +190,7 @@ class WhatsAppIntegrationTests(TestCase):
 
         # Valid script structure: JSON script tag outside executable script
         self.assertIn('<script id="wa-lead-name" type="application/json">', html)
-        self.assertIn('<script>\nfunction openWhatsAppModal()', html)
+        self.assertIn('lead-detail.js', html)
 
         # Ensure NO nested script tags or broken visible JavaScript code
         self.assertNotIn('<script>\nconst leadName = <script', html)

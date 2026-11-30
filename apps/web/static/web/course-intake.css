@@ -807,10 +807,12 @@
 
 /* Dedicated Scroll Container for Table Rows */
 .recent-imports-scroll {
-  max-height: 440px;
+  max-height: clamp(320px, 54dvh, 460px);
   overflow-y: auto;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(103, 81, 185, 0.3) transparent;
 }
@@ -834,18 +836,18 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: 0.875rem;
   text-align: left;
 }
 .recent-imports-table thead th {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: 13px 20px;
-  font-size: 11px;
-  font-weight: 750;
+  padding: 13px 18px;
+  font-size: 0.75rem;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.05em;
   white-space: nowrap;
   background: #f4f6fb;
   color: #505c73;
@@ -857,10 +859,11 @@
   box-shadow: inset 0 -1px 0 var(--border), 0 3px 8px rgba(0, 0, 0, 0.25);
 }
 .recent-imports-table tbody td {
-  padding: 13px 20px;
+  padding: 13px 18px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
-  font-size: 13px;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--text);
   background: transparent;
 }
@@ -926,12 +929,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 0.78rem;
+  line-height: 1.3;
   font-weight: 700;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
+  letter-spacing: 0.01em;
+  white-space: normal;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 .batch-status-pill.pending {
   background: rgba(103, 81, 185, 0.1);
@@ -951,10 +957,12 @@
 
 /* Generic scrollable tables (e.g. preview and skipped results) */
 .table-scroll {
-  max-height: 420px;
+  max-height: clamp(320px, 54dvh, 460px);
   overflow-y: auto;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 .table-scroll table {

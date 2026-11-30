@@ -601,6 +601,7 @@ dialog.rec-detail-dialog {
   overflow-x: auto;
   overflow-y: auto;
   overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(99, 102, 241, 0.5) transparent;
@@ -666,10 +667,10 @@ dialog.rec-detail-dialog {
   inset-block-start: 0;
   z-index: 8;
   padding: 12px 14px;
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
   background: #171b26;
   color: #9aa4bc;
@@ -701,7 +702,8 @@ dialog.rec-detail-dialog {
   border-bottom: 1px solid var(--border);
   vertical-align: top;
   font-weight: 400;
-  font-size: 13px;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--text);
   background: transparent;
   white-space: normal;
@@ -723,7 +725,7 @@ dialog.rec-detail-dialog {
   white-space: normal;
   letter-spacing: normal;
   font-weight: 400;
-  font-size: 13px;
+  font-size: 0.875rem;
   box-shadow: inset 4px 0 0 transparent, inset -1px 0 0 var(--border), 3px 0 10px rgba(15, 23, 42, 0.05);
   overflow: hidden;
 }
