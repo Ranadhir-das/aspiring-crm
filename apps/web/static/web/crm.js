@@ -5,7 +5,6 @@ const sidebar = document.querySelector('.sidebar');
 const shellEl = document.querySelector('.shell');
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 const sidebarClose = document.getElementById('sidebar-close');
-const sidebarCollapseBtn = document.getElementById('sidebar-collapse-btn');
 const sidebarRailToggle = document.getElementById('sidebar-rail-toggle');
 const railTooltip = document.getElementById('sidebar-rail-tooltip');
 const SIDEBAR_COLLAPSE_KEY = 'vaani_sidebar_collapsed';
@@ -61,12 +60,11 @@ function setSidebarCollapsed(collapsed, persist) {
   }
   const expandedStr = String(!collapsed);
   const label = collapsed ? 'Expand sidebar' : 'Shrink sidebar';
-  [sidebarCollapseBtn, sidebarRailToggle].forEach(btn => {
-    if (!btn) return;
-    btn.setAttribute('aria-expanded', expandedStr);
-    btn.setAttribute('aria-label', label);
-    btn.title = `${label} (Alt+S)`;
-  });
+  if (sidebarRailToggle) {
+    sidebarRailToggle.setAttribute('aria-expanded', expandedStr);
+    sidebarRailToggle.setAttribute('aria-label', label);
+    sidebarRailToggle.title = `${label} (Alt+S)`;
+  }
   if (!collapsed && railTooltip) railTooltip.hidden = true;
 }
 
@@ -91,15 +89,13 @@ window.addEventListener('resize', () => {
   }
 }, { passive: true });
 
-[sidebarCollapseBtn, sidebarRailToggle].forEach(btn => {
-  btn?.addEventListener('click', () => {
-    if (mobileMq.matches) {
-      if (sidebar?.classList.contains('open')) closeSidebar(true);
-      else openSidebar();
-      return;
-    }
-    setSidebarCollapsed(document.documentElement.dataset.sidebar !== 'collapsed', true);
-  });
+sidebarRailToggle?.addEventListener('click', () => {
+  if (mobileMq.matches) {
+    if (sidebar?.classList.contains('open')) closeSidebar(true);
+    else openSidebar();
+    return;
+  }
+  setSidebarCollapsed(document.documentElement.dataset.sidebar !== 'collapsed', true);
 });
 
 menu?.addEventListener('click', () => {

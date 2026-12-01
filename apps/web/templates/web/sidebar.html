@@ -2,16 +2,13 @@
 {% load static %}
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 <aside class="sidebar" id="navigation">
-  <!-- Top brand, desktop shrink/expand & mobile close -->
+  <!-- Top brand & mobile close -->
   <div class="sidebar-header">
     <a href="{% url 'web:dashboard' %}" class="brand" title="Vaani CRM Workspace">
       <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="Vaani" class="brand-logo-img">
       <span class="brand-title">vaani<span class="brand-sub">CRM WORKSPACE</span></span>
     </a>
     <div class="sidebar-header-actions">
-      <button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" aria-controls="navigation" aria-expanded="true" aria-label="Shrink sidebar" title="Shrink sidebar (Alt+S)">
-        <svg class="collapse-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
       <button type="button" class="icon-button sidebar-close" id="sidebar-close" aria-label="Close sidebar">✕</button>
     </div>
   </div>
