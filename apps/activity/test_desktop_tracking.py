@@ -817,3 +817,64 @@ class DesktopTrackingBackendTests(TestCase):
         # Gross = 3h + 4h = 7h (25200s). Break = 30m (1800s). Expected = 23400s (6.5h).
         self.assertEqual(summary["break_seconds"], 1800)
         self.assertEqual(summary["expected_work_seconds"], 23400)
+
+    def test_register_supports_case_insensitive_username_and_email(self):
+        """Employee onboarding accepts trimmed case-insensitive username or unique email."""
+        self.it_user.email = "it.engineer@vaaniapp.co.in"
+        self.it_user.save(update_fields=["email"])
+
+        # Case-insensitive + whitespace username
+        resp1 = self.client.post(
+            "/api/v1/desktop-tracker/register/",
+            data=json.dumps({
+                "device_uuid": "dev-ci-user-01",
+                "machine_name": "WIN11-CI",
+                "username": f"  {self.it_user.username.upper()}  ",
+                "password": "SecurePassword123!",
+            }),
+            content_type="application/json",
+            REMOTE_ADDR="10.0.10.1",
+        )
+        self.assertEqual(resp1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp1.json()["employee_id"], self.it_user.id)
+
+        # Email login fallback
+        resp2 = self.client.post(
+            "/api/v1/desktop-tracker/register/",
+            data=json.dumps({
+                "device_uuid": "dev-ci-user-02",
+                "machine_name": "WIN11-EMAIL",
+                "username": "IT.ENGINEER@VAANIAPP.CO.IN",
+                "password": "SecurePassword123!",
+            }),
+            content_type="application/json",
+            REMOTE_ADDR="10.0.10.2",
+        )
+        self.assertEqual(resp2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp2.json()["employee_id"], self.it_user.id)
+
+    def test_device_token_can_self_revoke_only_own_device(self):
+        """SEC-011: Desktop device token authenticates to /device/revoke/ and can only revoke itself."""
+        # Cross-device revoke attempt must be blocked with 403 DEVICE_MISMATCH
+        resp_bad = self.client.post(
+            "/api/v1/desktop-tracker/device/revoke/",
+            data=json.dumps({"device_uuid": "some-other-device", "reason": "Test"}),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(resp_bad.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(resp_bad.json()["error"], "DEVICE_MISMATCH")
+
+        # Self-revoke with own device_uuid succeeds
+        resp_ok = self.client.post(
+            "/api/v1/desktop-tracker/device/revoke/",
+            data=json.dumps({"device_uuid": "dev-it-001", "reason": "Self unpair"}),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(resp_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_ok.json()["status"], "REVOKED")
+
+        # Subsequent status call with revoked token must return 401
+        resp_after = self.client.get("/api/v1/desktop-tracker/status/", **self.auth_headers)
+        self.assertEqual(resp_after.status_code, status.HTTP_401_UNAUTHORIZED)

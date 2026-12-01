@@ -258,6 +258,14 @@ GPS_GEOFENCE_ENFORCEMENT_ENABLED = env.bool('GPS_GEOFENCE_ENFORCEMENT_ENABLED', 
 # (see the deferred VPS deployment plan — this needs to move off local disk at deploy time).
 CALLER_APK_PATH = Path(env('CALLER_APK_PATH', default=str(
     BASE_DIR.parent / 'caller-app' / 'android' / 'app' / 'build' / 'outputs' / 'apk' / 'debug' / 'app-debug.apk')))
+DESKTOP_TRACKER_INSTALLER_PATH = Path(env(
+    'DESKTOP_TRACKER_INSTALLER_PATH',
+    default='/opt/vaani/app-download/VaaniTrackerSetup.exe',
+))
+DESKTOP_TRACKER_METADATA_PATH = Path(env(
+    'DESKTOP_TRACKER_METADATA_PATH',
+    default='/opt/vaani/app-download/desktop-latest.json',
+))
 
 # Discover isolated app tests and converted root tests, not manual database smoke scripts.
 TEST_RUNNER = "config.test_runner.AppTestRunner"

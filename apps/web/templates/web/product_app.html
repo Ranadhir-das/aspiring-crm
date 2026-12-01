@@ -20,18 +20,24 @@
       Vaani unites a powerful desktop CRM command center with an Android caller app. Seamlessly track every inbound lead, automate dialing, schedule zero-miss follow-ups, and elevate conversion rates.
     </p>
 
-    <!-- Synergy Badge: CRM + Mobile App -->
+    <!-- Synergy Badge: CRM + Mobile App + Desktop Tracker -->
     <div class="app-synergy-pill">
       <div class="asp-item">
         <span class="asp-icon">💻</span>
         <strong>Vaani CRM</strong>
-        <span class="asp-sub">(Desktop Operations)</span>
+        <span class="asp-sub">(Web Operations)</span>
       </div>
       <span class="asp-plus" aria-hidden="true">+</span>
       <div class="asp-item">
         <span class="asp-icon">📱</span>
         <strong>Vaani Caller App</strong>
         <span class="asp-sub">(Android Native)</span>
+      </div>
+      <span class="asp-plus" aria-hidden="true">+</span>
+      <div class="asp-item">
+        <span class="asp-icon">🖥️</span>
+        <strong>Vaani Desktop Tracker</strong>
+        <span class="asp-sub">(Windows PC)</span>
       </div>
     </div>
 
@@ -43,15 +49,20 @@
       {% else %}
         <a href="#demo" class="btn btn-primary btn-lg btn-glow">Book a Free Demo</a>
       {% endif %}
+      {% if desktop_tracker.available %}
+        <a href="{{ desktop_tracker.download_url }}" class="btn btn-primary btn-lg" download>
+          <span>⭳</span> Download Desktop Tracker v{{ desktop_tracker.version }} ({{ desktop_tracker.size_mb }} MB)
+        </a>
+      {% endif %}
       <a href="#demo" class="btn btn-secondary btn-lg">Schedule a Demo</a>
       {% if not user_is_authenticated %}
         <a href="{% url 'web:login' %}" class="btn btn-secondary btn-lg">Sign In to CRM ↗</a>
       {% endif %}
     </div>
 
-    {% if apk.available %}
+    {% if apk.available or desktop_tracker.available %}
       <p class="apk-build-caption">
-        Latest Build: {{ apk.built_at|date:'d M Y' }} · Requires Android 8.0+ · Optimized for Caller Workspaces
+        {% if apk.available %}Android Caller: {{ apk.built_at|date:'d M Y' }} (Android 8.0+){% endif %}{% if apk.available and desktop_tracker.available %} · {% endif %}{% if desktop_tracker.available %}Windows Desktop Tracker v{{ desktop_tracker.version }} (Windows 10/11 64-bit · No Admin Required){% endif %} · <a href="{% url 'web:app-download' %}" style="color: inherit; text-decoration: underline;">All Employee Downloads &amp; Setup Guide</a>
       </p>
     {% endif %}
   </div>

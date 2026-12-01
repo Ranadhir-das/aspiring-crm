@@ -2845,7 +2845,9 @@ img.showcase-img[src*="full-shift-phone"]:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  row-gap: 10px;
+  gap: 10px 20px;
   margin: 0 auto 36px;
   padding: 10px 24px;
   border-radius: var(--radius-full);

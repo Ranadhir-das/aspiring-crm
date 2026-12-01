@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.throttling import SimpleRateThrottle
 
+from apps.accounts.api.authentication import VerifiedSessionAuthentication
 from apps.accounts.models import User
 from apps.activity.models import (
     ActivityCategory,
@@ -112,11 +113,18 @@ class DesktopRegisterView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # 2. Check Credentials
+        # 2. Check Credentials (supports exact username, case-insensitive username, or unique email)
         elif "username" in data and "password" in data:
-            username = data.get("username")
+            raw_username = str(data.get("username") or "").strip()
             password = data.get("password")
-            user = authenticate(request, username=username, password=password)
+            user = authenticate(request, username=raw_username, password=password) if raw_username else None
+            if not user and raw_username:
+                # Resolve case-insensitive username first, then unique email fallback
+                candidates = list(User.objects.filter(username__iexact=raw_username)[:2])
+                if not candidates and "@" in raw_username:
+                    candidates = list(User.objects.filter(email__iexact=raw_username)[:2])
+                if len(candidates) == 1:
+                    user = authenticate(request, username=candidates[0].username, password=password)
             if not user:
                 return Response(
                     {"error": "INVALID_CREDENTIALS", "message": "Invalid username or password."},
@@ -928,26 +936,39 @@ class DesktopDeviceDetailView(APIView):
 
 
 class DesktopDeviceRevokeView(APIView):
-    """Revokes a desktop device."""
+    """Revokes a desktop device (supports both desktop device self-revoke and web CRM admin/user revoke)."""
+    authentication_classes = [DesktopDeviceAuthentication, VerifiedSessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
     def post(self, request):
         user = request.user
         if not user or not user.is_authenticated:
             return Response({"error": "UNAUTHORIZED"}, status=status.HTTP_401_UNAUTHORIZED)
 
-        device_uuid = request.data.get("device_uuid")
-        reason = request.data.get("reason", "Revoked by user/admin")
+        device_uuid = str(request.data.get("device_uuid") or "").strip()
+        reason = str(request.data.get("reason") or "Revoked by user/admin")[:255]
 
         if not device_uuid:
             return Response({"error": "device_uuid is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Allow user to revoke their own device, or ADMIN/SUPER_ADMIN to revoke any device
-        query = DesktopDevice.objects.filter(device_uuid=device_uuid)
-        if user.role not in [User.Role.ADMIN, User.Role.SUPER_ADMIN]:
-            query = query.filter(user=user)
+        # If authenticated via a DesktopDevice token, restrict revocation strictly to that same device
+        auth_device = getattr(request, "device", None)
+        if auth_device is not None:
+            if str(auth_device.device_uuid).strip() != device_uuid:
+                return Response(
+                    {"error": "DEVICE_MISMATCH", "message": "A desktop device token can only revoke its own device."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            device = auth_device
+        else:
+            # Allow user to revoke their own device, or ADMIN/SUPER_ADMIN to revoke any device
+            query = DesktopDevice.objects.filter(device_uuid=device_uuid)
+            if user.role not in [User.Role.ADMIN, User.Role.SUPER_ADMIN]:
+                query = query.filter(user=user)
 
-        device = query.first()
-        if not device:
-            return Response({"error": "DEVICE_NOT_FOUND"}, status=status.HTTP_404_NOT_FOUND)
+            device = query.first()
+            if not device:
+                return Response({"error": "DEVICE_NOT_FOUND"}, status=status.HTTP_404_NOT_FOUND)
 
         revoke_desktop_device(device, user, reason=reason)
         return Response({

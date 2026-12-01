@@ -8,7 +8,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from apps.leads.models import Lead
-from .app_intro_views import _apk_info
+from .app_intro_views import _apk_info, _desktop_tracker_info
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ def product_app_page(request):
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
         'apk': _apk_info(),
+        'desktop_tracker': _desktop_tracker_info(),
     }
     return render(request, 'web/product_app.html', context)
 
