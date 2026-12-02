@@ -37,7 +37,7 @@ from apps.activity.policy_services import (
     calculate_persisted_net_work_seconds,
     evaluate_protected_action,
 )
-from apps.web.models import Attendance, AuditEvent
+from apps.web.models import Attendance, AuditEvent, WorkReport
 from apps.activity.desktop_services import (
     DesktopTrackingError,
     IneligibleEmployeeError,
@@ -163,6 +163,9 @@ class DesktopRegisterView(APIView):
                 "employee_id": user.id,
                 "employee_name": user.get_full_name() or user.username,
                 "employee_email": user.email,
+                "employee_role": user.role,
+                "employee_role_label": user.get_role_display(),
+                "is_project_worker": user.role in {User.Role.IT, User.Role.VIDEO_EDITOR},
                 "message": "Desktop workstation paired successfully.",
             },
             status=status.HTTP_201_CREATED,
@@ -308,6 +311,15 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
             "net_seconds": c_net,
         }
 
+    today_report = WorkReport.objects.filter(employee=user, date=today).only("id", "updated_at", "project_reports").first()
+    today_work_report = {
+        "submitted": today_report is not None,
+        "id": today_report.pk if today_report else None,
+        "date": today.isoformat(),
+        "updated_at": today_report.updated_at.isoformat() if today_report and today_report.updated_at else None,
+        "entries_count": len(today_report.project_reports or []) if today_report else 0,
+    }
+
     return {
         "has_active_session": session is not None,
         "has_completed_today": last_completed is not None,
@@ -317,6 +329,10 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
         "last_completed_session": completed_data,
         "attendance": att_data,
         "min_net_work_seconds": MIN_NET_WORK_SECONDS,
+        "employee_role": user.role,
+        "employee_role_label": user.get_role_display(),
+        "is_project_worker": user.role in {User.Role.IT, User.Role.VIDEO_EDITOR},
+        "today_work_report": today_work_report,
         "server_time": server_now.isoformat(),
     }
 

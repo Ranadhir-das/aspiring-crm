@@ -595,158 +595,189 @@ class EmployeeProjectAdjustDueDateView(EmployeeView):
             return Response({'detail': str(e)}, status=400)
 
 
+def process_employee_work_report(user, raw_data, *, source_label: str = 'Mobile'):
+    """Validates and persists a daily or project-wise employee WorkReport.
+
+    Shared by both mobile (EmployeeReportView) and desktop tracker
+    (DesktopWorkReportView) so both surfaces enforce identical validation,
+    merge semantics, idempotency, relational ProjectWorkReport sync, and audit logging.
+
+    Returns (report_or_None, error_response_or_None).
+    """
+    class ProjectReportItemSerializer(serializers.Serializer):
+        entry_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
+        client_entry_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
+        project_id = serializers.IntegerField(required=False, allow_null=True)
+        project_name = serializers.CharField(max_length=200)
+        duration = serializers.CharField(max_length=100, required=False, allow_blank=True)
+        duration_minutes = serializers.IntegerField(required=False, allow_null=True)
+        duration_hours = serializers.FloatField(required=False, allow_null=True)
+        status = serializers.ChoiceField(choices=[
+            'Completed', 'In Progress', 'Pending',
+            'COMPLETED', 'IN_PROGRESS', 'STARTED', 'ASSIGNED',
+            'PENDING_REVIEW', 'NEEDS_CHANGES', 'Approved'
+        ])
+        expected_completion_date = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
+        notes = serializers.CharField(max_length=10000, required=False, allow_blank=True, default='')
+        reference_link = serializers.URLField(max_length=2000, required=False, allow_blank=True, default='')
+        photo = serializers.CharField(max_length=4_000_000, required=False, allow_blank=True)
+
+        def validate(self, attrs):
+            raw_st = attrs['status'].strip().lower()
+            if raw_st in {'completed', 'approved'}:
+                attrs['expected_completion_date'] = ''
+            else:
+                value = attrs.get('expected_completion_date')
+                if not value:
+                    raise serializers.ValidationError({'expected_completion_date': 'Required for pending or in-progress projects.'})
+                field = serializers.DateField()
+                try:
+                    attrs['expected_completion_date'] = field.run_validation(value).isoformat()
+                except serializers.ValidationError as exc:
+                    raise serializers.ValidationError({'expected_completion_date': exc.detail})
+
+            # Validate and normalize duration
+            dm = attrs.get('duration_minutes')
+            dh = attrs.get('duration_hours')
+            dur = attrs.get('duration')
+
+            if dm is not None:
+                if not isinstance(dm, int) or dm <= 0:
+                    raise serializers.ValidationError({'duration_minutes': 'Duration must be an integer greater than zero.'})
+                if dm > 1440:
+                    raise serializers.ValidationError({'duration_minutes': 'Duration cannot exceed 1440 minutes (24 hours).'})
+                attrs['duration_minutes'] = dm
+                attrs['duration'] = format_minutes_to_duration(dm)
+            elif dh is not None:
+                try:
+                    val = float(dh)
+                    if val <= 0:
+                        raise serializers.ValidationError({'duration_hours': 'Duration must be greater than zero.'})
+                    mins = int(round(val * 60.0))
+                    if mins > 1440:
+                        raise serializers.ValidationError({'duration_hours': 'Duration cannot exceed 24 hours.'})
+                    attrs['duration_minutes'] = mins
+                    attrs['duration'] = format_minutes_to_duration(mins)
+                except (ValueError, TypeError):
+                    raise serializers.ValidationError({'duration_hours': 'Invalid duration hours.'})
+            elif dur:
+                try:
+                    mins = parse_duration_to_minutes(dur)
+                    attrs['duration_minutes'] = mins
+                except ValidationError as e:
+                    msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
+                    raise serializers.ValidationError({'duration': msg})
+            else:
+                raise serializers.ValidationError({'duration': 'Duration is required.'})
+
+            return attrs
+
+    class Input(serializers.Serializer):
+        date = serializers.DateField()
+        notes = serializers.CharField(max_length=10000, required=False, allow_blank=True, default='')
+        work_link = serializers.URLField(required=False, allow_blank=True, max_length=2000)
+        work_links = serializers.ListField(
+            child=serializers.URLField(max_length=2000, validators=[URLValidator(schemes=['http', 'https'])]),
+            required=False,
+            max_length=30,
+        )
+        project_reports = serializers.ListField(child=ProjectReportItemSerializer(), required=False, default=list)
+        # Optional base64-encoded photo of the work done that day (e.g. a screenshot or
+        # site photo). Omitted entirely on a same-day re-save leaves any existing photo as-is.
+        photo = serializers.CharField(max_length=4_000_000, required=False, allow_blank=True)
+
+        def validate(self, attrs):
+            if not attrs.get('notes') and not attrs.get('project_reports'):
+                raise serializers.ValidationError({'notes': 'Work notes or project reports are required.'})
+            return attrs
+
+    data = Input(data=raw_data)
+    data.is_valid(raise_exception=True)
+    if data.validated_data['date'] > timezone.localdate():
+        return None, Response({'detail': 'Reports cannot be dated in the future.'}, status=400)
+
+    User.objects.select_for_update().get(pk=user.pk)
+    values = data.validated_data.copy()
+    date = values.pop('date')
+
+    # Check for existing report on the same day to prevent destructive overwrite
+    existing = WorkReport.objects.filter(employee=user, date=date).first()
+
+    # Handle work links
+    if 'work_links' in values:
+        if existing and existing.work_links:
+            existing_links = list(existing.work_links)
+            for lk in values['work_links']:
+                if lk not in existing_links:
+                    existing_links.append(lk)
+            values['work_links'] = existing_links
+        values['work_link'] = next(iter(values['work_links']), '')
+    elif 'work_link' in values:
+        extras = existing.all_work_links[1:] if existing else []
+        values['work_links'] = ([values['work_link']] if values['work_link'] else []) + extras
+
+    # Handle photo: if not provided on update, retain existing photo
+    photo_b64 = values.pop('photo', '')
+    if photo_b64:
+        values['photo'] = validate_photo(photo_b64)
+    elif existing and existing.photo:
+        values['photo'] = existing.photo
+
+    # Handle project reports merge
+    incoming_project_reports = values.get('project_reports', [])
+    if existing and existing.project_reports and incoming_project_reports:
+        try:
+            merged_reports = merge_project_reports_json(existing.project_reports, incoming_project_reports)
+            values['project_reports'] = merged_reports
+        except ValidationError as e:
+            transaction.set_rollback(True)
+            msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
+            status_code = 409 if 'Idempotency conflict' in str(msg) else 400
+            return None, Response({'detail': msg}, status=status_code)
+    elif incoming_project_reports:
+        values['project_reports'] = incoming_project_reports
+    elif existing and existing.project_reports:
+        values['project_reports'] = existing.project_reports
+
+    if values.get('project_reports') and not values.get('notes'):
+        values['notes'] = "; ".join(
+            f"{p['project_name']} [{p.get('status', '')}] ({p.get('duration', '')})"
+            for p in values['project_reports']
+        )
+
+    report, _ = WorkReport.objects.update_or_create(
+        employee=user,
+        date=date,
+        defaults={**values, 'submitted_by': user},
+    )
+
+    # Synchronize individual relational entries with ProjectWorkReport
+    for p_entry in incoming_project_reports:
+        try:
+            sync_project_work_report(user, date, p_entry, daily_report=report)
+        except ValidationError as e:
+            transaction.set_rollback(True)
+            msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
+            status_code = 409 if 'Idempotency conflict' in str(msg) else 400
+            return None, Response({'detail': msg}, status=status_code)
+        except PermissionError as e:
+            transaction.set_rollback(True)
+            return None, Response({'detail': str(e)}, status=400)
+
+    AuditEvent.objects.create(
+        actor=user,
+        category='REPORT',
+        description=f'{source_label} work report #{report.pk}',
+    )
+    return report, None
+
+
 class EmployeeReportView(EmployeeView):
     @transaction.atomic
     def post(self, request):
-        class ProjectReportItemSerializer(serializers.Serializer):
-            entry_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
-            client_entry_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
-            project_id = serializers.IntegerField(required=False, allow_null=True)
-            project_name = serializers.CharField(max_length=200)
-            duration = serializers.CharField(max_length=100, required=False, allow_blank=True)
-            duration_minutes = serializers.IntegerField(required=False, allow_null=True)
-            duration_hours = serializers.FloatField(required=False, allow_null=True)
-            status = serializers.ChoiceField(choices=[
-                'Completed', 'In Progress', 'Pending',
-                'COMPLETED', 'IN_PROGRESS', 'STARTED', 'ASSIGNED',
-                'PENDING_REVIEW', 'NEEDS_CHANGES', 'Approved'
-            ])
-            expected_completion_date = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
-            notes = serializers.CharField(max_length=10000, required=False, allow_blank=True, default='')
-            reference_link = serializers.URLField(max_length=2000, required=False, allow_blank=True, default='')
-            photo = serializers.CharField(max_length=4_000_000, required=False, allow_blank=True)
-
-            def validate(self, attrs):
-                raw_st = attrs['status'].strip().lower()
-                if raw_st in {'completed', 'approved'}:
-                    attrs['expected_completion_date'] = ''
-                else:
-                    value = attrs.get('expected_completion_date')
-                    if not value:
-                        raise serializers.ValidationError({'expected_completion_date': 'Required for pending or in-progress projects.'})
-                    field = serializers.DateField()
-                    try:
-                        attrs['expected_completion_date'] = field.run_validation(value).isoformat()
-                    except serializers.ValidationError as exc:
-                        raise serializers.ValidationError({'expected_completion_date': exc.detail})
-
-                # Validate and normalize duration
-                dm = attrs.get('duration_minutes')
-                dh = attrs.get('duration_hours')
-                dur = attrs.get('duration')
-
-                if dm is not None:
-                    if not isinstance(dm, int) or dm <= 0:
-                        raise serializers.ValidationError({'duration_minutes': 'Duration must be an integer greater than zero.'})
-                    if dm > 1440:
-                        raise serializers.ValidationError({'duration_minutes': 'Duration cannot exceed 1440 minutes (24 hours).'})
-                    attrs['duration_minutes'] = dm
-                    attrs['duration'] = format_minutes_to_duration(dm)
-                elif dh is not None:
-                    try:
-                        val = float(dh)
-                        if val <= 0:
-                            raise serializers.ValidationError({'duration_hours': 'Duration must be greater than zero.'})
-                        mins = int(round(val * 60.0))
-                        if mins > 1440:
-                            raise serializers.ValidationError({'duration_hours': 'Duration cannot exceed 24 hours.'})
-                        attrs['duration_minutes'] = mins
-                        attrs['duration'] = format_minutes_to_duration(mins)
-                    except (ValueError, TypeError):
-                        raise serializers.ValidationError({'duration_hours': 'Invalid duration hours.'})
-                elif dur:
-                    try:
-                        mins = parse_duration_to_minutes(dur)
-                        attrs['duration_minutes'] = mins
-                    except ValidationError as e:
-                        msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
-                        raise serializers.ValidationError({'duration': msg})
-                else:
-                    raise serializers.ValidationError({'duration': 'Duration is required.'})
-
-                return attrs
-
-        class Input(serializers.Serializer):
-            date = serializers.DateField()
-            notes = serializers.CharField(max_length=10000, required=False, allow_blank=True, default='')
-            work_link = serializers.URLField(required=False, allow_blank=True, max_length=2000)
-            work_links = serializers.ListField(child=serializers.URLField(max_length=2000, validators=[URLValidator(schemes=['http', 'https'])]), required=False, max_length=30)
-            project_reports = serializers.ListField(child=ProjectReportItemSerializer(), required=False, default=list)
-            # Optional base64-encoded photo of the work done that day (e.g. a screenshot or
-            # site photo). Omitted entirely on a same-day re-save leaves any existing photo as-is.
-            photo = serializers.CharField(max_length=4_000_000, required=False, allow_blank=True)
-
-            def validate(self, attrs):
-                if not attrs.get('notes') and not attrs.get('project_reports'):
-                    raise serializers.ValidationError({'notes': 'Work notes or project reports are required.'})
-                return attrs
-
-        data = Input(data=request.data)
-        data.is_valid(raise_exception=True)
-        if data.validated_data['date'] > timezone.localdate():
-            return Response({'detail': 'Reports cannot be dated in the future.'}, status=400)
-        User.objects.select_for_update().get(pk=request.user.pk)
-        values = data.validated_data.copy()
-        date = values.pop('date')
-
-        # Check for existing report on the same day to prevent destructive overwrite
-        existing = WorkReport.objects.filter(employee=request.user, date=date).first()
-
-        # Handle work links
-        if 'work_links' in values:
-            if existing and existing.work_links:
-                existing_links = list(existing.work_links)
-                for lk in values['work_links']:
-                    if lk not in existing_links:
-                        existing_links.append(lk)
-                values['work_links'] = existing_links
-            values['work_link'] = next(iter(values['work_links']), '')
-        elif 'work_link' in values:
-            extras = existing.all_work_links[1:] if existing else []
-            values['work_links'] = ([values['work_link']] if values['work_link'] else []) + extras
-
-        # Handle photo: if not provided on update, retain existing photo
-        photo_b64 = values.pop('photo', '')
-        if photo_b64:
-            values['photo'] = validate_photo(photo_b64)
-        elif existing and existing.photo:
-            values['photo'] = existing.photo
-
-        # Handle project reports merge
-        incoming_project_reports = values.get('project_reports', [])
-        if existing and existing.project_reports and incoming_project_reports:
-            try:
-                merged_reports = merge_project_reports_json(existing.project_reports, incoming_project_reports)
-                values['project_reports'] = merged_reports
-            except ValidationError as e:
-                transaction.set_rollback(True)
-                msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
-                status_code = 409 if 'Idempotency conflict' in str(msg) else 400
-                return Response({'detail': msg}, status=status_code)
-        elif incoming_project_reports:
-            values['project_reports'] = incoming_project_reports
-        elif existing and existing.project_reports:
-            values['project_reports'] = existing.project_reports
-
-        if values.get('project_reports') and not values.get('notes'):
-            values['notes'] = "; ".join(f"{p['project_name']} [{p.get('status', '')}] ({p.get('duration', '')})" for p in values['project_reports'])
-
-        report, _ = WorkReport.objects.update_or_create(employee=request.user, date=date, defaults={**values, 'submitted_by': request.user})
-
-        # Synchronize individual relational entries with ProjectWorkReport
-        for p_entry in incoming_project_reports:
-            try:
-                sync_project_work_report(request.user, date, p_entry, daily_report=report)
-            except ValidationError as e:
-                transaction.set_rollback(True)
-                msg = e.message_dict if hasattr(e, 'message_dict') else (e.messages if hasattr(e, 'messages') else str(e))
-                status_code = 409 if 'Idempotency conflict' in str(msg) else 400
-                return Response({'detail': msg}, status=status_code)
-            except PermissionError as e:
-                transaction.set_rollback(True)
-                return Response({'detail': str(e)}, status=400)
-
-        AuditEvent.objects.create(actor=request.user, category='REPORT', description=f'Mobile work report #{report.pk}')
+        report, err_response = process_employee_work_report(request.user, request.data, source_label='Mobile')
+        if err_response is not None:
+            return err_response
         return Response({'id': report.pk})
 
 
