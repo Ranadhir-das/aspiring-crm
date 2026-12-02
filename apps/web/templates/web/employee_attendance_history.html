@@ -6,66 +6,92 @@
 {% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=57">
+<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=58">
 
 <div class="attendance-page">
   <div class="attendance-header">
     <div>
-      <div class="eyebrow">INDIVIDUAL ATTENDANCE &amp; SHIFT TIMELINE</div>
+      <div class="eyebrow">INDIVIDUAL ATTENDANCE &amp; PAYMENT SHEET</div>
       <h1>Attendance: {{ target_employee.get_full_name|default:target_employee.username }}<span class="accent">.</span></h1>
-      <p>@{{ target_employee.username }} · {{ target_employee.get_role_display }} · Workplace: {{ primary_branch.name|default:"Unassigned" }}</p>
+      <p>@{{ target_employee.username }} · {{ target_employee.get_role_display }} · Branch: {{ primary_branch.name|default:"Unassigned" }} · Period: {{ selected_month_label }}</p>
     </div>
     <div class="actions">
-      <a class="button" href="{% url 'web:attendance' %}">← Back to Attendance Dashboard</a>
+      <a class="button" href="{% url 'web:attendance' %}?view=payroll&month={{ selected_month_key }}">← Payment Report</a>
+      {% if can_finance and employee_payroll_row %}
+        {% if employee_payroll_row.payroll_id %}
+        <a class="button btn-paid-link" href="{% url 'web:payroll-edit' employee_payroll_row.payroll_id %}">Paid ₹{{ employee_payroll_row.payroll_amount }} ✓</a>
+        {% else %}
+        <a class="button primary" href="{% url 'web:payroll-new' %}?employee={{ target_employee.pk }}&month={{ selected_date_from_str }}">Record Salary</a>
+        {% endif %}
+      {% endif %}
       <div class="export-group">
-        <a class="btn-export" href="?{{ export_query_string }}&export=csv">
-          CSV Export
-        </a>
-        <a class="btn-export excel" href="?{{ export_query_string }}&export=xlsx">
-          Excel (.xlsx)
-        </a>
+        <a class="btn-export payroll-primary" href="?{{ export_query_string }}&export=payroll_xlsx">Payment Excel (.xlsx)</a>
+        <a class="btn-export" href="?{{ export_query_string }}&export=csv">CSV Export</a>
+        <a class="btn-export excel" href="?{{ export_query_string }}&export=xlsx">Excel (.xlsx)</a>
       </div>
     </div>
   </div>
 
-  <!-- Monthly / Range Summary KPIs -->
-  {% if monthly_totals %}
-  <div class="attendance-kpis-grid">
+  <!-- Payment Attendance Summary Strip -->
+  {% if employee_payroll_row %}
+  <div class="attendance-kpis-grid att-kpis-4">
+    <div class="attendance-kpi-card kpi-full">
+      <div class="attendance-kpi-header"><span>Payable Days</span><span>{{ employee_payroll_row.review_status }}</span></div>
+      <div class="attendance-kpi-value att-val-green">{{ employee_payroll_row.payable_days_display }} / {{ employee_payroll_row.month_calendar_days }}</div>
+      <div class="attendance-kpi-meta">LOP / Unpaid: {{ employee_payroll_row.unpaid_days_display }}d · {{ employee_payroll_row.evaluated_days }}d evaluated</div>
+    </div>
     <div class="attendance-kpi-card">
-      <div class="attendance-kpi-header"><span>Period</span><span>📅</span></div>
-      <div class="attendance-kpi-value" style="font-size: 1.25rem;">{{ selected_date_from_str }} — {{ selected_date_to_str }}</div>
+      <div class="attendance-kpi-header"><span>Worked Shifts</span><span>Avg {{ employee_payroll_row.avg_net_hours }}h/d</span></div>
+      <div class="attendance-kpi-value">{{ employee_payroll_row.present_full_days }} Full</div>
+      <div class="attendance-kpi-meta">Half (4h–&lt;8h): {{ employee_payroll_row.half_days }} · Short (&lt;4h): {{ employee_payroll_row.short_under_half_days }}</div>
+    </div>
+    <div class="attendance-kpi-card kpi-leave">
+      <div class="attendance-kpi-header"><span>Paid Off &amp; Absent</span><span>Net {{ employee_payroll_row.total_net_hours }}h</span></div>
+      <div class="attendance-kpi-value att-val-blue">{{ employee_payroll_row.paid_off_days }} Off</div>
+      <div class="attendance-kpi-meta">{{ employee_payroll_row.approved_leaves }}L · {{ employee_payroll_row.holidays }}H · {{ employee_payroll_row.week_offs }}W · Absent: <strong class="{% if employee_payroll_row.absent_days %}att-val-red{% endif %}">{{ employee_payroll_row.absent_days }}</strong></div>
+    </div>
+    <div class="attendance-kpi-card {% if employee_payroll_row.needs_review %}kpi-missing{% else %}kpi-active{% endif %}">
+      <div class="attendance-kpi-header"><span>Payroll Readiness</span><span>{{ employee_payroll_row.payroll_status }}</span></div>
+      <div class="attendance-kpi-value {% if employee_payroll_row.needs_review %}att-val-red{% else %}att-val-green{% endif %}">
+        {% if employee_payroll_row.needs_review %}Needs Fix{% else %}Verified{% endif %}
+      </div>
+      <div class="attendance-kpi-meta">{{ employee_payroll_row.review_note }}</div>
+    </div>
+  </div>
+  {% elif monthly_totals %}
+  <div class="attendance-kpis-grid att-kpis-4">
+    <div class="attendance-kpi-card">
+      <div class="attendance-kpi-header"><span>Period</span></div>
+      <div class="attendance-kpi-value" style="font-size: 1.15rem;">{{ selected_date_from_str }} — {{ selected_date_to_str }}</div>
       <div class="attendance-kpi-meta">{{ monthly_totals.total_records }} days evaluated</div>
     </div>
     <div class="attendance-kpi-card kpi-full">
-      <div class="attendance-kpi-header"><span>Total Net Hours</span><span>⏱️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-green);">{{ monthly_totals.total_net_hours }}h</div>
-      <div class="attendance-kpi-meta">Worked days: {{ monthly_totals.worked_days }}</div>
-    </div>
-    <div class="attendance-kpi-card kpi-full">
-      <div class="attendance-kpi-header"><span>Full Shifts</span><span>✅</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-green);">{{ monthly_totals.full_shifts }}</div>
-      <div class="attendance-kpi-meta">&ge; 8h verified net</div>
-    </div>
-    <div class="attendance-kpi-card kpi-short">
-      <div class="attendance-kpi-header"><span>Short Shifts</span><span>⏱️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-amber);">{{ monthly_totals.short_shifts }}</div>
-      <div class="attendance-kpi-meta">&lt; 8h net (unapproved)</div>
+      <div class="attendance-kpi-header"><span>Total Net Hours</span></div>
+      <div class="attendance-kpi-value att-val-green">{{ monthly_totals.total_net_hours }}h</div>
+      <div class="attendance-kpi-meta">{{ monthly_totals.full_shifts }} full · {{ monthly_totals.short_shifts }} short</div>
     </div>
     <div class="attendance-kpi-card kpi-leave">
-      <div class="attendance-kpi-header"><span>Leave Days</span><span>🏖️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-blue);">{{ monthly_totals.leaves }}</div>
-      <div class="attendance-kpi-meta">Approved leaves</div>
+      <div class="attendance-kpi-header"><span>Leave Days</span></div>
+      <div class="attendance-kpi-value att-val-blue">{{ monthly_totals.leaves }}</div>
+      <div class="attendance-kpi-meta">Holidays: {{ monthly_totals.holidays }} · Off: {{ monthly_totals.week_offs }}</div>
     </div>
     <div class="attendance-kpi-card kpi-absent">
-      <div class="attendance-kpi-header"><span>Absents</span><span>❌</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-red);">{{ monthly_totals.absents }}</div>
-      <div class="attendance-kpi-meta">Unaccounted workdays</div>
+      <div class="attendance-kpi-header"><span>Absents</span></div>
+      <div class="attendance-kpi-value att-val-red">{{ monthly_totals.absents }}</div>
+      <div class="attendance-kpi-meta">Missing checkout: {{ monthly_totals.missing_checkouts }}</div>
     </div>
   </div>
   {% endif %}
 
-  <!-- Date Range Filter -->
+  <!-- Month & Date Range Filter -->
   <section class="attendance-filter-card">
+    <div class="attendance-toolbar-row">
+      <div class="month-quick-nav">
+        <a class="month-nav-pill {% if selected_month_key == this_month_key %}active{% endif %}" href="?month={{ this_month_key }}">This Month</a>
+        <a class="month-nav-pill {% if selected_month_key == prev_month_key %}active{% endif %}" href="?month={{ prev_month_key }}">Previous Month</a>
+      </div>
+    </div>
+
     <form method="get" class="attendance-filter-form">
       <div class="att-field">
         <label for="id_date_from">From Date</label>
@@ -85,8 +111,8 @@
         </select>
       </div>
       <div class="attendance-filter-actions">
-        <button type="submit" class="btn-filter-apply">Filter Period</button>
-        <a class="btn-filter-reset" href="?">Reset to This Month</a>
+        <button type="submit" class="btn-filter-apply">Apply</button>
+        <a class="btn-filter-reset" href="?">This Month</a>
       </div>
     </form>
   </section>
@@ -94,85 +120,74 @@
   <!-- Records Table -->
   <section class="attendance-table-card">
     <div class="attendance-table-header">
-      <h2>Daily Attendance Timeline ({{ records|length }} days)</h2>
+      <h2 id="emp-timeline-heading">Daily Attendance Timeline <span class="att-table-count">({{ records|length }} days)</span></h2>
     </div>
 
     {% if records %}
-    <div class="table-responsive">
-      <table class="attendance-table">
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="emp-timeline-heading">
+      <table class="attendance-table emp-history-table">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Shift Start</th>
-            <th>Shift End</th>
-            <th>Gross</th>
-            <th>Breaks</th>
-            <th>Net Work Time</th>
-            <th>Req. (8h)</th>
-            <th>Attendance Status</th>
-            <th>Exceptions &amp; Notes</th>
-            <th style="text-align: right;">Action</th>
+            <th scope="col">Date</th>
+            <th scope="col">Shift Timing</th>
+            <th scope="col">Net Work Time</th>
+            <th scope="col">Status</th>
+            <th scope="col">Exceptions &amp; Notes</th>
+            <th scope="col" class="act-col">Action</th>
           </tr>
         </thead>
         <tbody>
           {% for r in records %}
           <tr>
-            <td>
-              <strong style="color: var(--att-text);">{{ r.date_formatted }}</strong>
-            </td>
-            <td class="time-cell">{{ r.first_start_formatted }}</td>
-            <td class="time-cell">{{ r.final_end_formatted }}</td>
-            <td class="time-cell">{{ r.gross_formatted }}</td>
-            <td class="time-cell">{{ r.break_formatted }}</td>
+            <th scope="row" class="sticky-emp-cell">
+              <strong>{{ r.date_formatted }}</strong>
+            </th>
+            <td class="time-cell">{{ r.first_start_formatted }} – {{ r.final_end_formatted }}</td>
             <td>
               <span class="duration-tag">{{ r.net_work_formatted }}</span>
-            </td>
-            <td class="time-cell" style="color: var(--att-muted);">
-              {% if r.required_work_seconds > 0 %}8h 0m{% else %}—{% endif %}
+              <div class="cell-subline">
+                Gross {{ r.gross_formatted }}{% if r.break_seconds > 0 %} · Break {{ r.break_formatted }}{% endif %}
+              </div>
             </td>
             <td>
-              <span class="status-pill {{ r.status_badge_class }}">
-                {{ r.status_label }}
-              </span>
+              <span class="status-pill {{ r.status_badge_class }}">{{ r.status_label }}</span>
             </td>
-            <td style="max-width: 250px; font-size: 0.78rem;">
+            <td class="notes-col">
               {% if r.exception_status %}
-              <div style="color: var(--att-accent); font-weight: 600;">ℹ️ {{ r.exception_status }}</div>
+              <div class="att-exc-title">{{ r.exception_status }}</div>
               {% endif %}
               {% if r.exception_notes %}
-              <div style="color: var(--att-muted); margin-top: 2px;">{{ r.exception_notes }}</div>
+              <div class="cell-subline">{{ r.exception_notes }}</div>
               {% elif r.notes %}
-              <div style="color: var(--att-muted);">{{ r.notes }}</div>
+              <div class="cell-subline">{{ r.notes }}</div>
               {% elif not r.exception_status %}
-              <span style="color: var(--att-muted);">-</span>
+              <span class="att-muted-zero">—</span>
               {% endif %}
             </td>
-            <td style="text-align: right;">
+            <td class="act-col">
               {% if is_admin_or_manager and not is_own_history %}
                 {% if r.correction_status %}
                   <a class="button small" href="{% url 'web:attendance-corrections' %}">
-                    Review Correction ({{ r.correction_status }})
+                    Review ({{ r.correction_status }})
                   </a>
                 {% else %}
-                  <a class="button small secondary" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ target_employee.pk }}&date={{ r.date|date:'Y-m-d' }}">
-                    Adjust Attendance
+                  <a class="button small secondary" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ target_employee.pk }}&date={{ r.date|date:'Y-m-d' }}{% if r.status_code == 'MISSING_CHECKOUT' %}&type=MISSING_CHECKOUT{% endif %}">
+                    Adjust
                   </a>
                 {% endif %}
               {% else %}
                 {% if r.correction_status %}
-                  <span style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; background: rgba(165,154,255,0.15); color: var(--att-accent);">
-                    Correction {{ r.correction_status }}
-                  </span>
+                  <span class="status-pill badge-subtle">Correction {{ r.correction_status }}</span>
                 {% elif r.status_code in 'SHORT_SHIFT,MISSING_CHECKOUT,ABSENT' and not r.correction_id %}
                   <a class="button small" href="{% url 'web:attendance-correction-submit' %}?date={{ r.date|date:'Y-m-d' }}&type=MISSING_CHECKOUT">
-                    Request Correction
+                    Request Fix
                   </a>
                 {% elif r.status_code in 'SCHEDULED,NOT_STARTED' and not r.correction_id %}
-                  <a class="button small" style="opacity: 0.9;" href="{% url 'web:attendance-correction-submit' %}?date={{ r.date|date:'Y-m-d' }}&type=EARLY_SHIFT_END">
-                    Request Early End
+                  <a class="button small" href="{% url 'web:attendance-correction-submit' %}?date={{ r.date|date:'Y-m-d' }}&type=EARLY_SHIFT_END">
+                    Early End
                   </a>
                 {% else %}
-                  <span style="color: var(--att-muted); font-size: 0.75rem;">—</span>
+                  <span class="att-muted-zero">—</span>
                 {% endif %}
               {% endif %}
             </td>

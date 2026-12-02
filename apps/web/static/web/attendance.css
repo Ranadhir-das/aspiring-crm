@@ -340,12 +340,18 @@ body[data-theme="dark"],
 
 .table-responsive {
   width: 100%;
-  max-block-size: clamp(340px, 60dvh, 580px);
+  max-block-size: clamp(340px, 64dvh, 640px);
   overflow-x: auto;
   overflow-y: auto;
   overscroll-behavior-x: contain;
   overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
+  container-type: inline-size;
+}
+
+.table-responsive:focus-visible {
+  outline: 2px solid var(--att-accent);
+  outline-offset: -2px;
 }
 
 .attendance-table {
@@ -356,31 +362,50 @@ body[data-theme="dark"],
   text-align: left;
 }
 
-.attendance-table th {
+.attendance-table thead th {
   position: sticky;
-  top: 0;
+  inset-block-start: 0;
   z-index: 6;
-  padding: 12px 16px;
+  padding: 12px 14px;
   background: var(--att-subtle-bg);
   border-bottom: 1px solid var(--att-card-border);
   box-shadow: inset 0 -1px 0 var(--att-card-border);
   color: var(--att-muted);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
 }
 
-.attendance-table td {
-  padding: 14px 16px;
+.attendance-table thead th:first-child {
+  inset-inline-start: 0;
+  z-index: 8;
+}
+
+.attendance-table td,
+.attendance-table tbody th,
+.attendance-table tfoot th {
+  padding: 12px 14px;
   border-bottom: 1px solid var(--att-card-border);
   color: var(--att-text);
   font-size: 0.875rem;
+  font-weight: 400;
   vertical-align: middle;
 }
 
-.attendance-table tr:hover td {
+.attendance-table tbody th.sticky-emp-cell,
+.attendance-table tfoot th.sticky-emp-cell {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  background: var(--att-card-bg);
+  text-align: left;
+  min-width: 200px;
+}
+
+.attendance-table tr:hover td,
+.attendance-table tbody tr:hover th.sticky-emp-cell {
   background: var(--att-subtle-hover);
 }
 
@@ -601,8 +626,477 @@ html[data-theme="light"] .btn-correction-reject:hover {
   margin: 0 auto;
 }
 
+/* Simplified Payroll Attendance Additions */
+.att-kpis-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.att-val-green { color: var(--att-green); }
+.att-val-amber { color: var(--att-amber); }
+.att-val-red { color: var(--att-red); }
+.att-val-blue { color: var(--att-blue); }
+.att-val-accent { color: var(--att-accent); }
+
+.att-badge-count {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 10px;
+  background: #ef4444;
+  color: #fff;
+  margin-left: 6px;
+}
+
+.btn-export.payroll-primary {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+.btn-export.payroll-primary:hover {
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.attendance-toolbar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--att-card-border);
+}
+
+.attendance-toolbar-row .attendance-view-switcher {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+  flex-wrap: wrap;
+}
+
+.month-quick-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.month-nav-btn,
+.month-nav-pill {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--att-card-border);
+  background: var(--att-subtle-bg);
+  color: var(--att-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.month-nav-btn:hover,
+.month-nav-pill:hover {
+  color: var(--att-text);
+  border-color: var(--att-accent);
+}
+
+.month-nav-pill.active {
+  background: rgba(103, 81, 185, 0.12);
+  color: var(--att-accent);
+  border-color: var(--att-accent);
+}
+
+.att-field-search {
+  flex: 1 1 200px;
+}
+
+.att-field-search input {
+  width: 100%;
+}
+
+.att-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--att-text);
+  margin-top: 18px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.att-table-count {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--att-muted);
+  margin-left: 6px;
+}
+
+.att-table-header-hint {
+  font-size: 0.78rem;
+  color: var(--att-muted);
+  font-weight: 500;
+}
+
+.num-col {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.act-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.emp-primary-link {
+  font-weight: 700;
+  color: var(--att-text);
+  text-decoration: none;
+}
+
+.emp-primary-link:hover {
+  color: var(--att-accent);
+  text-decoration: underline;
+}
+
+.emp-subline,
+.cell-subline {
+  font-size: 0.74rem;
+  color: var(--att-muted);
+  margin-top: 2px;
+}
+
+.num-strong {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.att-muted-zero {
+  color: var(--att-muted);
+  opacity: 0.65;
+}
+
+.num-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.num-chip.chip-danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--att-red);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.num-chip.chip-warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--att-amber);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.payable-chip {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 0.88rem;
+  background: rgba(16, 185, 129, 0.13);
+  color: var(--att-green);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.row-needs-review td,
+.row-needs-review th.sticky-emp-cell {
+  background: rgba(245, 158, 11, 0.045);
+}
+
+.row-actions-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.btn-fix-warn {
+  color: var(--att-amber);
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.btn-fix-warn:hover {
+  border-color: var(--att-amber);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.btn-paid-link {
+  color: var(--att-green);
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.btn-paid-link:hover {
+  border-color: var(--att-green);
+  background: rgba(34, 197, 94, 0.18);
+}
+
+.att-totals-row th,
+.att-totals-row td {
+  background: var(--att-subtle-bg);
+  border-top: 2px solid var(--att-card-border);
+  border-bottom: none;
+  font-weight: 700;
+  color: var(--att-text);
+}
+
+.att-totals-row th.sticky-emp-cell {
+  background: var(--att-subtle-bg);
+  font-weight: 700;
+}
+
+.att-totals-meta {
+  font-size: 0.8rem;
+  color: var(--att-muted);
+  text-align: right;
+}
+
+.notes-col {
+  max-width: 260px;
+  font-size: 0.8rem;
+}
+
+.att-exc-title {
+  color: var(--att-accent);
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+
+.att-pagination-bar {
+  padding: 14px 20px;
+  border-top: 1px solid var(--att-card-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.att-pagination-meta {
+  font-size: 0.82rem;
+  color: var(--att-muted);
+}
+
+/* Native <details> Disclosure Panels (Rules Legend & Secondary Leaderboard) */
+.att-disclosure {
+  background: var(--att-card-bg);
+  border: 1px solid var(--att-card-border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+}
+
+.att-disclosure-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--att-text);
+  user-select: none;
+}
+
+.att-disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.att-disclosure-summary::before {
+  content: "";
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  flex-shrink: 0;
+  margin-right: 4px;
+  opacity: 0.7;
+}
+
+.att-disclosure[open] > .att-disclosure-summary::before {
+  transform: rotate(45deg);
+}
+
+.att-disclosure-summary:hover {
+  background: var(--att-subtle-hover);
+}
+
+.att-disclosure-hint {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--att-muted);
+}
+
+.att-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.att-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .att-disclosure-summary::before {
+    transition: transform 0.2s ease;
+  }
+  .att-disclosure::details-content {
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s ease-in-out allow-discrete;
+  }
+}
+
+.att-disclosure-body {
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--att-card-border);
+}
+
+.att-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.att-rule-box {
+  background: var(--att-subtle-bg);
+  border: 1px solid var(--att-subtle-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.82rem;
+  color: var(--att-muted);
+}
+
+.att-rule-box strong {
+  color: var(--att-text);
+}
+
+.att-rule-box ul {
+  margin: 8px 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.att-leaderboard-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.att-leaderboard-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--att-muted);
+}
+
+/* Container-Query Responsive Stacked Cards for Narrow Containers */
+@container (width < 640px) {
+  .payroll-summary-table,
+  .payroll-summary-table thead,
+  .payroll-summary-table tbody,
+  .payroll-summary-table tfoot,
+  .payroll-summary-table tr,
+  .payroll-summary-table th,
+  .payroll-summary-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .payroll-summary-table thead {
+    display: none;
+  }
+
+  .payroll-summary-table tbody tr {
+    margin-block-end: 12px;
+    border: 1px solid var(--att-card-border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .payroll-summary-table tbody th.sticky-emp-cell {
+    position: sticky;
+    inset-block-start: 0;
+    inset-inline-start: auto;
+    z-index: 2;
+    background: var(--att-subtle-bg);
+    min-width: 0;
+  }
+
+  .payroll-summary-table tbody td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 10px;
+    text-align: right;
+    padding: 8px 14px;
+  }
+
+  .payroll-summary-table tbody td .cell-subline {
+    flex-basis: 100%;
+    text-align: right;
+  }
+
+  .payroll-summary-table {
+    --label-2: "Full Days";
+    --label-3: "Half / Short";
+    --label-4: "Paid Off";
+    --label-5: "Absent";
+    --label-6: "Missing Out";
+    --label-7: "Net Hours";
+    --label-8: "Payable Days";
+    --label-9: "Status";
+    --label-10: "Actions";
+  }
+
+  .payroll-summary-table tbody td:nth-child(2)::before { content: var(--label-2); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(3)::before { content: var(--label-3); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(4)::before { content: var(--label-4); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(5)::before { content: var(--label-5); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(6)::before { content: var(--label-6); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(7)::before { content: var(--label-7); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(8)::before { content: var(--label-8); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(9)::before { content: var(--label-9); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+  .payroll-summary-table tbody td:nth-child(10)::before { content: var(--label-10); color: var(--att-muted); font-weight: 600; font-size: 0.78rem; }
+}
+
 /* Responsive */
+@media (max-width: 1024px) {
+  .att-kpis-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 768px) {
+  .att-kpis-4 {
+    grid-template-columns: 1fr;
+  }
   .attendance-header {
     flex-direction: column;
   }

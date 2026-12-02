@@ -13,8 +13,10 @@ Redesigned attendance rules:
 8. Weekly Off: Designated weekly off (e.g. Sunday) when no shift is worked.
 9. Absent: Past scheduled working day with no shift, no leave, no holiday, and no approved exception.
 """
-from dataclasses import dataclass
+import calendar
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 from django.db.models import Case, IntegerField, Q, Value, When
@@ -27,7 +29,10 @@ from apps.activity.policy_services import (
     calculate_persisted_net_work_seconds,
     get_active_policy_exception,
 )
-from apps.web.models import Attendance, AttendanceCorrectionRequest, Holiday, LeaveRequest
+from apps.web.models import Attendance, AttendanceCorrectionRequest, Holiday, LeaveRequest, Payroll
+
+HALF_DAY_MIN_NET_SECONDS = 4 * 3600  # 4 hours net work for 0.5 payable day on unapproved short shifts
+ORG_ATTENDANCE_VIEW_ROLES = {"SUPER_ADMIN", "ADMIN", "ACCOUNTANT"}
 
 
 def format_seconds_to_hms(seconds: int | float | None) -> str:
@@ -444,7 +449,7 @@ def get_attendance_records(
     Retrieves and calculates AttendanceDayRecords across a date range for authorized users.
     Optimized with prefetching and batch dictionary maps to avoid N+1 queries.
     """
-    is_admin = user.role in ["SUPER_ADMIN", "ADMIN"] or getattr(user, "is_superuser", False)
+    is_admin = user.role in ORG_ATTENDANCE_VIEW_ROLES or getattr(user, "is_superuser", False)
     is_manager = user.role == "MANAGER"
 
     # 1. Base employees query with strict authorization scoping
@@ -1278,3 +1283,544 @@ def build_employee_attendance_overview(
         "months": monthly_summaries,
         "daily_records": serialized_daily,
     }
+
+
+# -----------------------------------------------------------------------------
+# Monthly Payroll & Payment Attendance Reporting
+# -----------------------------------------------------------------------------
+
+PAYROLL_MATRIX_CODES = (
+    ("P", "Full Day (>= 8h or approved)"),
+    ("H", "Half Day (4h to < 8h = 0.5 day)"),
+    ("S", "Short (< 4h = 0 day)"),
+    ("L", "Approved Leave (Paid)"),
+    ("HO", "Company Holiday (Paid)"),
+    ("W", "Weekly Off / Sunday (Paid)"),
+    ("A", "Absent (LOP / Unpaid)"),
+    ("M", "Missing Checkout (Needs Review)"),
+    ("*", "Active Shift (In Progress)"),
+    ("-", "Not Applicable / Upcoming"),
+)
+
+
+def parse_month_bounds(month_str: str | None, today: date | None = None) -> tuple[date, date, str, str, int]:
+    """
+    Parses a 'YYYY-MM' month string into (start_date, end_date, month_key, month_label, calendar_days).
+    Falls back cleanly to the current local month if empty or invalid.
+    """
+    ref_today = today or timezone.localdate()
+    year, month = ref_today.year, ref_today.month
+    if month_str:
+        clean = month_str.strip()
+        try:
+            parsed = datetime.strptime(clean, "%Y-%m").date()
+            if 1900 <= parsed.year <= 2100:
+                year, month = parsed.year, parsed.month
+        except ValueError:
+            pass
+    cal_days = calendar.monthrange(year, month)[1]
+    start_d = date(year, month, 1)
+    end_d = date(year, month, cal_days)
+    return start_d, end_d, f"{year:04d}-{month:02d}", start_d.strftime("%B %Y"), cal_days
+
+
+def get_previous_month_key(month_key: str) -> str:
+    """Returns 'YYYY-MM' for the month immediately preceding month_key."""
+    start_d, _, _, _, _ = parse_month_bounds(month_key)
+    prev_end = start_d - timedelta(days=1)
+    return prev_end.strftime("%Y-%m")
+
+
+def get_next_month_key(month_key: str) -> str:
+    """Returns 'YYYY-MM' for the month immediately following month_key."""
+    _, end_d, _, _, _ = parse_month_bounds(month_key)
+    next_start = end_d + timedelta(days=1)
+    return next_start.strftime("%Y-%m")
+
+
+@dataclass
+class EmployeePayrollAttendanceRow:
+    employee_id: int
+    employee_name: str
+    username: str
+    role: str
+    role_display: str
+    designation: str
+    primary_branch_name: str
+    primary_branch_code: str
+    date_joined: date | None
+    period_start: date
+    period_end: date
+    month_calendar_days: int
+    evaluated_days: int
+    working_days: int
+    full_days: int
+    active_days: int
+    half_days: int
+    short_under_half_days: int
+    short_days: int
+    missing_checkout_days: int
+    approved_leaves: int
+    holidays: int
+    week_offs: int
+    paid_off_days: int
+    absent_days: int
+    late_days: int
+    total_net_seconds: int
+    total_net_hours: float
+    total_break_seconds: int
+    total_break_hours: float
+    avg_net_hours: float
+    payable_days: float
+    unpaid_days: float
+    payable_pct: float
+    pending_corrections: int
+    needs_review: bool
+    review_status: str
+    review_note: str
+    payroll_id: int | None
+    payroll_amount: Decimal | None
+    payroll_deduction: Decimal | None
+    payroll_payment_date: date | None
+    payroll_status: str
+    first_missing_date: date | None
+    history_url: str
+    day_codes: dict[date, str] = field(default_factory=dict)
+    day_hours: dict[date, float] = field(default_factory=dict)
+
+    @property
+    def worked_days(self) -> int:
+        return self.full_days + self.active_days + self.short_days + self.missing_checkout_days
+
+    @property
+    def present_full_days(self) -> int:
+        return self.full_days + self.active_days
+
+    @property
+    def total_net_formatted(self) -> str:
+        return format_seconds_to_hms(self.total_net_seconds)
+
+    @property
+    def payable_days_display(self) -> str:
+        if float(self.payable_days).is_integer():
+            return str(int(self.payable_days))
+        return f"{self.payable_days:.1f}"
+
+    @property
+    def unpaid_days_display(self) -> str:
+        if float(self.unpaid_days).is_integer():
+            return str(int(self.unpaid_days))
+        return f"{self.unpaid_days:.1f}"
+
+
+@dataclass
+class PayrollAttendanceReport:
+    period_label: str
+    month_key: str
+    start_date: date
+    end_date: date
+    month_calendar_days: int
+    is_full_month: bool
+    dates: list[date]
+    rows: list[EmployeePayrollAttendanceRow]
+    daily_records: list[AttendanceDayRecord]
+    totals: dict[str, Any]
+
+
+def build_payroll_attendance_report(
+    user: User,
+    start_date: date,
+    end_date: date,
+    branch_id: str | None = None,
+    employee_id: int | None = None,
+    q: str | None = None,
+    only_needs_review: bool = False,
+    now: datetime | None = None,
+) -> PayrollAttendanceReport:
+    """
+    Builds a single, transparent, accountant-ready attendance summary per employee
+    for salary & payment calculation over [start_date, end_date].
+
+    Payable Day Rules (exact mathematical invariant: payable_days + unpaid_days == evaluated_days):
+      - Full Shift (>= 8h net OR approved early-end/MIN_DURATION exception): 1.0 payable day
+      - Active Shift (today in progress): 1.0 payable day
+      - Half / Short Shift (4h <= net < 8h, unapproved): 0.5 payable day (0.5 unpaid)
+      - Short Shift (< 4h net, unapproved): 0.0 payable day (1.0 unpaid)
+      - Approved Leave / Company Holiday / Weekly Off (Sunday): 1.0 payable day
+      - Absent (unaccounted past working day): 0.0 payable day (1.0 unpaid / LOP)
+      - Missing Checkout (past unclosed session): 0.0 payable day until resolved (flagged Needs Review)
+      - Future dates, today NOT_STARTED, and pre-joining days without activity are excluded from evaluated_days.
+    """
+    from django.urls import reverse
+
+    if end_date < start_date:
+        start_date, end_date = end_date, start_date
+
+    current_time = now or timezone.now()
+    today = timezone.localdate(current_time)
+
+    # Determine whether this period represents a full calendar month
+    cal_days_in_start = calendar.monthrange(start_date.year, start_date.month)[1]
+    is_full_month = (
+        start_date.day == 1
+        and end_date.year == start_date.year
+        and end_date.month == start_date.month
+        and end_date.day == cal_days_in_start
+    )
+    if is_full_month:
+        month_calendar_days = cal_days_in_start
+        period_label = start_date.strftime("%B %Y")
+        month_key = start_date.strftime("%Y-%m")
+    else:
+        month_calendar_days = (end_date - start_date).days + 1
+        period_label = f"{start_date.strftime('%d %b %Y')} – {end_date.strftime('%d %b %Y')}"
+        month_key = start_date.strftime("%Y-%m")
+
+    # Sorted date axis for Monthly Matrix export
+    dates: list[date] = []
+    cur_d = start_date
+    while cur_d <= end_date:
+        dates.append(cur_d)
+        cur_d += timedelta(days=1)
+
+    daily_records = get_attendance_records(
+        user=user,
+        start_date=start_date,
+        end_date=end_date,
+        employee_id=employee_id,
+        branch_id=branch_id,
+        q=q,
+        now=current_time,
+    )
+
+    if not daily_records:
+        return PayrollAttendanceReport(
+            period_label=period_label,
+            month_key=month_key,
+            start_date=start_date,
+            end_date=end_date,
+            month_calendar_days=month_calendar_days,
+            is_full_month=is_full_month,
+            dates=dates,
+            rows=[],
+            daily_records=[],
+            totals={
+                "employees_count": 0,
+                "ready_count": 0,
+                "needs_review_count": 0,
+                "paid_count": 0,
+                "total_evaluated_days": 0,
+                "total_full_days": 0,
+                "total_active_days": 0,
+                "total_half_days": 0,
+                "total_short_under_half_days": 0,
+                "total_short_days": 0,
+                "total_approved_leaves": 0,
+                "total_holidays": 0,
+                "total_week_offs": 0,
+                "total_paid_off_days": 0,
+                "total_absent_days": 0,
+                "total_missing_checkouts": 0,
+                "total_payable_days": 0.0,
+                "total_unpaid_days": 0.0,
+                "total_net_hours": 0.0,
+                "total_paid_amount": Decimal("0.00"),
+            },
+        )
+
+    # Group records by employee (preserving deterministic alphabetical order)
+    records_by_emp: dict[int, list[AttendanceDayRecord]] = {}
+    emp_order: list[int] = []
+    for rec in daily_records:
+        if rec.employee_id not in records_by_emp:
+            records_by_emp[rec.employee_id] = []
+            emp_order.append(rec.employee_id)
+        records_by_emp[rec.employee_id].append(rec)
+
+    # Batch load employee metadata (date_joined, designation)
+    emp_meta = {
+        u["id"]: u
+        for u in User.objects.filter(pk__in=emp_order).values("id", "date_joined", "designation")
+    }
+
+    # Batch load pending correction requests in period
+    pending_corr_counts: dict[int, int] = {}
+    for emp_pk in AttendanceCorrectionRequest.objects.filter(
+        employee_id__in=emp_order,
+        date__gte=start_date,
+        date__lte=end_date,
+        status=AttendanceCorrectionRequest.Status.PENDING,
+    ).values_list("employee_id", flat=True):
+        pending_corr_counts[emp_pk] = pending_corr_counts.get(emp_pk, 0) + 1
+
+    # Batch load Payroll entries for the month(s) covered by this period
+    first_month_day = start_date.replace(day=1)
+    last_month_day = end_date.replace(day=1)
+    payroll_map: dict[int, dict[str, Any]] = {}
+    for p in Payroll.objects.filter(
+        employee_id__in=emp_order,
+        month__gte=first_month_day,
+        month__lte=last_month_day,
+    ).order_by("payment_date", "pk"):
+        slot = payroll_map.setdefault(
+            p.employee_id,
+            {
+                "id": p.pk,
+                "amount": Decimal("0.00"),
+                "deduction": Decimal("0.00"),
+                "payment_date": p.payment_date,
+            },
+        )
+        slot["id"] = p.pk
+        slot["amount"] += p.amount
+        slot["deduction"] += p.deduction_amount
+        slot["payment_date"] = p.payment_date
+
+    rows: list[EmployeePayrollAttendanceRow] = []
+    activity_statuses = {
+        "FULL_SHIFT",
+        "ACTIVE",
+        "ACTIVE_SHIFT",
+        "SHORT_SHIFT",
+        "MISSING_CHECKOUT",
+        "LEAVE",
+        "ON_LEAVE",
+    }
+
+    for emp_id in emp_order:
+        emp_recs = sorted(records_by_emp[emp_id], key=lambda r: r.date)
+        first_r = emp_recs[0]
+        meta = emp_meta.get(emp_id, {})
+        raw_joined = meta.get("date_joined")
+        join_date = timezone.localtime(raw_joined).date() if raw_joined else None
+        designation = (meta.get("designation") or "").strip() or first_r.role_display
+
+        # If historical activity exists before date_joined (e.g. backfilled records), respect earliest activity
+        activity_dates = [r.date for r in emp_recs if r.status_code in activity_statuses]
+        effective_join_date = join_date
+        if activity_dates:
+            earliest_act = min(activity_dates)
+            if effective_join_date is None or earliest_act < effective_join_date:
+                effective_join_date = earliest_act
+
+        # Exclude employees hired strictly after the report period with zero activity in range
+        if effective_join_date and effective_join_date > end_date and not activity_dates:
+            continue
+
+        evaluated_days = 0
+        working_days = 0
+        full_days = 0
+        active_days = 0
+        half_days = 0
+        short_under_half_days = 0
+        missing_checkout_days = 0
+        approved_leaves = 0
+        holidays = 0
+        week_offs = 0
+        absent_days = 0
+        late_days = 0
+        total_net_seconds = 0
+        total_break_seconds = 0
+        first_missing_date: date | None = None
+        day_codes: dict[date, str] = {}
+        day_hours: dict[date, float] = {}
+
+        for rec in emp_recs:
+            day_hours[rec.date] = rec.net_work_hours
+
+            # Pre-joining day without activity
+            if effective_join_date and rec.date < effective_join_date:
+                day_codes[rec.date] = "-"
+                continue
+
+            # Future day
+            if rec.is_future or rec.date > today:
+                day_codes[rec.date] = "-"
+                continue
+
+            # Today not started yet: don't count as evaluated or absent yet
+            if rec.is_today and rec.status_code == "NOT_STARTED":
+                day_codes[rec.date] = "-"
+                continue
+
+            evaluated_days += 1
+            total_net_seconds += rec.net_work_seconds
+            total_break_seconds += rec.break_seconds
+
+            # Track unexcused late arrival (> 10:00 AM)
+            if rec.first_start_dt and rec.status_code in {
+                "FULL_SHIFT",
+                "ACTIVE",
+                "ACTIVE_SHIFT",
+                "SHORT_SHIFT",
+                "MISSING_CHECKOUT",
+            }:
+                local_start = timezone.localtime(rec.first_start_dt)
+                is_after_ten = (local_start.hour > 10) or (local_start.hour == 10 and local_start.minute > 0)
+                if is_after_ten and not (
+                    rec.exception_status and "Late Arrival" in rec.exception_status
+                ):
+                    late_days += 1
+
+            code = rec.status_code
+            if code == "FULL_SHIFT":
+                full_days += 1
+                working_days += 1
+                day_codes[rec.date] = "P"
+            elif code in {"ACTIVE", "ACTIVE_SHIFT"}:
+                active_days += 1
+                working_days += 1
+                day_codes[rec.date] = "*"
+            elif code == "SHORT_SHIFT":
+                working_days += 1
+                if rec.net_work_seconds >= HALF_DAY_MIN_NET_SECONDS:
+                    half_days += 1
+                    day_codes[rec.date] = "H"
+                else:
+                    short_under_half_days += 1
+                    day_codes[rec.date] = "S"
+            elif code == "MISSING_CHECKOUT":
+                missing_checkout_days += 1
+                working_days += 1
+                if first_missing_date is None:
+                    first_missing_date = rec.date
+                day_codes[rec.date] = "M"
+            elif code in {"LEAVE", "ON_LEAVE"}:
+                approved_leaves += 1
+                day_codes[rec.date] = "L"
+            elif code == "HOLIDAY":
+                holidays += 1
+                day_codes[rec.date] = "HO"
+            elif code == "WEEK_OFF":
+                week_offs += 1
+                day_codes[rec.date] = "W"
+            else:  # ABSENT or any other unaccounted past workday
+                absent_days += 1
+                working_days += 1
+                day_codes[rec.date] = "A"
+
+        short_days = half_days + short_under_half_days
+        paid_off_days = approved_leaves + holidays + week_offs
+        payable_days = round(
+            float(full_days + active_days + approved_leaves + holidays + week_offs) + (half_days * 0.5),
+            2,
+        )
+        unpaid_days = round(max(0.0, float(evaluated_days) - payable_days), 2)
+        payable_pct = round((payable_days / evaluated_days) * 100.0, 1) if evaluated_days > 0 else 0.0
+
+        worked_count = full_days + active_days + short_days + missing_checkout_days
+        total_net_hours = round(total_net_seconds / 3600.0, 2)
+        total_break_hours = round(total_break_seconds / 3600.0, 2)
+        avg_net_hours = round(total_net_hours / worked_count, 2) if worked_count > 0 else 0.0
+
+        pending_corr = pending_corr_counts.get(emp_id, 0)
+        needs_review = (missing_checkout_days > 0) or (pending_corr > 0)
+        review_parts: list[str] = []
+        if missing_checkout_days:
+            review_parts.append(f"{missing_checkout_days} missing checkout{'s' if missing_checkout_days != 1 else ''}")
+        if pending_corr:
+            review_parts.append(f"{pending_corr} pending correction{'s' if pending_corr != 1 else ''}")
+        review_status = "Needs Review" if needs_review else "Ready"
+        review_note = ", ".join(review_parts) if review_parts else "All verified"
+
+        p_info = payroll_map.get(emp_id)
+        try:
+            history_url = reverse("web:employee-attendance-history", args=[emp_id])
+        except Exception:
+            history_url = f"/attendance/employee/{emp_id}/"
+
+        row = EmployeePayrollAttendanceRow(
+            employee_id=emp_id,
+            employee_name=first_r.employee_name,
+            username=first_r.username,
+            role=first_r.role,
+            role_display=first_r.role_display,
+            designation=designation,
+            primary_branch_name=first_r.primary_branch_name,
+            primary_branch_code=first_r.primary_branch_code,
+            date_joined=join_date,
+            period_start=start_date,
+            period_end=end_date,
+            month_calendar_days=month_calendar_days,
+            evaluated_days=evaluated_days,
+            working_days=working_days,
+            full_days=full_days,
+            active_days=active_days,
+            half_days=half_days,
+            short_under_half_days=short_under_half_days,
+            short_days=short_days,
+            missing_checkout_days=missing_checkout_days,
+            approved_leaves=approved_leaves,
+            holidays=holidays,
+            week_offs=week_offs,
+            paid_off_days=paid_off_days,
+            absent_days=absent_days,
+            late_days=late_days,
+            total_net_seconds=total_net_seconds,
+            total_net_hours=total_net_hours,
+            total_break_seconds=total_break_seconds,
+            total_break_hours=total_break_hours,
+            avg_net_hours=avg_net_hours,
+            payable_days=payable_days,
+            unpaid_days=unpaid_days,
+            payable_pct=payable_pct,
+            pending_corrections=pending_corr,
+            needs_review=needs_review,
+            review_status=review_status,
+            review_note=review_note,
+            payroll_id=p_info["id"] if p_info else None,
+            payroll_amount=p_info["amount"] if p_info else None,
+            payroll_deduction=p_info["deduction"] if p_info else None,
+            payroll_payment_date=p_info["payment_date"] if p_info else None,
+            payroll_status="Paid" if p_info else "Pending",
+            first_missing_date=first_missing_date,
+            history_url=history_url,
+            day_codes=day_codes,
+            day_hours=day_hours,
+        )
+        rows.append(row)
+
+    if only_needs_review:
+        rows = [r for r in rows if r.needs_review]
+
+    # Sort alphabetically by employee name for clean payroll processing
+    rows.sort(key=lambda r: (r.employee_name.lower(), r.username.lower()))
+
+    included_emp_ids = {r.employee_id for r in rows}
+    filtered_daily_records = [r for r in daily_records if r.employee_id in included_emp_ids]
+
+    totals = {
+        "employees_count": len(rows),
+        "ready_count": sum(1 for r in rows if not r.needs_review),
+        "needs_review_count": sum(1 for r in rows if r.needs_review),
+        "paid_count": sum(1 for r in rows if r.payroll_id is not None),
+        "total_evaluated_days": sum(r.evaluated_days for r in rows),
+        "total_full_days": sum(r.full_days for r in rows),
+        "total_active_days": sum(r.active_days for r in rows),
+        "total_half_days": sum(r.half_days for r in rows),
+        "total_short_under_half_days": sum(r.short_under_half_days for r in rows),
+        "total_short_days": sum(r.short_days for r in rows),
+        "total_approved_leaves": sum(r.approved_leaves for r in rows),
+        "total_holidays": sum(r.holidays for r in rows),
+        "total_week_offs": sum(r.week_offs for r in rows),
+        "total_paid_off_days": sum(r.paid_off_days for r in rows),
+        "total_absent_days": sum(r.absent_days for r in rows),
+        "total_missing_checkouts": sum(r.missing_checkout_days for r in rows),
+        "total_payable_days": round(sum(r.payable_days for r in rows), 2),
+        "total_unpaid_days": round(sum(r.unpaid_days for r in rows), 2),
+        "total_net_hours": round(sum(r.total_net_hours for r in rows), 2),
+        "total_paid_amount": sum((r.payroll_amount for r in rows if r.payroll_amount is not None), Decimal("0.00")),
+    }
+
+    return PayrollAttendanceReport(
+        period_label=period_label,
+        month_key=month_key,
+        start_date=start_date,
+        end_date=end_date,
+        month_calendar_days=month_calendar_days,
+        is_full_month=is_full_month,
+        dates=dates,
+        rows=rows,
+        daily_records=filtered_daily_records,
+        totals=totals,
+    )

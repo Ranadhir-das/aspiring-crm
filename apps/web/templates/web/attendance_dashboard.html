@@ -4,176 +4,179 @@
 {% block breadcrumb %}Attendance Management{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=57">
+<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=58">
 
 <div class="attendance-page">
   <!-- Header -->
   <div class="attendance-header">
     <div>
-      <div class="eyebrow">WORKFORCE ATTENDANCE &amp; SHIFT VERIFICATION</div>
+      <div class="eyebrow">WORKFORCE ATTENDANCE &amp; PAYROLL REPORT</div>
       <h1>Attendance Management<span class="accent">.</span></h1>
-      <p>Verified net working hours based on explicit shift lifecycle, geofence compliance, and break deductions.</p>
+      <p>Simple monthly payable attendance for salary processing, daily roster checks, and audit-ready Excel reports.</p>
     </div>
     <div class="actions">
       {% if can_manage %}
       <a class="button" href="{% url 'web:attendance-corrections' %}">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-        Correction Requests
+        Corrections
         {% if pending_corrections_count %}
-        <span style="display: inline-block; padding: 1px 6px; font-size: 0.72rem; font-weight: 700; border-radius: 10px; background: #f87171; color: #fff; margin-left: 5px;">{{ pending_corrections_count }}</span>
+        <span class="att-badge-count">{{ pending_corrections_count }}</span>
         {% endif %}
       </a>
       {% endif %}
+      {% if can_finance %}
+      <a class="button" href="{% url 'web:payroll' %}">Salary Records</a>
+      {% endif %}
 
-      <!-- Export Buttons -->
       <div class="export-group">
+        <a class="btn-export payroll-primary" href="?{{ payroll_export_query_string }}&export=payroll_xlsx" title="Download 3-sheet Monthly Payment Excel (Summary, Calendar Matrix, Daily Log)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          Payment Excel (.xlsx)
+        </a>
         <a class="btn-export" href="?{{ export_query_string }}&export=csv" title="Download CSV Report">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           CSV Export
         </a>
-        <a class="btn-export excel" href="?{{ export_query_string }}&export=xlsx" title="Download Formatted Excel Spreadsheet">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+        <a class="btn-export excel" href="?{{ export_query_string }}&export=xlsx" title="Download Excel Spreadsheet">
           Excel (.xlsx)
         </a>
       </div>
     </div>
   </div>
 
-  <!-- KPI Summary Cards Grid (Shown for Daily View) -->
-  {% if kpis %}
-  <div class="attendance-kpis-grid">
+  <!-- Compact 4-Card Summary Strip -->
+  {% if view_mode == 'payroll' and payroll_report %}
+  <div class="attendance-kpis-grid att-kpis-4">
     <div class="attendance-kpi-card">
-      <div class="attendance-kpi-header">
-        <span>Total Staff</span>
-        <span>👥</span>
-      </div>
-      <div class="attendance-kpi-value">{{ kpis.total_staff }}</div>
-      <div class="attendance-kpi-meta">{{ kpis.target_date_formatted }}</div>
+      <div class="attendance-kpi-header"><span>Payroll Period</span><span>{{ selected_month_label }}</span></div>
+      <div class="attendance-kpi-value">{{ payroll_report.totals.employees_count }}</div>
+      <div class="attendance-kpi-meta">Employee{{ payroll_report.totals.employees_count|pluralize }} · {{ month_calendar_days }} calendar days</div>
     </div>
-
     <div class="attendance-kpi-card kpi-full">
-      <div class="attendance-kpi-header">
-        <span>Full Shifts</span>
-        <span>✅</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-green);">{{ kpis.full_shift_count }}</div>
-      <div class="attendance-kpi-meta">&ge; 8h net verified work</div>
+      <div class="attendance-kpi-header"><span>Total Payable Days</span><span>Ready: {{ payroll_report.totals.ready_count }}</span></div>
+      <div class="attendance-kpi-value att-val-green">{{ payroll_report.totals.total_payable_days|floatformat:1 }}</div>
+      <div class="attendance-kpi-meta">Full: {{ payroll_report.totals.total_full_days }} · Half: {{ payroll_report.totals.total_half_days }} · Off/Leave: {{ payroll_report.totals.total_paid_off_days }}</div>
     </div>
-
-    <div class="attendance-kpi-card kpi-active">
-      <div class="attendance-kpi-header">
-        <span>Active Shifts</span>
-        <span>⚡</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-mint);">{{ kpis.active_count }}</div>
-      <div class="attendance-kpi-meta">Currently in progress</div>
+    <div class="attendance-kpi-card {% if payroll_report.totals.needs_review_count %}kpi-missing{% else %}kpi-active{% endif %}">
+      <div class="attendance-kpi-header"><span>Needs Review</span><span>LOP: {{ payroll_report.totals.total_unpaid_days|floatformat:1 }}d</span></div>
+      <div class="attendance-kpi-value {% if payroll_report.totals.needs_review_count %}att-val-red{% else %}att-val-green{% endif %}">{{ payroll_report.totals.needs_review_count }}</div>
+      <div class="attendance-kpi-meta">{{ payroll_report.totals.total_missing_checkouts }} missing out · {{ payroll_report.totals.total_absent_days }} absent day{{ payroll_report.totals.total_absent_days|pluralize }}</div>
     </div>
-
-    <div class="attendance-kpi-card kpi-short">
-      <div class="attendance-kpi-header">
-        <span>Short Shifts</span>
-        <span>⏱️</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-amber);">{{ kpis.short_shift_count }}</div>
-      <div class="attendance-kpi-meta">&lt; 8h net (unapproved)</div>
-    </div>
-
-    <div class="attendance-kpi-card kpi-missing">
-      <div class="attendance-kpi-header">
-        <span>Missing Checkout</span>
-        <span>⚠️</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-red);">{{ kpis.missing_checkout_count }}</div>
-      <div class="attendance-kpi-meta">Unended past sessions</div>
-    </div>
-
     <div class="attendance-kpi-card kpi-leave">
-      <div class="attendance-kpi-header">
-        <span>Approved Leave</span>
-        <span>🏖️</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-blue);">{{ kpis.leave_count }}</div>
-      <div class="attendance-kpi-meta">Approved leave days</div>
+      <div class="attendance-kpi-header"><span>Verified Net Hours</span><span>Paid: {{ payroll_report.totals.paid_count }}/{{ payroll_report.totals.employees_count }}</span></div>
+      <div class="attendance-kpi-value att-val-accent">{{ payroll_report.totals.total_net_hours }}h</div>
+      <div class="attendance-kpi-meta">After break deductions</div>
     </div>
-
+  </div>
+  {% elif kpis %}
+  <div class="attendance-kpis-grid att-kpis-4">
+    <div class="attendance-kpi-card kpi-full">
+      <div class="attendance-kpi-header"><span>Present &amp; Active</span><span>{{ kpis.target_date_formatted }}</span></div>
+      <div class="attendance-kpi-value att-val-green">{{ kpis.full_shift_count|add:kpis.active_count }}</div>
+      <div class="attendance-kpi-meta">{{ kpis.full_shift_count }} full · {{ kpis.active_count }} active (of {{ kpis.total_staff }} staff)</div>
+    </div>
+    <div class="attendance-kpi-card kpi-short">
+      <div class="attendance-kpi-header"><span>Short / Missing Out</span><span>Exceptions</span></div>
+      <div class="attendance-kpi-value att-val-amber">{{ kpis.short_shift_count|add:kpis.missing_checkout_count }}</div>
+      <div class="attendance-kpi-meta">{{ kpis.short_shift_count }} short (&lt;8h) · {{ kpis.missing_checkout_count }} missing checkout</div>
+    </div>
+    <div class="attendance-kpi-card kpi-leave">
+      <div class="attendance-kpi-header"><span>Leave / Holiday / Off</span><span>Paid Off</span></div>
+      <div class="attendance-kpi-value att-val-blue">{{ kpis.leave_count|add:kpis.week_off_holiday_count }}</div>
+      <div class="attendance-kpi-meta">{{ kpis.leave_count }} leave · {{ kpis.week_off_holiday_count }} holiday/off</div>
+    </div>
     <div class="attendance-kpi-card kpi-absent">
-      <div class="attendance-kpi-header">
-        <span>Absent</span>
-        <span>❌</span>
-      </div>
-      <div class="attendance-kpi-value" style="color: var(--att-red);">{{ kpis.absent_count }}</div>
-      <div class="attendance-kpi-meta">Past workday, no record</div>
+      <div class="attendance-kpi-header"><span>Absent</span><span>{{ kpis.total_net_hours }}h net</span></div>
+      <div class="attendance-kpi-value att-val-red">{{ kpis.absent_count }}</div>
+      <div class="attendance-kpi-meta">{{ kpis.not_started_count }} not started yet</div>
     </div>
   </div>
-  {% endif %}
-
-  <!-- Monthly / Range Summary Grid -->
-  {% if monthly_totals %}
-  <div class="attendance-kpis-grid">
+  {% elif monthly_totals %}
+  <div class="attendance-kpis-grid att-kpis-4">
     <div class="attendance-kpi-card">
-      <div class="attendance-kpi-header"><span>Total Records</span><span>📋</span></div>
+      <div class="attendance-kpi-header"><span>Daily Logs</span><span>Range</span></div>
       <div class="attendance-kpi-value">{{ monthly_totals.total_records }}</div>
-      <div class="attendance-kpi-meta">Filtered date range</div>
+      <div class="attendance-kpi-meta">{{ selected_date_from_str }} to {{ selected_date_to_str }}</div>
     </div>
     <div class="attendance-kpi-card kpi-full">
-      <div class="attendance-kpi-header"><span>Total Net Hours</span><span>⏱️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-green);">{{ monthly_totals.total_net_hours }}h</div>
-      <div class="attendance-kpi-meta">Avg: {{ monthly_totals.avg_net_hours }}h / day</div>
-    </div>
-    <div class="attendance-kpi-card kpi-full">
-      <div class="attendance-kpi-header"><span>Full Shifts</span><span>✅</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-green);">{{ monthly_totals.full_shifts }}</div>
-      <div class="attendance-kpi-meta">&ge; 8h net work days</div>
-    </div>
-    <div class="attendance-kpi-card kpi-short">
-      <div class="attendance-kpi-header"><span>Short Shifts</span><span>⏱️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-amber);">{{ monthly_totals.short_shifts }}</div>
-      <div class="attendance-kpi-meta">&lt; 8h net days</div>
+      <div class="attendance-kpi-header"><span>Total Net Hours</span><span>Avg {{ monthly_totals.avg_net_hours }}h/d</span></div>
+      <div class="attendance-kpi-value att-val-green">{{ monthly_totals.total_net_hours }}h</div>
+      <div class="attendance-kpi-meta">{{ monthly_totals.full_shifts }} full · {{ monthly_totals.short_shifts }} short shifts</div>
     </div>
     <div class="attendance-kpi-card kpi-missing">
-      <div class="attendance-kpi-header"><span>Missing Checkouts</span><span>⚠️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-red);">{{ monthly_totals.missing_checkouts }}</div>
-      <div class="attendance-kpi-meta">Needs resolution</div>
+      <div class="attendance-kpi-header"><span>Missing Checkouts</span><span>Action Needed</span></div>
+      <div class="attendance-kpi-value att-val-red">{{ monthly_totals.missing_checkouts }}</div>
+      <div class="attendance-kpi-meta">Unclosed past shifts</div>
     </div>
     <div class="attendance-kpi-card kpi-leave">
-      <div class="attendance-kpi-header"><span>Leaves &amp; Holidays</span><span>🏖️</span></div>
-      <div class="attendance-kpi-value" style="color: var(--att-blue);">{{ monthly_totals.leaves }} / {{ monthly_totals.holidays }}</div>
-      <div class="attendance-kpi-meta">Approved leaves / Holidays</div>
+      <div class="attendance-kpi-header"><span>Leaves / Absent</span><span>Off: {{ monthly_totals.week_offs }}</span></div>
+      <div class="attendance-kpi-value att-val-blue">{{ monthly_totals.leaves }} / {{ monthly_totals.absents }}</div>
+      <div class="attendance-kpi-meta">Holidays: {{ monthly_totals.holidays }}</div>
     </div>
   </div>
   {% endif %}
 
-  <!-- Filter & Controls Card -->
+  <!-- Mode Switcher & Compact Filters -->
   <section class="attendance-filter-card">
-    <div class="attendance-view-switcher">
-      <a class="view-switch-btn {% if view_mode == 'daily' %}active{% endif %}" href="?view=daily&date={{ selected_date_str }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q }}{% endif %}">
-        📅 Daily View
-      </a>
-      <a class="view-switch-btn {% if view_mode == 'range' %}active{% endif %}" href="?view=range&date_from={{ selected_date_from_str }}&date_to={{ selected_date_to_str }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q }}{% endif %}">
-        📊 Date Range / Monthly View
-      </a>
+    <div class="attendance-toolbar-row">
+      <div class="attendance-view-switcher" role="tablist" aria-label="Attendance views">
+        <a class="view-switch-btn {% if view_mode == 'payroll' %}active{% endif %}"
+           href="?view=payroll&month={{ selected_month_key }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+          Monthly Payment Report
+        </a>
+        <a class="view-switch-btn {% if view_mode == 'daily' %}active{% endif %}"
+           href="?view=daily&date={{ selected_date_str }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+          Daily View
+        </a>
+        <a class="view-switch-btn {% if view_mode == 'range' %}active{% endif %}"
+           href="?view=range&date_from={{ month_start_iso }}&date_to={{ month_end_iso }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+          Date Range / Monthly View
+        </a>
+      </div>
+
+      {% if view_mode == 'payroll' %}
+      <div class="month-quick-nav" aria-label="Quick month switcher">
+        <a class="month-nav-btn" href="?view=payroll&month={{ prev_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Previous month">◀</a>
+        <a class="month-nav-pill {% if selected_month_key == this_month_key %}active{% endif %}" href="?view=payroll&month={{ this_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}">This Month</a>
+        <a class="month-nav-pill {% if selected_month_key == prev_month_key %}active{% endif %}" href="?view=payroll&month={{ prev_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}">Previous Month</a>
+        <a class="month-nav-btn" href="?view=payroll&month={{ next_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Next month">▶</a>
+      </div>
+      {% endif %}
     </div>
 
     <form method="get" class="attendance-filter-form">
       <input type="hidden" name="view" value="{{ view_mode }}">
 
-      {% if view_mode == 'daily' %}
+      {% if view_mode == 'payroll' %}
       <div class="att-field">
-        <label for="id_date">Attendance Date</label>
+        <label for="id_month">Payroll Month</label>
+        <input type="month" id="id_month" name="month" value="{{ selected_month_key }}">
+      </div>
+      {% elif view_mode == 'daily' %}
+      <div class="att-field">
+        <label for="id_date">Date</label>
         <input type="date" id="id_date" name="date" value="{{ selected_date_str }}">
       </div>
       {% else %}
       <div class="att-field">
-        <label for="id_date_from">From Date</label>
+        <label for="id_date_from">From</label>
         <input type="date" id="id_date_from" name="date_from" value="{{ selected_date_from_str }}">
       </div>
       <div class="att-field">
-        <label for="id_date_to">To Date</label>
+        <label for="id_date_to">To</label>
         <input type="date" id="id_date_to" name="date_to" value="{{ selected_date_to_str }}">
       </div>
       {% endif %}
 
-      {% if can_manage %}
+      {% if can_view_org_attendance %}
+      <div class="att-field">
+        <label for="id_branch">Branch</label>
+        <select id="id_branch" name="branch">
+          <option value="">All Branches</option>
+          {% for b in all_branches %}
+          <option value="{{ b.pk }}" {% if selected_branch_id == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
       <div class="att-field">
         <label for="id_employee">Employee</label>
         <select id="id_employee" name="employee">
@@ -185,20 +188,9 @@
           {% endfor %}
         </select>
       </div>
-
-      <div class="att-field">
-        <label for="id_branch">Workplace Branch</label>
-        <select id="id_branch" name="branch">
-          <option value="">All Branches</option>
-          {% for b in all_branches %}
-          <option value="{{ b.pk }}" {% if selected_branch_id == b.pk|stringformat:"s" %}selected{% endif %}>
-            {{ b.name }} ({{ b.code }})
-          </option>
-          {% endfor %}
-        </select>
-      </div>
       {% endif %}
 
+      {% if view_mode != 'payroll' %}
       <div class="att-field">
         <label for="id_status">Status</label>
         <select id="id_status" name="status">
@@ -208,102 +200,263 @@
           {% endfor %}
         </select>
       </div>
+      {% endif %}
 
-      <div class="att-field">
+      <div class="att-field att-field-search">
         <label for="id_q">Search</label>
-        <input type="text" id="id_q" name="q" value="{{ search_q }}" placeholder="Search name or branch...">
+        <input type="text" id="id_q" name="q" value="{{ search_q }}" placeholder="Name, username, or branch...">
       </div>
 
+      {% if view_mode == 'payroll' %}
+      <label class="att-check-inline">
+        <input type="checkbox" name="review" value="1" {% if only_needs_review %}checked{% endif %}>
+        <span>Needs review only</span>
+      </label>
+      {% endif %}
+
       <div class="attendance-filter-actions">
-        <button type="submit" class="btn-filter-apply">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-          Apply Filters
-        </button>
+        <button type="submit" class="btn-filter-apply">Apply</button>
         <a class="btn-filter-reset" href="?view={{ view_mode }}">Reset</a>
       </div>
     </form>
   </section>
 
-  <!-- Attendance Table Panel -->
+  <!-- PRIMARY CONTENT: MODE 1 — MONTHLY PAYMENT REPORT -->
+  {% if view_mode == 'payroll' and payroll_report %}
   <section class="attendance-table-card">
     <div class="attendance-table-header">
-      <h2>
+      <div>
+        <h2 id="payroll-table-heading">
+          Monthly Payment Attendance — {{ selected_month_label }}
+          <span class="att-table-count">({{ payroll_report.rows|length }} employee{{ payroll_report.rows|length|pluralize }})</span>
+        </h2>
+      </div>
+      <div class="att-table-header-hint">
+        Payable = Full + Paid Off + Half (0.5d)
+      </div>
+    </div>
+
+    {% if payroll_report.rows %}
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="payroll-table-heading">
+      <table class="attendance-table payroll-summary-table">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="num-col">Full</th>
+            <th scope="col" class="num-col">Half / Short</th>
+            <th scope="col" class="num-col">Paid Off</th>
+            <th scope="col" class="num-col">Absent</th>
+            <th scope="col" class="num-col">Missing Out</th>
+            <th scope="col" class="num-col">Net Hours</th>
+            <th scope="col" class="num-col">Payable Days</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="act-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in payroll_report.rows %}
+          <tr class="{% if row.needs_review %}row-needs-review{% endif %}">
+            <th scope="row" class="sticky-emp-cell">
+              <a class="emp-primary-link" href="{{ row.history_url }}?month={{ selected_month_key }}">{{ row.employee_name }}</a>
+              <div class="emp-subline">@{{ row.username }} · {{ row.designation }} · {{ row.primary_branch_name }}</div>
+            </th>
+            <td class="num-col">
+              <span class="num-strong att-val-green">{{ row.present_full_days }}</span>
+            </td>
+            <td class="num-col">
+              {% if row.half_days or row.short_under_half_days %}
+                <span class="num-strong att-val-amber">{{ row.half_days }}</span>
+                {% if row.short_under_half_days %}
+                <div class="cell-subline">&lt;4h: {{ row.short_under_half_days }}</div>
+                {% endif %}
+              {% else %}
+                <span class="att-muted-zero">0</span>
+              {% endif %}
+            </td>
+            <td class="num-col">
+              <span class="num-strong">{{ row.paid_off_days }}</span>
+              <div class="cell-subline">{{ row.approved_leaves }}L · {{ row.holidays }}H · {{ row.week_offs }}W</div>
+            </td>
+            <td class="num-col">
+              {% if row.absent_days %}
+              <span class="num-chip chip-danger">{{ row.absent_days }}</span>
+              {% else %}
+              <span class="att-muted-zero">0</span>
+              {% endif %}
+            </td>
+            <td class="num-col">
+              {% if row.missing_checkout_days %}
+              <span class="num-chip chip-warning">{{ row.missing_checkout_days }}</span>
+              {% else %}
+              <span class="att-muted-zero">0</span>
+              {% endif %}
+            </td>
+            <td class="num-col">
+              <span class="duration-tag">{{ row.total_net_hours }}h</span>
+              <div class="cell-subline">avg {{ row.avg_net_hours }}h/d</div>
+            </td>
+            <td class="num-col">
+              <span class="payable-chip">{{ row.payable_days_display }} / {{ row.month_calendar_days }}</span>
+              {% if row.unpaid_days > 0 %}
+              <div class="cell-subline att-val-red">LOP: {{ row.unpaid_days_display }}d</div>
+              {% elif row.evaluated_days < row.month_calendar_days %}
+              <div class="cell-subline">{{ row.evaluated_days }}d elapsed</div>
+              {% else %}
+              <div class="cell-subline att-val-green">100% payable</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.needs_review %}
+              <span class="status-pill badge-warning" title="{{ row.review_note }}">Needs Review</span>
+              <div class="cell-subline">{{ row.review_note }}</div>
+              {% else %}
+              <span class="status-pill badge-success">Ready</span>
+              {% endif %}
+              {% if row.payroll_id %}
+              <div class="cell-subline att-val-green">Paid ₹{{ row.payroll_amount }}</div>
+              {% endif %}
+            </td>
+            <td class="act-col">
+              <div class="row-actions-inline">
+                <a class="button small" href="{{ row.history_url }}?month={{ selected_month_key }}" title="View daily sheet">Sheet</a>
+                <a class="button small secondary" href="{{ row.history_url }}?month={{ selected_month_key }}&export=payroll_xlsx" title="Download employee Excel">Excel</a>
+                {% if row.first_missing_date and can_manage %}
+                <a class="button small btn-fix-warn" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ row.employee_id }}&date={{ row.first_missing_date|date:'Y-m-d' }}&type=MISSING_CHECKOUT" title="Fix missing checkout">Fix</a>
+                {% endif %}
+                {% if can_finance %}
+                  {% if row.payroll_id %}
+                  <a class="button small btn-paid-link" href="{% url 'web:payroll-edit' row.payroll_id %}" title="Edit recorded salary">Paid ✓</a>
+                  {% else %}
+                  <a class="button small primary" href="{% url 'web:payroll-new' %}?employee={{ row.employee_id }}&month={{ month_start_iso }}" title="Record salary payment">Pay</a>
+                  {% endif %}
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="att-totals-row">
+            <th scope="row" class="sticky-emp-cell">Total ({{ payroll_report.totals.employees_count }} employees)</th>
+            <td class="num-col">{{ payroll_report.totals.total_full_days|add:payroll_report.totals.total_active_days }}</td>
+            <td class="num-col">{{ payroll_report.totals.total_half_days }}</td>
+            <td class="num-col">{{ payroll_report.totals.total_paid_off_days }}</td>
+            <td class="num-col">{{ payroll_report.totals.total_absent_days }}</td>
+            <td class="num-col">{{ payroll_report.totals.total_missing_checkouts }}</td>
+            <td class="num-col">{{ payroll_report.totals.total_net_hours }}h</td>
+            <td class="num-col"><strong>{{ payroll_report.totals.total_payable_days|floatformat:1 }}d</strong></td>
+            <td colspan="2" class="att-totals-meta">LOP Total: {{ payroll_report.totals.total_unpaid_days|floatformat:1 }}d</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+    <div class="attendance-empty">
+      <div class="attendance-empty-icon">📋</div>
+      <h3>No attendance records found</h3>
+      <p>No employee attendance matched the selected month and filter criteria. Adjust your filters or select a different date range.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Collapsible Payment Calculation Guide (Zero noise until opened) -->
+  <details class="att-disclosure">
+    <summary class="att-disclosure-summary">
+      <span>How Payable Days &amp; the 3-Sheet Excel Report Work</span>
+      <span class="att-disclosure-hint">Rules &amp; Matrix Legend</span>
+    </summary>
+    <div class="att-disclosure-body">
+      <div class="att-rules-grid">
+        <div class="att-rule-box">
+          <strong>Payable Days Formula</strong>
+          <ul>
+            <li><strong>Full Day (1.0):</strong> &ge; 8h verified net work, active shift today, or approved early shift-end exception.</li>
+            <li><strong>Half Day (0.5):</strong> Ended shift with 4h to &lt; 8h net work (unapproved). Under 4h counts as 0.0.</li>
+            <li><strong>Paid Off (1.0):</strong> Approved Leave (L), Company Holiday (H), and Weekly Off Sunday (W).</li>
+            <li><strong>Unpaid / LOP (0.0):</strong> Absent days and unresolved Missing Checkouts (fix checkouts before paying).</li>
+          </ul>
+        </div>
+        <div class="att-rule-box">
+          <strong>What's Inside Payment Excel (.xlsx)</strong>
+          <ul>
+            <li><strong>Sheet 1 — Payment Summary:</strong> One row per employee with live Excel <code>SUM</code> totals plus an editable <em>Base Salary</em> column that auto-calculates <em>Est. Net Pay</em>.</li>
+            <li><strong>Sheet 2 — Monthly Matrix:</strong> Color-coded Day 1–31 calendar grid (<code>P, H, S, L, HO, W, A, M</code>) per employee.</li>
+            <li><strong>Sheet 3 — Attendance Records:</strong> Full daily check-in, check-out, breaks, net hours, and exception audit trail.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <!-- PRIMARY CONTENT: MODE 2 & 3 — DAILY VIEW / DATE RANGE LOGS -->
+  {% else %}
+  <section class="attendance-table-card">
+    <div class="attendance-table-header">
+      <h2 id="records-table-heading">
         Attendance Records
-        <span style="font-size: 0.82rem; font-weight: 500; color: var(--att-muted); margin-left: 8px;">
-          ({{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }})
-        </span>
+        <span class="att-table-count">({{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }})</span>
       </h2>
     </div>
 
     {% if page_obj.object_list %}
-    <div class="table-responsive">
-      <table class="attendance-table">
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="records-table-heading">
+      <table class="attendance-table daily-records-table">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Employee</th>
-            <th>Workplace Branch</th>
-            <th>Shift Start</th>
-            <th>Shift End</th>
-            <th>Gross</th>
-            <th>Breaks</th>
-            <th>Net Work Time</th>
-            <th>Req. (8h)</th>
-            <th>Attendance Status</th>
-            <th>Exceptions / Notes</th>
-            <th style="text-align: right;">History</th>
+            <th scope="col">Employee</th>
+            <th scope="col">Date</th>
+            <th scope="col">Shift Timing</th>
+            <th scope="col">Net Work Time</th>
+            <th scope="col">Status</th>
+            <th scope="col">Exceptions / Notes</th>
+            <th scope="col" class="act-col">Actions</th>
           </tr>
         </thead>
         <tbody>
           {% for r in page_obj %}
           <tr>
+            <th scope="row" class="sticky-emp-cell">
+              <a class="emp-primary-link" href="{% url 'web:employee-attendance-history' r.employee_id %}">{{ r.employee_name }}</a>
+              <div class="emp-subline">@{{ r.username }} · {{ r.role_display }} · {{ r.primary_branch_name }}</div>
+            </th>
             <td>
-              <strong style="color: var(--att-text);">{{ r.date_formatted }}</strong>
+              <strong>{{ r.date_formatted }}</strong>
             </td>
-            <td>
-              <div style="font-weight: 600; color: var(--att-text);">{{ r.employee_name }}</div>
-              <div style="font-size: 0.75rem; color: var(--att-muted);">@{{ r.username }} · {{ r.role_display }}</div>
-            </td>
-            <td>
-              <span class="branch-pill">{{ r.primary_branch_name }}</span>
-            </td>
-            <td class="time-cell">{{ r.first_start_formatted }}</td>
-            <td class="time-cell">{{ r.final_end_formatted }}</td>
-            <td class="time-cell">{{ r.gross_formatted }}</td>
             <td class="time-cell">
-              {% if r.break_seconds > 0 %}
-              <span class="break-tag">{{ r.break_formatted }}</span>
-              {% else %}
-              <span style="color: var(--att-muted);">-</span>
-              {% endif %}
+              {{ r.first_start_formatted }} – {{ r.final_end_formatted }}
             </td>
             <td>
               <span class="duration-tag">{{ r.net_work_formatted }}</span>
-            </td>
-            <td class="time-cell" style="color: var(--att-muted);">
-              {% if r.required_work_seconds > 0 %}8h 0m{% else %}—{% endif %}
+              <div class="cell-subline">
+                Gross {{ r.gross_formatted }}{% if r.break_seconds > 0 %} · Break {{ r.break_formatted }}{% endif %}
+              </div>
             </td>
             <td>
-              <span class="status-pill {{ r.status_badge_class }}">
-                {{ r.status_label }}
-              </span>
+              <span class="status-pill {{ r.status_badge_class }}">{{ r.status_label }}</span>
             </td>
-            <td style="max-width: 220px; font-size: 0.78rem;">
+            <td class="notes-col">
               {% if r.exception_status %}
-              <div style="color: var(--att-accent); font-weight: 600;">ℹ️ {{ r.exception_status }}</div>
+              <div class="att-exc-title">{{ r.exception_status }}</div>
               {% endif %}
               {% if r.exception_notes %}
-              <div style="color: var(--att-muted); margin-top: 2px;">{{ r.exception_notes|truncatechars:45 }}</div>
+              <div class="cell-subline">{{ r.exception_notes|truncatechars:60 }}</div>
               {% elif r.notes %}
-              <div style="color: var(--att-muted);">{{ r.notes|truncatechars:45 }}</div>
+              <div class="cell-subline">{{ r.notes|truncatechars:60 }}</div>
               {% elif not r.exception_status %}
-              <span style="color: var(--att-muted);">-</span>
+              <span class="att-muted-zero">—</span>
               {% endif %}
             </td>
-            <td style="text-align: right; white-space: nowrap;">
-              <a class="button small" href="{% url 'web:employee-attendance-history' r.employee_id %}" title="View Monthly History">
-                History ↗
-              </a>
+            <td class="act-col">
+              <div class="row-actions-inline">
+                {% if can_manage and r.status_code in 'MISSING_CHECKOUT,SHORT_SHIFT,ABSENT' %}
+                <a class="button small btn-fix-warn" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ r.employee_id }}&date={{ r.date|date:'Y-m-d' }}{% if r.status_code == 'MISSING_CHECKOUT' %}&type=MISSING_CHECKOUT{% endif %}">
+                  Fix
+                </a>
+                {% endif %}
+                <a class="button small" href="{% url 'web:employee-attendance-history' r.employee_id %}?month={{ r.date|date:'Y-m' }}">
+                  History ↗
+                </a>
+              </div>
             </td>
           </tr>
           {% endfor %}
@@ -313,11 +466,9 @@
 
     <!-- Pagination -->
     {% if page_obj.has_other_pages %}
-    <div style="padding: 16px 20px; border-top: 1px solid var(--att-card-border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-      <span style="font-size: 0.82rem; color: var(--att-muted);">
-        Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
-      </span>
-      <div style="display: flex; gap: 6px;">
+    <div class="att-pagination-bar">
+      <span class="att-pagination-meta">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      <div class="row-actions-inline">
         {% if page_obj.has_previous %}
         <a class="button small" href="?{{ filter_params }}&page={{ page_obj.previous_page_number }}">← Previous</a>
         {% endif %}
@@ -336,113 +487,65 @@
     </div>
     {% endif %}
   </section>
+  {% endif %}
 
-  <!-- Employee Attendance Performance Leaderboard -->
+  <!-- Secondary Collapsible Section: Employee Attendance Leaderboard -->
   {% if attendance_leaderboard and attendance_leaderboard.all_entries %}
-  <section class="attendance-leaderboard-section" id="attendance-leaderboard" style="margin-top: 32px;" aria-label="Employee Attendance Leaderboard">
-    <div class="attendance-table-card" style="padding: 24px;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; gap: 16px;">
-        <div>
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <span style="font-size: 1.4rem;">🏆</span>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--att-text, #1e293b);">Employee Attendance Leaderboard</h2>
-            <span class="badge" style="background: rgba(99, 102, 241, 0.1); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.25); padding: 3px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;">
-              {{ attendance_leaderboard.period_label }}
-            </span>
-          </div>
-          <p style="margin: 6px 0 0 0; font-size: 0.85rem; color: var(--att-muted, #64748b);">
-            Fair, explainable performance scoring (0–100): 70% attendance consistency across eligible working days + 30% punctuality compliance against shift start (10:00 AM).
-          </p>
-        </div>
-
-        <!-- Period Filter Pills -->
-        <div class="attendance-view-toggle" style="display: flex; gap: 6px; background: var(--att-card-bg, #fff); padding: 4px; border: 1px solid var(--att-card-border, #e2e8f0); border-radius: 8px;">
-          <a class="button small {% if leaderboard_period == 'this_month' or not leaderboard_period %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=this_month#attendance-leaderboard" style="text-decoration: none; padding: 6px 12px; font-size: 0.8rem;">This Month</a>
-          <a class="button small {% if leaderboard_period == 'prev_month' %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=prev_month#attendance-leaderboard" style="text-decoration: none; padding: 6px 12px; font-size: 0.8rem;">Previous Month</a>
-          <a class="button small {% if leaderboard_period == 'this_week' %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=this_week#attendance-leaderboard" style="text-decoration: none; padding: 6px 12px; font-size: 0.8rem;">This Week</a>
+  <details class="att-disclosure att-leaderboard-disclosure" id="attendance-leaderboard" {% if leaderboard_open %}open{% endif %}>
+    <summary class="att-disclosure-summary">
+      <span>🏆 Employee Attendance Leaderboard — {{ attendance_leaderboard.period_label }}</span>
+      <span class="att-disclosure-hint">{{ attendance_leaderboard.total_employees }} ranked · Expand</span>
+    </summary>
+    <div class="att-disclosure-body">
+      <div class="att-leaderboard-toolbar">
+        <p class="att-leaderboard-desc">
+          Performance score (0–100): 70% consistency across eligible working days + 30% on-time arrival (&le; 10:00 AM).
+        </p>
+        <div class="month-quick-nav">
+          <a class="month-nav-pill {% if leaderboard_period == 'this_month' or not leaderboard_period %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=this_month#attendance-leaderboard">This Month</a>
+          <a class="month-nav-pill {% if leaderboard_period == 'prev_month' %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=prev_month#attendance-leaderboard">Previous Month</a>
+          <a class="month-nav-pill {% if leaderboard_period == 'this_week' %}active{% endif %}" href="?{{ filter_params }}&leaderboard_period=this_week#attendance-leaderboard">This Week</a>
         </div>
       </div>
 
-      <!-- Leaderboard Table -->
-      <div style="overflow-x: auto;">
-        <table class="attendance-table" style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Employee Attendance Leaderboard">
+        <table class="attendance-table leaderboard-table">
           <thead>
-            <tr style="border-bottom: 2px solid var(--att-card-border, #e2e8f0); text-align: left; color: var(--att-muted, #64748b); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px;">
-              <th style="padding: 12px 14px; text-align: center; width: 60px;">Rank</th>
-              <th style="padding: 12px 14px;">Employee</th>
-              <th style="padding: 12px 14px;">Branch / Role</th>
-              <th style="padding: 12px 14px; text-align: center;">Score</th>
-              <th style="padding: 12px 14px; text-align: center;">Present / Eligible</th>
-              <th style="padding: 12px 14px; text-align: center;">Attendance %</th>
-              <th style="padding: 12px 14px; text-align: center;">On-Time %</th>
-              <th style="padding: 12px 14px; text-align: center;">Late Count</th>
-              <th style="padding: 12px 14px; text-align: right;">Net Hours</th>
-              <th style="padding: 12px 14px; text-align: right;">Action</th>
+            <tr>
+              <th scope="col" class="num-col">Rank</th>
+              <th scope="col">Employee</th>
+              <th scope="col" class="num-col">Score</th>
+              <th scope="col" class="num-col">Present / Eligible</th>
+              <th scope="col" class="num-col">On-Time %</th>
+              <th scope="col" class="num-col">Late</th>
+              <th scope="col" class="num-col">Net Hours</th>
+              <th scope="col" class="act-col">Sheet</th>
             </tr>
           </thead>
           <tbody>
             {% for entry in attendance_leaderboard.all_entries %}
-            <tr style="border-bottom: 1px solid var(--att-card-border, #e2e8f0); {% if entry.medal == 'gold' %}background: rgba(245, 158, 11, 0.04);{% elif entry.medal == 'silver' %}background: rgba(148, 163, 184, 0.04);{% elif entry.medal == 'bronze' %}background: rgba(249, 115, 22, 0.04);{% endif %}">
-              <td style="padding: 12px 14px; text-align: center;">
-                {% if entry.medal == 'gold' %}
-                  <span title="Rank 1 (Gold Medal)" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #fef3c7; color: #b45309; border: 1px solid #fde68a; font-weight: 700; font-size: 0.85rem;">🥇 1</span>
-                {% elif entry.medal == 'silver' %}
-                  <span title="Rank 2 (Silver Medal)" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-weight: 700; font-size: 0.85rem;">🥈 2</span>
-                {% elif entry.medal == 'bronze' %}
-                  <span title="Rank 3 (Bronze Medal)" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; font-weight: 700; font-size: 0.85rem;">🥉 3</span>
-                {% else %}
-                  <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; background: rgba(100, 116, 139, 0.08); color: var(--att-muted, #64748b); font-weight: 600; font-size: 0.8rem;">#{{ entry.rank }}</span>
-                {% endif %}
+            <tr>
+              <td class="num-col">
+                {% if entry.medal == 'gold' %}🥇 1
+                {% elif entry.medal == 'silver' %}🥈 2
+                {% elif entry.medal == 'bronze' %}🥉 3
+                {% else %}#{{ entry.rank }}{% endif %}
               </td>
-              <td style="padding: 12px 14px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(99, 102, 241, 0.12); color: #6366f1; font-weight: 700; font-size: 0.85rem; display: grid; place-items: center; flex-shrink: 0;">
-                    {{ entry.employee_name|slice:":1"|upper }}
-                  </div>
-                  <div>
-                    <a href="{{ entry.profile_url }}" style="font-weight: 600; color: var(--att-text, #1e293b); text-decoration: none;">
-                      {{ entry.employee_name }}
-                    </a>
-                    <div style="font-size: 0.75rem; color: var(--att-muted, #64748b);">@{{ entry.username }}</div>
-                  </div>
-                </div>
-              </td>
-              <td style="padding: 12px 14px;">
-                <div style="font-size: 0.82rem; font-weight: 500; color: var(--att-text, #1e293b);">{{ entry.designation }}</div>
-                <div style="font-size: 0.75rem; color: var(--att-muted, #64748b);">{{ entry.primary_branch_name }}</div>
-              </td>
-              <td style="padding: 12px 14px; text-align: center;">
-                <span class="badge" style="{% if entry.attendance_score >= 90 %}background: rgba(34, 197, 94, 0.12); color: #16a34a; border: 1px solid rgba(34, 197, 94, 0.3);{% elif entry.attendance_score >= 75 %}background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.3);{% else %}background: rgba(245, 158, 11, 0.12); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3);{% endif %} padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.85rem;">
+              <th scope="row" class="sticky-emp-cell">
+                <a class="emp-primary-link" href="{{ entry.profile_url }}">{{ entry.employee_name }}</a>
+                <div class="emp-subline">@{{ entry.username }} · {{ entry.designation }} · {{ entry.primary_branch_name }}</div>
+              </th>
+              <td class="num-col">
+                <span class="status-pill {% if entry.attendance_score >= 90 %}badge-success{% elif entry.attendance_score >= 75 %}badge-blue{% else %}badge-warning{% endif %}">
                   {{ entry.attendance_score }} / 100
                 </span>
               </td>
-              <td style="padding: 12px 14px; text-align: center; font-weight: 600;">
-                {{ entry.present_days }} / {{ entry.eligible_working_days }}
-              </td>
-              <td style="padding: 12px 14px; text-align: center;">
-                <span style="font-weight: 600; {% if entry.attendance_pct >= 95 %}color: #16a34a;{% elif entry.attendance_pct >= 80 %}color: #2563eb;{% else %}color: #d97706;{% endif %}">
-                  {{ entry.attendance_pct }}%
-                </span>
-              </td>
-              <td style="padding: 12px 14px; text-align: center;">
-                <span style="font-weight: 600; {% if entry.on_time_pct >= 90 %}color: #16a34a;{% elif entry.on_time_pct >= 75 %}color: #2563eb;{% else %}color: #dc2626;{% endif %}">
-                  {{ entry.on_time_pct }}%
-                </span>
-              </td>
-              <td style="padding: 12px 14px; text-align: center;">
-                {% if entry.late_count > 0 %}
-                <span style="color: #dc2626; font-weight: 600;">{{ entry.late_count }}</span>
-                {% else %}
-                <span style="color: #16a34a; font-weight: 600;">0</span>
-                {% endif %}
-              </td>
-              <td style="padding: 12px 14px; text-align: right; font-weight: 600; color: var(--att-text, #1e293b);">
-                {{ entry.total_net_hours }}h
-              </td>
-              <td style="padding: 12px 14px; text-align: right;">
-                <a class="button small" href="{% url 'web:employee-attendance-history' entry.employee_id %}" style="text-decoration: none; font-size: 0.75rem;">
-                  History ↗
-                </a>
+              <td class="num-col">{{ entry.present_days }} / {{ entry.eligible_working_days }} ({{ entry.attendance_pct }}%)</td>
+              <td class="num-col">{{ entry.on_time_pct }}%</td>
+              <td class="num-col">{% if entry.late_count %}<span class="att-val-red">{{ entry.late_count }}</span>{% else %}0{% endif %}</td>
+              <td class="num-col">{{ entry.total_net_hours }}h</td>
+              <td class="act-col">
+                <a class="button small" href="{% url 'web:employee-attendance-history' entry.employee_id %}">History ↗</a>
               </td>
             </tr>
             {% endfor %}
@@ -450,7 +553,7 @@
         </table>
       </div>
     </div>
-  </section>
+  </details>
   {% endif %}
 </div>
 {% endblock %}

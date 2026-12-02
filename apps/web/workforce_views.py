@@ -33,6 +33,7 @@ from .workforce_forms import (RegistrationForm, EmployeeForm, LeaveForm, ReportF
 
 FINANCE = {'SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'}
 ADMINS = {'SUPER_ADMIN', 'ADMIN'}
+ATTENDANCE_ORG_ROLES = MANAGEMENT | FINANCE
 
 
 def roles(allowed):
@@ -285,19 +286,55 @@ def leave_action(request, pk):
 
 @workspace(employee=True)
 def attendance(request):
+    from .attendance_services import (
+        ATTENDANCE_STATUS_CHOICES,
+        PAYROLL_MATRIX_CODES,
+        build_payroll_attendance_report,
+        get_attendance_leaderboard,
+        get_attendance_records,
+        get_daily_summary_kpis,
+        get_monthly_totals_from_records,
+        get_next_month_key,
+        get_previous_month_key,
+        parse_month_bounds,
+    )
+
     today = timezone.localdate()
     view_param = request.GET.get('view', '').strip().lower()
+    month_param = request.GET.get('month', '').strip()
     date_str = request.GET.get('date', '').strip()
     date_from_str = request.GET.get('date_from', '').strip()
     date_to_str = request.GET.get('date_to', '').strip()
+    only_needs_review = request.GET.get('review', '').strip().lower() in {'1', 'true', 'needs_review'}
 
-    # 1. Determine view mode & parse dates (YYYY-MM-DD validation)
-    if view_param == 'range' or (not view_param and (date_from_str or date_to_str)):
+    # 1. Determine view mode & parse period bounds cleanly
+    if view_param == 'payroll':
+        view_mode = 'payroll'
+    elif view_param == 'range' or (not view_param and (date_from_str or date_to_str)):
         view_mode = 'range'
-    else:
+    elif view_param == 'daily' or (not view_param and date_str):
         view_mode = 'daily'
+    else:
+        view_mode = 'payroll'
 
-    if view_mode == 'daily':
+    # Month bounds (always available for Payment Report switching & export)
+    month_hint = month_param or (
+        date_str[:7] if len(date_str) >= 7 else (date_from_str[:7] if len(date_from_str) >= 7 else None)
+    )
+    month_start, month_end, selected_month_key, selected_month_label, month_calendar_days = parse_month_bounds(
+        month_hint,
+        today=today,
+    )
+    this_month_key = today.strftime('%Y-%m')
+    prev_month_key = get_previous_month_key(this_month_key)
+    prev_nav_month_key = get_previous_month_key(selected_month_key)
+    next_nav_month_key = get_next_month_key(selected_month_key)
+
+    if view_mode == 'payroll':
+        target_date = today
+        start_date = month_start
+        end_date = month_end
+    elif view_mode == 'daily':
         if date_str:
             try:
                 target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -309,14 +346,15 @@ def attendance(request):
         start_date = target_date
         end_date = target_date
     else:
+        target_date = today
         if date_from_str:
             try:
                 start_date = datetime.strptime(date_from_str, '%Y-%m-%d').date()
             except ValueError:
                 messages.warning(request, f"Invalid 'From' date '{date_from_str}'. Expected format YYYY-MM-DD.")
-                start_date = today - timedelta(days=30)
+                start_date = month_start
         else:
-            start_date = today - timedelta(days=30)
+            start_date = month_start
 
         if date_to_str:
             try:
@@ -331,13 +369,16 @@ def attendance(request):
             messages.info(request, f"Reversed date range detected. Automatically adjusted from {end_date} to {start_date}.")
             start_date, end_date = end_date, start_date
 
-    # 2. Employee filter with validation & authorization
+    # 2. Employee filter with validation & authorization (Admins, Managers, and Accountants)
+    can_view_org_attendance = (
+        request.user.role in ATTENDANCE_ORG_ROLES or getattr(request.user, "is_superuser", False)
+    )
     employee_param = request.GET.get('employee', '').strip() or request.GET.get('employee_id', '').strip()
     employee_id = None
     if employee_param:
         if employee_param.isdigit():
             req_emp_id = int(employee_param)
-            if request.user.role not in MANAGEMENT and not getattr(request.user, "is_superuser", False):
+            if not can_view_org_attendance:
                 if req_emp_id != request.user.pk:
                     messages.error(request, "Access denied: You are only authorized to view your own attendance records.")
                     req_emp_id = request.user.pk
@@ -360,7 +401,7 @@ def attendance(request):
         else:
             messages.warning(request, f"Invalid employee ID '{employee_param}'.")
             employee_id = -1
-    elif request.user.role not in MANAGEMENT and not getattr(request.user, "is_superuser", False):
+    elif not can_view_org_attendance:
         employee_id = request.user.pk
 
     # 3. Branch filter with validation & authorization
@@ -386,12 +427,6 @@ def attendance(request):
             branch_id = branch_param
 
     # 4. Status filter validation
-    from .attendance_services import (
-        ATTENDANCE_STATUS_CHOICES,
-        get_attendance_records,
-        get_daily_summary_kpis,
-        get_monthly_totals_from_records,
-    )
     status_filter = request.GET.get('status', '').strip().upper()
     valid_status_codes = {c[0] for c in ATTENDANCE_STATUS_CHOICES} | {"ACTIVE", "ON_LEAVE"}
     if status_filter and status_filter not in valid_status_codes:
@@ -400,43 +435,80 @@ def attendance(request):
     # 5. Free-text search filter
     search_q = request.GET.get('q', '').strip()
 
-    # 6. Fetch authoritative calculated records
-    records = get_attendance_records(
-        user=request.user,
-        start_date=start_date,
-        end_date=end_date,
-        employee_id=employee_id,
-        branch_id=branch_id,
-        status_filter=status_filter if status_filter else None,
-        q=search_q if search_q else None,
-    )
-
-    # 7. Exports (Respect identical filters, stream formula-sanitized results)
+    # 6. Exports & Primary Data Fetch
     export_format = request.GET.get('export', '').strip().lower()
-    if export_format in {'csv', 'xlsx'}:
-        filename_base = f"attendance_{start_date.isoformat()}" if start_date == end_date else f"attendance_{start_date.isoformat()}_to_{end_date.isoformat()}"
-        if export_format == 'csv':
-            from .export_utils import export_attendance_csv
-            return export_attendance_csv(records, filename=f"{filename_base}.csv")
-        else:
+    valid_branch_id = branch_id if branch_id != "00000000-0000-0000-0000-000000000000" else None
+
+    if export_format in {'payroll_xlsx', 'payroll_csv'} or (view_mode == 'payroll' and export_format in {'xlsx', 'csv'}):
+        p_start = start_date if view_mode == 'range' else month_start
+        p_end = end_date if view_mode == 'range' else month_end
+        payroll_export_report = build_payroll_attendance_report(
+            user=request.user,
+            start_date=p_start,
+            end_date=p_end,
+            employee_id=employee_id,
+            branch_id=branch_id,
+            q=search_q if search_q else None,
+            only_needs_review=only_needs_review,
+        )
+        fname_base = (
+            f"attendance_payroll_{payroll_export_report.month_key}"
+            if payroll_export_report.is_full_month
+            else f"attendance_payroll_{p_start.isoformat()}_to_{p_end.isoformat()}"
+        )
+        if export_format in {'payroll_csv', 'csv'}:
+            from .export_utils import export_payroll_attendance_csv
+            return export_payroll_attendance_csv(payroll_export_report, filename=f"{fname_base}.csv")
+        from .export_utils import export_payroll_attendance_excel
+        return export_payroll_attendance_excel(payroll_export_report, filename=f"{fname_base}.xlsx")
+
+    payroll_report = None
+    records = []
+    kpis = None
+    monthly_totals = None
+
+    if view_mode == 'payroll':
+        payroll_report = build_payroll_attendance_report(
+            user=request.user,
+            start_date=month_start,
+            end_date=month_end,
+            employee_id=employee_id,
+            branch_id=branch_id,
+            q=search_q if search_q else None,
+            only_needs_review=only_needs_review,
+        )
+        records = payroll_report.daily_records
+    else:
+        records = get_attendance_records(
+            user=request.user,
+            start_date=start_date,
+            end_date=end_date,
+            employee_id=employee_id,
+            branch_id=branch_id,
+            status_filter=status_filter if status_filter else None,
+            q=search_q if search_q else None,
+        )
+
+        # Daily/Range exports preserve exact Attendance Records format
+        if export_format in {'csv', 'xlsx'}:
+            filename_base = f"attendance_{start_date.isoformat()}" if start_date == end_date else f"attendance_{start_date.isoformat()}_to_{end_date.isoformat()}"
+            if export_format == 'csv':
+                from .export_utils import export_attendance_csv
+                return export_attendance_csv(records, filename=f"{filename_base}.csv")
             from .export_utils import export_attendance_excel
             return export_attendance_excel(records, filename=f"{filename_base}.xlsx")
 
-    # 8. KPIs & Monthly Totals
-    kpis = None
-    monthly_totals = None
-    if view_mode == 'daily':
-        kpis = get_daily_summary_kpis(
-            user=request.user,
-            target_date=start_date,
-            branch_id=branch_id if branch_id != "00000000-0000-0000-0000-000000000000" else None,
-            employee_id=employee_id if employee_id and employee_id > 0 else None,
-        )
-    else:
-        monthly_totals = get_monthly_totals_from_records(records)
+        if view_mode == 'daily':
+            kpis = get_daily_summary_kpis(
+                user=request.user,
+                target_date=start_date,
+                branch_id=valid_branch_id,
+                employee_id=employee_id if employee_id and employee_id > 0 else None,
+            )
+        else:
+            monthly_totals = get_monthly_totals_from_records(records)
 
     # 8b. Employee Attendance Leaderboard
-    from .attendance_services import get_attendance_leaderboard
     leaderboard_period = request.GET.get('leaderboard_period', 'this_month').strip().lower()
     lb_date_from_str = request.GET.get('lb_date_from', '').strip()
     lb_date_to_str = request.GET.get('lb_date_to', '').strip()
@@ -454,12 +526,12 @@ def attendance(request):
         period=leaderboard_period,
         date_from=lb_date_from,
         date_to=lb_date_to,
-        branch_id=branch_id if branch_id != "00000000-0000-0000-0000-000000000000" else None,
+        branch_id=valid_branch_id,
         top_n=50,
     )
 
     # 9. Accessible employees and branches for filter dropdowns
-    if request.user.role in MANAGEMENT or getattr(request.user, "is_superuser", False):
+    if can_view_org_attendance:
         if request.user.role == User.Role.MANAGER:
             from apps.activity.models import EmployeeOfficeAssignment
             mgr_branch_ids = list(EmployeeOfficeAssignment.objects.filter(
@@ -483,17 +555,31 @@ def attendance(request):
     filter_params_dict.pop('export', None)
     filter_params_dict.pop('leaderboard_period', None)
     filter_params_dict['view'] = view_mode
-    if view_mode == 'daily':
+    if view_mode == 'payroll':
+        filter_params_dict['month'] = selected_month_key
+        filter_params_dict.pop('date', None)
+        filter_params_dict.pop('date_from', None)
+        filter_params_dict.pop('date_to', None)
+    elif view_mode == 'daily':
         filter_params_dict['date'] = start_date.strftime('%Y-%m-%d')
         filter_params_dict.pop('date_from', None)
         filter_params_dict.pop('date_to', None)
+        filter_params_dict.pop('month', None)
     else:
         filter_params_dict['date_from'] = start_date.strftime('%Y-%m-%d')
         filter_params_dict['date_to'] = end_date.strftime('%Y-%m-%d')
         filter_params_dict.pop('date', None)
+        filter_params_dict.pop('month', None)
 
     filter_params = filter_params_dict.urlencode()
     export_query_string = filter_params
+
+    payroll_qs_dict = request.GET.copy()
+    payroll_qs_dict.pop('page', None)
+    payroll_qs_dict.pop('export', None)
+    payroll_qs_dict.pop('leaderboard_period', None)
+    payroll_qs_dict['month'] = selected_month_key
+    payroll_export_query_string = payroll_qs_dict.urlencode()
 
     # 11. Pagination
     paginated_records = paginate(request, records)
@@ -510,59 +596,100 @@ def attendance(request):
         'attendance',
         page_obj=page_obj,
         records=page_obj,
+        payroll_report=payroll_report,
         kpis=kpis,
         monthly_totals=monthly_totals,
         view_mode=view_mode,
-        target_date=start_date,
-        selected_date_str=start_date.strftime('%Y-%m-%d'),
+        target_date=target_date,
+        selected_date_str=target_date.strftime('%Y-%m-%d'),
         selected_date_from_str=start_date.strftime('%Y-%m-%d'),
         selected_date_to_str=end_date.strftime('%Y-%m-%d'),
+        selected_month_key=selected_month_key,
+        selected_month_label=selected_month_label,
+        month_start_iso=month_start.isoformat(),
+        month_end_iso=month_end.isoformat(),
+        month_calendar_days=month_calendar_days,
+        this_month_key=this_month_key,
+        prev_month_key=prev_month_key,
+        prev_nav_month_key=prev_nav_month_key,
+        next_nav_month_key=next_nav_month_key,
+        only_needs_review=only_needs_review,
         selected_employee=employee_id if employee_id and employee_id > 0 else None,
         selected_employee_id=str(employee_id) if employee_id and employee_id > 0 else "",
-        selected_branch=branch_id if branch_id != "00000000-0000-0000-0000-000000000000" else None,
-        selected_branch_id=str(branch_id) if branch_id and branch_id != "00000000-0000-0000-0000-000000000000" else "",
+        selected_branch=valid_branch_id,
+        selected_branch_id=str(valid_branch_id) if valid_branch_id else "",
         selected_status=status_filter,
         status_choices=ATTENDANCE_STATUS_CHOICES,
+        payroll_matrix_codes=PAYROLL_MATRIX_CODES,
         all_branches=all_branches,
         all_employees=all_employees,
+        can_view_org_attendance=can_view_org_attendance,
         filter_params=filter_params,
         export_query_string=export_query_string,
+        payroll_export_query_string=payroll_export_query_string,
         search_q=search_q,
         pending_corrections_count=pending_corrections_count,
         attendance_leaderboard=attendance_leaderboard,
         leaderboard_period=leaderboard_period,
+        leaderboard_open=bool(request.GET.get('leaderboard_period')),
     )
 
 
 @workspace(employee=True)
 def employee_attendance_history(request, user_id):
+    from .attendance_services import (
+        ATTENDANCE_STATUS_CHOICES,
+        build_payroll_attendance_report,
+        get_attendance_records,
+        get_monthly_totals_from_records,
+        get_previous_month_key,
+        parse_month_bounds,
+    )
+
     target_employee = get_object_or_404(User, pk=user_id)
-    if request.user.pk != target_employee.pk and request.user.role not in MANAGEMENT and not getattr(request.user, "is_superuser", False):
+    can_view_org_attendance = (
+        request.user.role in ATTENDANCE_ORG_ROLES or getattr(request.user, "is_superuser", False)
+    )
+    if request.user.pk != target_employee.pk and not can_view_org_attendance:
         raise PermissionDenied
 
     today = timezone.localdate()
+    month_param = request.GET.get('month', '').strip()
     date_from_str = request.GET.get('date_from', '').strip()
     date_to_str = request.GET.get('date_to', '').strip()
     status_filter = request.GET.get('status', '').strip().upper()
     export_format = request.GET.get('export', '').strip().lower()
 
-    try:
-        start_date = datetime.strptime(date_from_str, '%Y-%m-%d').date() if date_from_str else (today - timedelta(days=30))
-    except ValueError:
-        start_date = today - timedelta(days=30)
-    try:
-        end_date = datetime.strptime(date_to_str, '%Y-%m-%d').date() if date_to_str else today
-    except ValueError:
-        end_date = today
+    this_month_key = today.strftime('%Y-%m')
+    prev_month_key = get_previous_month_key(this_month_key)
+
+    if month_param:
+        start_date, end_date, selected_month_key, selected_month_label, _ = parse_month_bounds(month_param, today=today)
+    elif date_from_str or date_to_str:
+        try:
+            start_date = datetime.strptime(date_from_str, '%Y-%m-%d').date() if date_from_str else today.replace(day=1)
+        except ValueError:
+            start_date = today.replace(day=1)
+        try:
+            end_date = datetime.strptime(date_to_str, '%Y-%m-%d').date() if date_to_str else today
+        except ValueError:
+            end_date = today
+        selected_month_key = start_date.strftime('%Y-%m')
+        selected_month_label = f"{start_date.strftime('%d %b %Y')} – {end_date.strftime('%d %b %Y')}"
+    else:
+        start_date, end_date, selected_month_key, selected_month_label, _ = parse_month_bounds(this_month_key, today=today)
 
     if end_date < start_date:
         start_date, end_date = end_date, start_date
 
-    from .attendance_services import (
-        ATTENDANCE_STATUS_CHOICES,
-        get_attendance_records,
-        get_monthly_totals_from_records,
+    emp_payroll_report = build_payroll_attendance_report(
+        user=request.user,
+        start_date=start_date,
+        end_date=end_date,
+        employee_id=target_employee.pk,
     )
+    employee_payroll_row = emp_payroll_report.rows[0] if emp_payroll_report.rows else None
+
     records = get_attendance_records(
         user=request.user,
         start_date=start_date,
@@ -571,14 +698,18 @@ def employee_attendance_history(request, user_id):
         status_filter=status_filter if status_filter else None,
     )
 
+    if export_format == 'payroll_xlsx':
+        from .export_utils import export_payroll_attendance_excel
+        fname = f"attendance_payroll_{target_employee.username}_{start_date.isoformat()}_to_{end_date.isoformat()}.xlsx"
+        return export_payroll_attendance_excel(emp_payroll_report, filename=fname)
+
     if export_format in {'csv', 'xlsx'}:
         filename_base = f"attendance_{target_employee.username}_{start_date.isoformat()}_to_{end_date.isoformat()}"
         if export_format == 'csv':
             from .export_utils import export_attendance_csv
             return export_attendance_csv(records, filename=f"{filename_base}.csv")
-        else:
-            from .export_utils import export_attendance_excel
-            return export_attendance_excel(records, filename=f"{filename_base}.xlsx")
+        from .export_utils import export_attendance_excel
+        return export_attendance_excel(records, filename=f"{filename_base}.xlsx")
 
     monthly_totals = get_monthly_totals_from_records(records)
 
@@ -606,10 +737,15 @@ def employee_attendance_history(request, user_id):
         primary_branch=primary_assignment.office if primary_assignment else None,
         records=records,
         monthly_totals=monthly_totals,
+        employee_payroll_row=employee_payroll_row,
         selected_date_from=start_date,
         selected_date_to=end_date,
         selected_date_from_str=start_date.isoformat(),
         selected_date_to_str=end_date.isoformat(),
+        selected_month_key=selected_month_key,
+        selected_month_label=selected_month_label,
+        this_month_key=this_month_key,
+        prev_month_key=prev_month_key,
         selected_status=status_filter,
         status_choices=ATTENDANCE_STATUS_CHOICES,
         export_query_string=export_query_string,
@@ -1610,8 +1746,59 @@ def payroll(request):
 
 @roles(FINANCE)
 def payroll_new(request, pk=None):
+    from .attendance_services import build_payroll_attendance_report, parse_month_bounds
+
     existing = get_object_or_404(Payroll, pk=pk) if pk else None
-    form = PayrollForm(request.POST or None, instance=existing)
+    initial = {}
+    subtitle = 'Record an already completed payment. This form does not transfer money.'
+
+    if existing is None and request.method == 'GET':
+        emp_param = request.GET.get('employee', '').strip()
+        month_param = request.GET.get('month', '').strip()
+        if emp_param.isdigit():
+            emp_obj = User.objects.filter(pk=int(emp_param)).first()
+            if emp_obj:
+                initial['employee'] = emp_obj.pk
+        if month_param:
+            try:
+                if len(month_param) == 7:
+                    m_start, _, _, _, _ = parse_month_bounds(month_param)
+                else:
+                    m_start = datetime.strptime(month_param, '%Y-%m-%d').date().replace(day=1)
+                initial['month'] = m_start.isoformat()
+            except ValueError:
+                pass
+        initial['payment_date'] = timezone.localdate().isoformat()
+        reason_param = request.GET.get('deduction_reason', '').strip()
+        if reason_param:
+            initial['deduction_reason'] = reason_param[:250]
+
+    # Attach attendance summary snapshot to subtitle when employee & month are known
+    snap_emp_id = existing.employee_id if existing else initial.get('employee')
+    snap_month_str = (
+        existing.month.strftime('%Y-%m')
+        if existing
+        else (str(initial.get('month', ''))[:7] if initial.get('month') else '')
+    )
+    if snap_emp_id and len(snap_month_str) == 7:
+        m_start, m_end, _, m_label, m_cal_days = parse_month_bounds(snap_month_str)
+        snap_report = build_payroll_attendance_report(
+            user=request.user,
+            start_date=m_start,
+            end_date=m_end,
+            employee_id=int(snap_emp_id),
+        )
+        if snap_report.rows:
+            r = snap_report.rows[0]
+            subtitle = (
+                f"{m_label} Attendance Summary for {r.employee_name}: "
+                f"Payable {r.payable_days_display} / {m_cal_days} days "
+                f"(Full: {r.present_full_days}, Half: {r.half_days}, Paid Off: {r.paid_off_days}, "
+                f"Absent: {r.absent_days}, Missing Out: {r.missing_checkout_days}, Net Hours: {r.total_net_hours}h). "
+                "Record an already completed payment; this form does not transfer money."
+            )
+
+    form = PayrollForm(request.POST or None, instance=existing, initial=initial if existing is None else None)
     if request.method == 'POST' and form.is_valid():
         payment = form.save(commit=False)
         payment.month = payment.month.replace(day=1)
@@ -1619,7 +1806,7 @@ def payroll_new(request, pk=None):
         payment.save()
         audit(request, 'PAYROLL', f'Recorded payroll #{payment.pk} for employee #{payment.employee_id}')
         return redirect('web:payroll')
-    return form_page(request, 'Record salary payment', form, 'payroll', subtitle='Record an already completed payment. This form does not transfer money.')
+    return form_page(request, 'Edit salary payment' if existing else 'Record salary payment', form, 'payroll', subtitle=subtitle)
 
 
 @require_POST
