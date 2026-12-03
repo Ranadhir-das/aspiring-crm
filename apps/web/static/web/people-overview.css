@@ -509,3 +509,61 @@
   text-decoration: underline;
 }
 
+.people-metrics-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1280px) {
+  .people-metrics-grid-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .people-metrics-grid-5 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.people-metric-icon.cyan { background: rgba(6, 182, 212, 0.14); color: #06b6d4; }
+.people-metric-icon.indigo { background: rgba(99, 102, 241, 0.14); color: #6366f1; }
+
+.people-metric-sub {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.people-pc-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.people-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}
+
+.people-rec-sub {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #6366f1;
+  text-decoration: none;
+}
+
+.people-rec-sub:hover {
+  text-decoration: underline;
+}
+
+.people-table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+

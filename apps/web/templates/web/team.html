@@ -4,7 +4,7 @@
 {% block breadcrumb %}Caller team{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/team-page.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'web/team-page.css' %}?v=2">
 
 <div class="team-page">
   <!-- Header -->
@@ -12,13 +12,15 @@
     <div>
       <div class="eyebrow">THE PEOPLE MAKING IT HAPPEN</div>
       <h1>Caller team<span class="accent">.</span></h1>
-      <p>Workload and all-time call activity across your caller team.</p>
+      <p>Live shift presence, assigned pipeline backlog, outgoing &amp; incoming calls, call recordings &amp; AI insights across all caller-capable members.</p>
     </div>
-    {% if request.user.is_staff %}
-    <div class="actions">
+    <div class="actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="button" href="{% url 'web:call-recordings' %}">🎙 Recordings ↗</a>
+      <a class="button" href="{% url 'web:performance' %}">Performance ↗</a>
+      {% if request.user.is_staff %}
       <a class="button" href="{% url 'admin:accounts_user_changelist' %}" target="_blank" rel="noopener">Manage accounts ↗</a>
+      {% endif %}
     </div>
-    {% endif %}
   </div>
 
   <!-- Filter Card Toolbar -->
@@ -58,46 +60,44 @@
   <div class="team-metrics-grid">
     <div class="team-metric-card">
       <div class="team-metric-header">
-        <span>Total Callers</span>
+        <span>Callers &amp; On Shift</span>
         <span class="team-metric-icon blue">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         </span>
       </div>
-      <div class="team-metric-value">{{ total_callers }}</div>
-      <div class="team-metric-label">Registered caller accounts</div>
+      <div class="team-metric-value">{{ total_callers }} <small class="team-metric-subval">({{ online_now|default:0 }} on shift)</small></div>
+      <div class="team-metric-label">{{ active_callers }} active caller-capable accounts</div>
     </div>
 
     <div class="team-metric-card">
       <div class="team-metric-header">
-        <span>Active Callers</span>
-        <span class="team-metric-icon green">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-        </span>
-      </div>
-      <div class="team-metric-value">{{ active_callers }}</div>
-      <div class="team-metric-label">Available for work</div>
-    </div>
-
-    <div class="team-metric-card">
-      <div class="team-metric-header">
-        <span>Assigned Leads</span>
+        <span>Assigned / Pending Leads</span>
         <span class="team-metric-icon purple">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
         </span>
       </div>
       <div class="team-metric-value">{{ total_assigned_leads }}</div>
-      <div class="team-metric-label">Assigned pipeline leads</div>
+      <div class="team-metric-label">{{ total_pending_leads|default:0 }} pending to dial</div>
     </div>
 
     <div class="team-metric-card">
       <div class="team-metric-header">
-        <span>Calls Logged</span>
+        <span>Calls (Out / In)</span>
         <span class="team-metric-icon amber">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         </span>
       </div>
       <div class="team-metric-value">{{ total_calls }}</div>
-      <div class="team-metric-label">All-time calls recorded</div>
+      <div class="team-metric-label">↗ Out {{ total_outbound_calls|default:0 }} · ↙ In {{ total_inbound_calls|default:0 }}</div>
+    </div>
+
+    <div class="team-metric-card">
+      <div class="team-metric-header">
+        <span>Recordings &amp; AI</span>
+        <span class="team-metric-icon green">🎙</span>
+      </div>
+      <div class="team-metric-value">{{ total_recordings|default:0 }}</div>
+      <div class="team-metric-label">✨ {{ total_ai_recordings|default:0 }} AI analyzed recordings</div>
     </div>
   </div>
 
@@ -108,15 +108,18 @@
       <span class="badge">{{ records.paginator.count|default:records|length }} member{{ records.paginator.count|default:records|length|pluralize }}</span>
     </div>
 
-    <div class="team-table-scroll">
+    <div class="team-table-scroll" tabindex="0" role="region" aria-label="Caller Team Activity">
       <table class="team-table">
         <thead>
           <tr>
             <th>Team member</th>
-            <th>Assigned leads</th>
-            <th>Interested leads</th>
-            <th>Calls recorded</th>
-            <th>Account status</th>
+            <th>Today's Shift &amp; PC</th>
+            <th>Leads / Pending</th>
+            <th>Interested / Hot</th>
+            <th>Calls (Out / In)</th>
+            <th>Recordings (AI)</th>
+            <th>Admissions</th>
+            <th>Account</th>
             <th style="text-align: right;">Actions</th>
           </tr>
         </thead>
@@ -128,13 +131,41 @@
                 <span class="team-avatar">{{ caller|user_name|first|upper }}</span>
                 <div class="team-person-info">
                   <span class="team-person-name">{% employee_link caller %}</span>
-                  <span class="team-person-email">{{ caller.email|default:caller.username }}</span>
+                  <span class="team-person-email">{{ caller.email|default:caller.username }}{% if caller.branch_name %} · {{ caller.branch_name }}{% endif %}{% if caller.role != 'CALLER' %} · {{ caller.get_role_display }}{% endif %}</span>
                 </div>
               </div>
             </td>
-            <td><strong>{{ caller.lead_count }}</strong></td>
-            <td><span class="pill mint">{{ caller.interested_count }}</span></td>
-            <td><strong class="accent">{{ caller.call_count }}</strong></td>
+            <td>
+              <span class="team-shift-pill {% if caller.is_on_shift %}online{% else %}offline{% endif %}">
+                <span class="team-shift-dot"></span>{{ caller.shift_status_label|default:"Off Duty" }}
+              </span>
+              <span class="team-cell-sub">
+                Today: {{ caller.today_calls|default:0 }} calls{% if caller.pc_online %} · 🖥 PC Online{% endif %}
+              </span>
+            </td>
+            <td>
+              <strong>{{ caller.lead_count }}</strong>
+              <span class="team-cell-sub">{{ caller.pending_lead_count|default:0 }} pending</span>
+            </td>
+            <td>
+              <span class="pill mint">{{ caller.interested_count }}</span>
+              {% if caller.hot_lead_count %}
+              <span class="team-cell-sub">🔥 {{ caller.hot_lead_count }} hot</span>
+              {% endif %}
+            </td>
+            <td>
+              <strong class="accent">{{ caller.call_count }}</strong>
+              <span class="team-cell-sub">↗{{ caller.outbound_call_count|default:0 }} · ↙{{ caller.inbound_call_count|default:0 }}</span>
+            </td>
+            <td>
+              <a class="team-action-link" href="{% url 'web:call-recordings' %}?caller={{ caller.pk }}" title="Listen to {{ caller|user_name }}'s recordings">
+                <strong>{{ caller.recording_count|default:0 }}</strong> ↗
+              </a>
+              {% if caller.ai_recording_count %}
+              <span class="team-cell-sub team-ai-sub">✨ {{ caller.ai_recording_count }} AI</span>
+              {% endif %}
+            </td>
+            <td><span class="pill emerald">{{ caller.admission_count|default:0 }}</span></td>
             <td>
               <span class="team-status-badge {% if caller.is_active %}active{% else %}inactive{% endif %}">
                 {% if caller.is_active %}Active{% else %}Inactive{% endif %}
@@ -142,14 +173,15 @@
             </td>
             <td style="text-align: right;">
               <div class="team-row-actions" style="justify-content: flex-end;">
-                <a class="team-action-link" href="{% url 'web:leads' %}?owner={{ caller.pk }}">View leads ↗</a>
-                <a class="team-action-link" href="{% url 'web:caller-detail' caller.pk %}">Activity ↗</a>
+                <a class="team-action-link" href="{% url 'web:leads' %}?owner={{ caller.pk }}">Leads ↗</a>
+                <a class="team-action-link" href="{% url 'web:call-recordings' %}?caller={{ caller.pk }}">Recordings ↗</a>
+                <a class="team-action-link" href="{% url 'web:caller-detail' caller.pk %}">Profile ↗</a>
               </div>
             </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">
+            <td colspan="9" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">
               No caller accounts found matching the current filter.
             </td>
           </tr>

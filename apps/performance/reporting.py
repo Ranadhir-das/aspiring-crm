@@ -68,10 +68,33 @@ def calendar_points(entries):
 
 
 def metrics(caller, window):
+    from apps.calls.models import CallRecording
+    from apps.leads.models import Admission, Counselling, WhatsAppActivity
+    from apps.leads.apostille import Apostille
+    from apps.leads.counselor import AdmissionRequest
+    from apps.messaging.models import MessageLog
+
     calls = between(Call.objects.filter(caller=caller), 'started_at', window)
     entries = between(PointsEntry.objects.filter(caller=caller), 'occurred_at', window)
-    stats = calls.aggregate(calls=Count('pk'), connected_calls=Count('pk', filter=connected_q()), talk_time=Sum('duration_seconds', filter=connected_q()), avg_duration=Avg('duration_seconds', filter=connected_q()))
+    stats = calls.aggregate(
+        calls=Count('pk'),
+        outbound_calls=Count('pk', filter=Q(direction=Call.Direction.OUTBOUND)),
+        inbound_calls=Count('pk', filter=Q(direction=Call.Direction.INBOUND)),
+        external_calls=Count('pk', filter=Q(lead__isnull=True)),
+        connected_calls=Count('pk', filter=connected_q()),
+        talk_time=Sum('duration_seconds', filter=connected_q()),
+        avg_duration=Avg('duration_seconds', filter=connected_q()),
+        recordings_count=Count('pk', filter=Q(recording__isnull=False)),
+        ai_analyzed_recordings=Count(
+            'pk',
+            filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+        ),
+    )
     stats = {key: round(value or 0) for key, value in stats.items()}
+    total_calls_val = stats['calls']
+    stats['connection_rate_pct'] = round(stats['connected_calls'] / total_calls_val * 100, 1) if total_calls_val else 0.0
+    stats['recording_coverage_pct'] = round(stats['recordings_count'] / total_calls_val * 100, 1) if total_calls_val else 0.0
+
     stats.update(point_totals(entries))
     stats['own_course_conversions'] = calls.filter(outcome='INTERESTED', course_classification='OWN').values('lead_id').distinct().count()
     stats['other_course_conversions'] = calls.filter(outcome='INTERESTED', course_classification='OTHER').values('lead_id').distinct().count()
@@ -79,22 +102,52 @@ def metrics(caller, window):
     stats.update(calendar_points(PointsEntry.objects.filter(caller=caller)))
     events = dict(entries.order_by().values('event').annotate(n=Count('pk')).values_list('event', 'n'))
     call_outcomes = dict(calls.order_by().values('outcome').annotate(n=Count('pk')).values_list('outcome', 'n'))
-    from apps.leads.models import Admission
+
     window_end_date = (window.end - timedelta(microseconds=1)).date()
     admissions_count = Admission.objects.filter(caller=caller).filter(
         Q(created_at__gte=window.start, created_at__lt=window.end) |
         Q(admission_date__gte=window.start.date(), admission_date__lte=window_end_date)
     ).count()
+    counsellings_count = Counselling.objects.filter(
+        caller=caller, conducted_at__gte=window.start, conducted_at__lt=window.end
+    ).count()
+    apostilles_count = Apostille.objects.filter(
+        caller=caller, created_at__gte=window.start, created_at__lt=window.end
+    ).count()
+    admission_requests_count = AdmissionRequest.objects.filter(
+        counselor=caller, created_at__gte=window.start, created_at__lt=window.end
+    ).count()
+
+    wa_activity_count = WhatsAppActivity.objects.filter(
+        user=caller, created_at__gte=window.start, created_at__lt=window.end
+    ).count()
+    msg_qs = MessageLog.objects.filter(
+        sent_by=caller, created_at__gte=window.start, created_at__lt=window.end
+    )
+    msg_wa_count = msg_qs.filter(channel=MessageLog.Channel.WHATSAPP).count()
+    msg_email_count = msg_qs.filter(channel=MessageLog.Channel.EMAIL).count()
+    whatsapp_sent = wa_activity_count + msg_wa_count
+
     conversions = max(admissions_count, call_outcomes.get('ADMISSION_DONE', 0), events.get('ADMISSION', 0))
     interested = max(call_outcomes.get('INTERESTED', 0), events.get('INTERESTED', 0))
     not_interested = call_outcomes.get('NOT_INTERESTED', 0)
     applications = max(events.get('APPLICATION', 0), conversions)
 
-    stats.update(interested=interested, not_interested=not_interested, applications=applications, conversions=conversions,
-                 counselling=events.get('COUNSELLING', 0),
-                 completed_followups=events.get('FOLLOWUP_COMPLETED', 0) or between(FollowUp.objects.filter(caller=caller, status='COMPLETED'), 'updated_at', window).count(),
-                 missed_followups=events.get('MISSED_FOLLOWUP', 0) or between(FollowUp.objects.filter(caller=caller, status='PENDING', scheduled_at__lt=timezone.now()), 'scheduled_at', window).count(),
-                 followups=between(FollowUp.objects.filter(caller=caller), 'scheduled_at', window).count())
+    stats.update(
+        interested=interested,
+        not_interested=not_interested,
+        applications=applications,
+        conversions=conversions,
+        counselling=max(events.get('COUNSELLING', 0), counsellings_count),
+        apostilles=apostilles_count,
+        admission_requests=admission_requests_count,
+        whatsapp_sent=whatsapp_sent,
+        emails_sent=msg_email_count,
+        messages_sent=whatsapp_sent + msg_email_count,
+        completed_followups=events.get('FOLLOWUP_COMPLETED', 0) or between(FollowUp.objects.filter(caller=caller, status='COMPLETED'), 'updated_at', window).count(),
+        missed_followups=events.get('MISSED_FOLLOWUP', 0) or between(FollowUp.objects.filter(caller=caller, status='PENDING', scheduled_at__lt=timezone.now()), 'scheduled_at', window).count(),
+        followups=between(FollowUp.objects.filter(caller=caller), 'scheduled_at', window).count(),
+    )
     return stats
 
 

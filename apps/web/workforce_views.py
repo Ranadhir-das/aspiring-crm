@@ -108,15 +108,97 @@ def register(request):
 
 @workspace(employee=True)
 def employee_home(request):
+    from apps.accounts.capabilities import is_caller_capable
+    from apps.activity.models import DesktopDailySummary, DesktopDevice, EmployeeOfficeAssignment, WorkSession
+    from apps.calls.models import CallRecording
+    from .attendance_services import (
+        build_payroll_attendance_report,
+        get_attendance_records,
+        parse_month_bounds,
+    )
+
     today = timezone.localdate()
-    return page(request, 'employee_home', 'employee-home',
+    now = timezone.now()
+    tz = timezone.get_current_timezone()
+    today_start = timezone.make_aware(datetime.combine(today, time.min), tz)
+
+    att_records = get_attendance_records(
+        user=request.user, start_date=today, end_date=today, employee_id=request.user.pk, now=now
+    )
+    today_att_record = att_records[0] if att_records else None
+    active_shift = WorkSession.objects.filter(user=request.user, date=today).order_by('-started_at').first()
+
+    month_start, month_end, month_key, month_label, month_calendar_days = parse_month_bounds(None, today=today)
+    payroll_report = build_payroll_attendance_report(
+        user=request.user, start_date=month_start, end_date=month_end, employee_id=request.user.pk, now=now
+    )
+    monthly_payroll = payroll_report.rows[0] if payroll_report.rows else None
+
+    pc_today = DesktopDailySummary.objects.filter(user=request.user, date=today).first()
+    pc_sec = pc_today.total_active_seconds if pc_today else 0
+    pc_active_display = (
+        f"{pc_sec // 3600}h {(pc_sec % 3600) // 60}m"
+        if pc_sec >= 3600 else (f"{pc_sec // 60}m" if pc_sec >= 60 else ('0m' if pc_sec == 0 else f"{pc_sec}s"))
+    )
+    pc_online = DesktopDevice.objects.filter(
+        user=request.user,
+        is_active=True,
+        is_revoked=False,
+        last_seen_at__gte=now - timedelta(minutes=5),
+    ).exists()
+    primary_office_assign = EmployeeOfficeAssignment.objects.filter(
+        user=request.user, is_active=True
+    ).select_related('office').order_by('-is_primary', 'office__name').first()
+
+    caller_capable = is_caller_capable(request.user)
+    today_call_stats = None
+    if caller_capable:
+        agg = Call.objects.filter(caller=request.user, started_at__gte=today_start).aggregate(
+            total=Count('id'),
+            outbound=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+            inbound=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+            recordings=Count('id', filter=Q(recording__isnull=False)),
+            ai_analyzed=Count(
+                'id',
+                filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+            ),
+        )
+        today_call_stats = {k: (v or 0) for k, v in agg.items()}
+
+    today_work_report_submitted = WorkReport.objects.filter(employee=request.user, date=today).exists()
+
+    return page(
+        request,
+        'employee_home',
+        'employee-home',
+        today=today,
         attendance=Attendance.objects.filter(employee=request.user, date=today).first(),
+        today_att_record=today_att_record,
+        active_shift=active_shift,
+        monthly_payroll=monthly_payroll,
+        month_key=month_key,
+        month_label=month_label,
+        month_calendar_days=month_calendar_days,
+        pc_active_seconds=pc_sec,
+        pc_active_display=pc_active_display,
+        pc_online=pc_online,
+        primary_branch=primary_office_assign.office.name if primary_office_assign else '',
+        is_caller_capable=caller_capable,
+        today_call_stats=today_call_stats,
+        today_work_report_submitted=today_work_report_submitted,
         leave_counts=LeaveRequest.objects.filter(employee=request.user).values('status').annotate(count=Count('id')),
         projects=Project.objects.filter(employee=request.user).exclude(status='COMPLETED').order_by('due_date')[:8],
         recent_reports=WorkReport.objects.filter(employee=request.user).defer('photo').order_by('-date')[:5],
-        reminders=FollowUp.objects.filter(caller=request.user, lead__assigned_caller=request.user, status='PENDING',
-            scheduled_at__lte=timezone.now()+timedelta(days=1)).filter(Q(lead__qualification__isnull=True) | Q(lead__qualification__reminder_enabled=True)).select_related('lead').order_by('scheduled_at')[:10],
-        next_holidays=Holiday.objects.filter(date__gte=today).order_by('date')[:4])
+        reminders=FollowUp.objects.filter(
+            caller=request.user,
+            lead__assigned_caller=request.user,
+            status='PENDING',
+            scheduled_at__lte=timezone.now() + timedelta(days=1),
+        ).filter(
+            Q(lead__qualification__isnull=True) | Q(lead__qualification__reminder_enabled=True)
+        ).select_related('lead').order_by('scheduled_at')[:10],
+        next_holidays=Holiday.objects.filter(date__gte=today).order_by('date')[:4],
+    )
 
 
 @workspace(management=True)
@@ -2056,20 +2138,86 @@ def distribute(request):
 
 @workspace(management=True)
 def people_overview(request):
+    from apps.accounts.capabilities import is_caller_capable
+    from apps.activity.models import DesktopDailySummary, DesktopDevice, EmployeeOfficeAssignment, WorkSession
+    from apps.calls.models import CallRecording
+    from .attendance_services import get_attendance_records
+
     today = timezone.localdate()
-    all_employees = User.objects.filter(is_active=True).order_by('first_name', 'username')
+    now = timezone.now()
+    tz = timezone.get_current_timezone()
+    today_start = timezone.make_aware(datetime.combine(today, time.min), tz)
+
+    all_employees = list(User.objects.filter(is_active=True).order_by('first_name', 'username'))
+    emp_ids = [e.pk for e in all_employees]
+
     attendance_map = {r.employee_id: r for r in Attendance.objects.filter(date=today)}
     on_leave = set(LeaveRequest.objects.filter(status='APPROVED', start_date__lte=today, end_date__gte=today).values_list('employee_id', flat=True))
     holiday = Holiday.objects.filter(date=today).first()
+
+    # Authoritative today attendance & shifts (WorkSession + Attendance unified)
+    att_day_map = {
+        rec.employee_id: rec
+        for rec in get_attendance_records(user=request.user, start_date=today, end_date=today, now=now)
+    }
+    ws_today_map = {}
+    for ws in WorkSession.objects.filter(user_id__in=emp_ids, date=today).order_by('-started_at'):
+        ws_today_map.setdefault(ws.user_id, ws)
+
+    office_map = {}
+    for oa in EmployeeOfficeAssignment.objects.filter(user_id__in=emp_ids, is_active=True).select_related('office').order_by('-is_primary', 'office__name'):
+        office_map.setdefault(oa.user_id, oa.office.name)
+
+    pc_online_ids = set(
+        DesktopDevice.objects.filter(
+            user_id__in=emp_ids,
+            is_active=True,
+            is_revoked=False,
+            last_seen_at__gte=now - timedelta(minutes=5),
+        ).values_list('user_id', flat=True)
+    )
+    pc_today_map = {
+        s.user_id: s.total_active_seconds
+        for s in DesktopDailySummary.objects.filter(user_id__in=emp_ids, date=today)
+    }
+    today_calls_map = {
+        r['caller_id']: r
+        for r in Call.objects.filter(caller_id__in=emp_ids, started_at__gte=today_start)
+        .values('caller_id')
+        .annotate(
+            total=Count('id'),
+            outbound=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+            inbound=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+            recordings=Count('id', filter=Q(recording__isnull=False)),
+            ai_recordings=Count(
+                'id',
+                filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+            ),
+        )
+    }
+    work_report_ids = set(
+        WorkReport.objects.filter(employee_id__in=emp_ids, date=today).values_list('employee_id', flat=True)
+    )
 
     all_rows = []
     summary = {'PRESENT': 0, 'WFH': 0, 'LEAVE': 0, 'WEEK_OFF': 0, 'HOLIDAY': 0, 'NOT_MARKED': 0}
 
     for employee in all_employees:
         record = attendance_map.get(employee.pk)
+        att_day = att_day_map.get(employee.pk)
+        ws = ws_today_map.get(employee.pk)
+
         if record:
             status_code = record.status
             status_label = record.get_status_display()
+        elif ws:
+            status_code = 'PRESENT'
+            if ws.status == WorkSession.Status.ACTIVE:
+                status_label = 'Active Shift'
+            elif ws.status == WorkSession.Status.PAUSED:
+                status_label = 'On Break'
+            else:
+                status_label = att_day.status_label if att_day else 'Present (Shift)'
         elif employee.pk in on_leave:
             status_code = 'LEAVE'
             status_label = 'On Leave'
@@ -2082,20 +2230,45 @@ def people_overview(request):
 
         summary[status_code] = summary.get(status_code, 0) + 1
 
+        checked_in = (att_day.first_start_dt if att_day and att_day.first_start_dt else (record.checked_in if record else None))
+        checked_out = (att_day.final_end_dt if att_day and att_day.final_end_dt else (record.checked_out if record else None))
+        net_work_formatted = att_day.net_work_formatted if att_day and att_day.net_work_seconds else (
+            f"{record.hours}h" if record and record.hours else ''
+        )
+        is_late = bool(record.is_late if record else False)
+        pc_sec = pc_today_map.get(employee.pk, 0) or 0
+        pc_active_display = (
+            f"{pc_sec // 3600}h {(pc_sec % 3600) // 60}m"
+            if pc_sec >= 3600 else (f"{pc_sec // 60}m" if pc_sec >= 60 else '')
+        )
+        c_row = today_calls_map.get(employee.pk, {})
+
         all_rows.append({
             'employee': employee,
             'role': employee.role,
             'role_display': employee.get_role_display(),
             'designation': employee.designation or ('Admission Counselor' if employee.role == User.Role.CALLER else employee.get_role_display()),
+            'branch': office_map.get(employee.pk, ''),
             'status_code': status_code,
             'status_label': status_label,
+            'is_active_shift': bool(ws and ws.status in (WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED)),
             'record': record,
-            'checked_in': record.checked_in if record else None,
-            'checked_out': record.checked_out if record else None,
-            'hours': record.hours if record else 0,
-            'is_late': record.is_late if record else False,
+            'checked_in': checked_in,
+            'checked_out': checked_out,
+            'hours': record.hours if record else (round(att_day.net_work_seconds / 3600, 1) if att_day and att_day.net_work_seconds else 0),
+            'net_work_formatted': net_work_formatted,
+            'is_late': is_late,
             'remark': record.login_remark if record else '',
-            'is_caller': employee.role == User.Role.CALLER,
+            'is_caller': is_caller_capable(employee),
+            'pc_online': employee.pk in pc_online_ids,
+            'pc_active_seconds': pc_sec,
+            'pc_active_display': pc_active_display,
+            'today_calls': c_row.get('total', 0),
+            'today_outbound': c_row.get('outbound', 0),
+            'today_inbound': c_row.get('inbound', 0),
+            'today_recordings': c_row.get('recordings', 0),
+            'today_ai_recordings': c_row.get('ai_recordings', 0),
+            'work_report_done': employee.pk in work_report_ids,
         })
 
     q = request.GET.get('q', '').strip().lower()
@@ -2110,6 +2283,7 @@ def people_overview(request):
             or q in (r['employee'].username or '').lower()
             or q in (r['employee'].email or '').lower()
             or q in (r['designation'] or '').lower()
+            or q in (r['branch'] or '').lower()
         ]
 
     if selected_status:
@@ -2124,9 +2298,15 @@ def people_overview(request):
     on_duty = summary.get('PRESENT', 0) + summary.get('WFH', 0)
     on_leave_count = summary.get('LEAVE', 0)
     not_marked_count = summary.get('NOT_MARKED', 0)
+    pc_online_count = len(pc_online_ids)
+    today_total_calls = sum(r['today_calls'] for r in all_rows)
+    today_inbound_calls = sum(r['today_inbound'] for r in all_rows)
+    today_recordings = sum(r['today_recordings'] for r in all_rows)
+    work_reports_today_count = len(work_report_ids)
 
     pending_approvals = User.objects.filter(is_active=False).count()
     pending_leaves = LeaveRequest.objects.filter(status='PENDING').count()
+    pending_corrections = AttendanceCorrectionRequest.objects.filter(status='PENDING').count()
 
     roles_list = sorted(list({e.role for e in all_employees if e.role}))
 
@@ -2139,11 +2319,17 @@ def people_overview(request):
         on_duty=on_duty,
         on_leave_count=on_leave_count,
         not_marked_count=not_marked_count,
+        pc_online_count=pc_online_count,
+        today_total_calls=today_total_calls,
+        today_inbound_calls=today_inbound_calls,
+        today_recordings=today_recordings,
+        work_reports_today_count=work_reports_today_count,
         summary=summary,
         today=today,
         holiday=holiday,
         pending_approvals=pending_approvals,
         pending_leaves=pending_leaves,
+        pending_corrections=pending_corrections,
         search_query=request.GET.get('q', '').strip(),
         selected_status=selected_status,
         selected_role=selected_role,
@@ -2154,13 +2340,39 @@ def people_overview(request):
 
 @roles(FINANCE)
 def finance_overview(request):
+    from apps.leads.models import Admission
+
     today = timezone.localdate()
-    receipts = Payment.objects.filter(date=today).aggregate(n=Sum('amount'))['n'] or 0
-    expenses_total = Expense.objects.filter(date=today, voided=False).aggregate(n=Sum('amount'))['n'] or 0
-    payroll_total = Payroll.objects.filter(payment_date=today).aggregate(n=Sum('amount'))['n'] or 0
-    return table_page(request, 'Finance overview', 'finance', ['Record type', 'Today', 'Open'], [
-        {'cells': ['Received payments', receipts, ''], 'url': reverse('web:invoices'), 'label': 'Invoices & payments'},
-        {'cells': ['Expenses', expenses_total, ''], 'url': reverse('web:expenses'), 'label': 'Expenses'},
-        {'cells': ['Salary payments', payroll_total, ''], 'url': reverse('web:payroll'), 'label': 'Salary records'},
-        {'cells': ['Payroll queries', '', PayrollQuery.objects.filter(resolved_at__isnull=True).count()], 'url': reverse('web:payroll'), 'label': 'Review queries'},
-    ], subtitle='Recorded finance activity. This workspace does not initiate bank transfers.')
+    month_start = today.replace(day=1)
+
+    receipts_today = Payment.objects.filter(date=today).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+    receipts_month = Payment.objects.filter(date__gte=month_start, date__lte=today).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+
+    admission_fees_today = Admission.objects.filter(admission_date=today).aggregate(n=Sum('fees'))['n'] or Decimal('0')
+    admission_fees_month = Admission.objects.filter(admission_date__gte=month_start, admission_date__lte=today).aggregate(n=Sum('fees'))['n'] or Decimal('0')
+
+    expenses_today = Expense.objects.filter(date=today, voided=False).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+    expenses_month = Expense.objects.filter(date__gte=month_start, date__lte=today, voided=False).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+
+    payroll_today = Payroll.objects.filter(payment_date=today).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+    payroll_month = Payroll.objects.filter(payment_date__gte=month_start, payment_date__lte=today).aggregate(n=Sum('amount'))['n'] or Decimal('0')
+
+    open_payroll_queries = PayrollQuery.objects.filter(resolved_at__isnull=True).count()
+    active_staff_count = User.objects.filter(is_active=True).count()
+    pending_attendance_corrections = AttendanceCorrectionRequest.objects.filter(status='PENDING').count()
+
+    return table_page(
+        request,
+        'Finance overview',
+        'finance',
+        ['Record type', 'Today', f'{today.strftime("%b %Y")} (MTD)', 'Open / Action'],
+        [
+            {'cells': ['Invoice receipts', f'₹{receipts_today:,.2f}', f'₹{receipts_month:,.2f}', ''], 'url': reverse('web:invoices'), 'label': 'Invoices & payments'},
+            {'cells': ['Recorded admission fees', f'₹{admission_fees_today:,.2f}', f'₹{admission_fees_month:,.2f}', ''], 'url': reverse('web:admissions'), 'label': 'Admissions'},
+            {'cells': ['Expenses', f'₹{expenses_today:,.2f}', f'₹{expenses_month:,.2f}', ''], 'url': reverse('web:expenses'), 'label': 'Expenses'},
+            {'cells': ['Salary payments', f'₹{payroll_today:,.2f}', f'₹{payroll_month:,.2f}', ''], 'url': reverse('web:payroll'), 'label': 'Salary records'},
+            {'cells': ['Attendance payment sheet', f'{active_staff_count} active staff', today.strftime('%B %Y'), f'{pending_attendance_corrections} pending correction{"s" if pending_attendance_corrections != 1 else ""}'], 'url': f"{reverse('web:attendance')}?view=payroll", 'label': 'Payment attendance'},
+            {'cells': ['Payroll queries', '—', '—', f'{open_payroll_queries} open'], 'url': reverse('web:payroll'), 'label': 'Review queries'},
+        ],
+        subtitle='Recorded finance, admission fees, and monthly payment attendance summary. This workspace does not initiate bank transfers.',
+    )

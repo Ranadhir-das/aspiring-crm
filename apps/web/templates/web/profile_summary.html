@@ -9,7 +9,7 @@
     <div class="caller-avatar-huge">{{ caller|user_name|first|upper }}</div>
     <div class="caller-profile-text">
       <div class="caller-profile-eyebrow">
-        <span class="status-dot {% if latest_session.online %}green{% else %}blue{% endif %}"></span>
+        <span class="status-dot {% if latest_session.online or employee_upgrades.active_shift %}green{% else %}blue{% endif %}"></span>
         <span>{{ caller.get_role_display|upper }}</span>
       </div>
       <h1>
@@ -20,6 +20,14 @@
       </h1>
       <div class="caller-meta-row">
         <span>{{ caller.email|default:caller.username }}</span>
+        {% if caller.designation %}
+        <span>·</span>
+        <span>{{ caller.designation }}</span>
+        {% endif %}
+        {% if employee_upgrades.primary_branch %}
+        <span>·</span>
+        <span>📍 {{ employee_upgrades.primary_branch.name }}</span>
+        {% endif %}
         <span>·</span>
         <span>Manager: {% employee_link caller.manager %}</span>
         <span>·</span>
@@ -29,9 +37,22 @@
   </div>
 
   <div class="caller-profile-stats">
-    <span class="pill {% if latest_session.online %}mint{% else %}violet{% endif %}" style="padding:6px 14px;font-size:0.8rem;font-weight:700">
-      {% if latest_session.online %}● ONLINE{% else %}○ OFFLINE{% endif %}
-    </span>
+    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
+      <span class="pill {% if latest_session.online or employee_upgrades.active_shift %}mint{% else %}violet{% endif %}" style="padding:6px 14px;font-size:0.8rem;font-weight:700">
+        {% if employee_upgrades.active_shift %}
+          ● {{ employee_upgrades.active_shift.get_status_display|upper }} SHIFT
+        {% elif latest_session.online %}
+          ● ONLINE
+        {% else %}
+          ○ OFFLINE
+        {% endif %}
+      </span>
+      {% if employee_upgrades.desktop_online_device %}
+      <span class="pill blue" style="padding:4px 10px;font-size:0.72rem;font-weight:700" title="Desktop tracker active on {{ employee_upgrades.desktop_online_device.machine_name }}">
+        🖥 PC Online · {{ employee_upgrades.desktop_online_device.machine_name }}
+      </span>
+      {% endif %}
+    </div>
     <div class="caller-points-box" title="Current lifetime balance and selected window points">
       <span style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Current Points Balance</span>
       <div class="caller-points-val" style="color:var(--accent,#38bdf8);">{{ stats.lifetime_points }}</div>
@@ -42,65 +63,76 @@
       </div>
     </div>
   </div>
-  <!-- Quick Call Metrics Summary Strip in Hero -->
+  <!-- Quick Call & Upgraded Metrics Summary Strip in Hero -->
   <div class="caller-hero-telemetry-strip">
     <div class="hero-call-item">
       <span class="hero-call-dot blue"></span>
       <span class="hero-call-lbl">Calls:</span>
       <strong>{{ stats.calls }}</strong>
+      <span class="hero-call-sub">(↗{{ stats.outbound_calls|default:0 }} · ↙{{ stats.inbound_calls|default:0 }})</span>
     </div>
     <div class="hero-call-divider">·</div>
     <div class="hero-call-item">
       <span class="hero-call-dot emerald"></span>
       <span class="hero-call-lbl">Connected:</span>
       <strong>{{ stats.connected_calls }}</strong>
-      <span class="hero-call-rate">({% if stats.calls %}{% widthratio stats.connected_calls stats.calls 100 %}%{% else %}0%{% endif %})</span>
+      <span class="hero-call-rate">({{ stats.connection_rate_pct|default:0 }}%)</span>
+    </div>
+    <div class="hero-call-divider">·</div>
+    <div class="hero-call-item">
+      <span class="hero-call-dot indigo"></span>
+      <span class="hero-call-lbl">Recordings:</span>
+      <strong>{{ stats.recordings_count|default:0 }}</strong>
+      <span class="hero-call-sub">(✨ {{ stats.ai_analyzed_recordings|default:0 }} AI)</span>
     </div>
     <div class="hero-call-divider">·</div>
     <div class="hero-call-item">
       <span class="hero-call-dot cyan"></span>
       <span class="hero-call-lbl">Talk Time:</span>
       <strong>{{ stats.talk_time|duration }}</strong>
+      <span class="hero-call-sub">(Avg {{ stats.avg_duration|duration }})</span>
     </div>
+    {% if employee_upgrades.monthly_payroll %}
     <div class="hero-call-divider">·</div>
     <div class="hero-call-item">
       <span class="hero-call-dot amber"></span>
-      <span class="hero-call-lbl">Avg Talk Time:</span>
-      <strong>{{ stats.avg_duration|duration }}</strong>
+      <span class="hero-call-lbl">{{ employee_upgrades.month_label }} Payable:</span>
+      <strong>{{ employee_upgrades.monthly_payroll.payable_days_display }}/{{ employee_upgrades.month_calendar_days }}d</strong>
     </div>
+    {% endif %}
   </div>
 </div>
 
 <!-- ========================================================================= -->
-<!-- PRIMARY CALL PERFORMANCE & TALK TIME SPOTLIGHT (Prominent & Easy to Find)  -->
+<!-- PRIMARY CALL PERFORMANCE, INCOMING & RECORDINGS SPOTLIGHT                 -->
 <!-- ========================================================================= -->
 <section class="caller-spotlight-panel">
   <div class="caller-spotlight-head">
     <div class="caller-spotlight-title">
       <span class="spotlight-pulse-dot"></span>
       <div>
-        <h3>Call Performance &amp; Duration Metrics</h3>
-        <p>Real-time calls, connected outcomes, talk time &amp; average conversation duration for {{ caller|user_name }}</p>
+        <h3>Call Performance, Incoming &amp; Recordings</h3>
+        <p>Outgoing vs incoming calls, connection rate, call recordings &amp; AI insights, and talk duration for {{ caller|user_name }}</p>
       </div>
     </div>
     <span class="pill cyan">{{ stats.calls }} total calls in window</span>
   </div>
 
   <div class="caller-spotlight-grid">
-    <!-- 1. Total Calls Made -->
-    <div class="spotlight-stat-card blue">
+    <!-- 1. Total Calls (Outgoing / Incoming / External) -->
+    <a href="{% url 'web:calls' %}?caller={{ caller.pk }}&start_date={{ employee_upgrades.window_start_str }}&end_date={{ employee_upgrades.window_end_str }}" class="spotlight-stat-card blue spotlight-stat-link">
       <div class="spotlight-stat-head">
-        <span class="spotlight-stat-label">Total Calls</span>
+        <span class="spotlight-stat-label">Total Calls (Out / In)</span>
         <span class="spotlight-stat-icon blue">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         </span>
       </div>
       <div class="spotlight-stat-val">{{ stats.calls }} <small>calls</small></div>
       <div class="spotlight-stat-meta">
-        <span>Selected report window</span>
-        <span class="spotlight-sub-badge">Dialer</span>
+        <span>↗ Out {{ stats.outbound_calls|default:0 }} · ↙ In {{ stats.inbound_calls|default:0 }}</span>
+        <span class="spotlight-sub-badge">Ext {{ stats.external_calls|default:0 }}</span>
       </div>
-    </div>
+    </a>
 
     <!-- 2. Connected Calls -->
     <div class="spotlight-stat-card emerald">
@@ -113,36 +145,35 @@
       <div class="spotlight-stat-val">{{ stats.connected_calls }} <small>connected</small></div>
       <div class="spotlight-stat-meta">
         <span class="spotlight-rate-pill {% if stats.calls and stats.connected_calls %}{% widthratio stats.connected_calls stats.calls 100 as crate %}{% if crate >= '50' %}high{% else %}mid{% endif %}{% else %}zero{% endif %}">
-          {% if stats.calls %}{% widthratio stats.connected_calls stats.calls 100 %}% connection rate{% else %}0% connection rate{% endif %}
+          {{ stats.connection_rate_pct|default:0 }}% connection rate
         </span>
       </div>
     </div>
 
-    <!-- 3. Cumulative Talk Time -->
+    <!-- 3. Call Recordings & AI Transcript Insights -->
+    <a href="{% url 'web:call-recordings' %}?caller={{ caller.pk }}&date_from={{ employee_upgrades.window_start_str }}&date_to={{ employee_upgrades.window_end_str }}" class="spotlight-stat-card indigo spotlight-stat-link">
+      <div class="spotlight-stat-head">
+        <span class="spotlight-stat-label">Call Recordings &amp; AI</span>
+        <span class="spotlight-stat-icon indigo">🎙</span>
+      </div>
+      <div class="spotlight-stat-val">{{ stats.recordings_count|default:0 }} <small>({{ stats.recording_coverage_pct|default:0 }}%)</small></div>
+      <div class="spotlight-stat-meta">
+        <span style="color:#6366f1;font-weight:700;">✨ {{ stats.ai_analyzed_recordings|default:0 }} AI analyzed</span>
+        <span>Listen ↗</span>
+      </div>
+    </a>
+
+    <!-- 4. Cumulative & Average Talk Time -->
     <div class="spotlight-stat-card cyan">
       <div class="spotlight-stat-head">
-        <span class="spotlight-stat-label">Cumulative Talk Time</span>
+        <span class="spotlight-stat-label">Talk Time &amp; Avg</span>
         <span class="spotlight-stat-icon cyan">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </span>
       </div>
       <div class="spotlight-stat-val">{{ stats.talk_time|duration }}</div>
       <div class="spotlight-stat-meta">
-        <span>Total conversation duration</span>
-      </div>
-    </div>
-
-    <!-- 4. Average Talk Time -->
-    <div class="spotlight-stat-card amber">
-      <div class="spotlight-stat-head">
-        <span class="spotlight-stat-label">Average Talk Time</span>
-        <span class="spotlight-stat-icon amber">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        </span>
-      </div>
-      <div class="spotlight-stat-val">{{ stats.avg_duration|duration }}</div>
-      <div class="spotlight-stat-meta">
-        <span>Avg duration / connected call</span>
+        <span>Avg <strong>{{ stats.avg_duration|duration }}</strong> / connected call</span>
       </div>
     </div>
   </div>
@@ -197,7 +228,7 @@
     <div>
       <div class="eyebrow" style="font-size: 0.72rem; margin-bottom: 2px;">CALL ACTIVITY TRAJECTORY</div>
       <h2>Call Activity Telemetry Graph</h2>
-      <p>Precision call volume &amp; connection telemetry for {{ caller|user_name }}. Switch timeframes below.</p>
+      <p>Precision call volume, outgoing vs incoming breakdown, recordings &amp; connection telemetry for {{ caller|user_name }}. Switch timeframes below.</p>
     </div>
     <div class="caller-range-switcher">
       <button type="button" class="caller-range-btn" data-preset="1h">1 Hour</button>
@@ -217,7 +248,7 @@
     <div class="caller-chart-legend-pills">
       <div class="caller-legend-pill">
         <span class="caller-legend-line" style="background: #2563eb;"></span>
-        <span>Total Calls Made</span>
+        <span>Total Calls</span>
       </div>
       <div class="caller-legend-pill">
         <span class="caller-legend-line" style="background: #10b981;"></span>
@@ -229,16 +260,25 @@
         Period Calls: <strong id="caller-stat-total-calls">0</strong>
       </div>
       <div class="caller-chart-meta-stat">
+        ↗ Out: <strong id="caller-stat-outbound-calls">0</strong>
+      </div>
+      <div class="caller-chart-meta-stat">
+        ↙ In: <strong id="caller-stat-inbound-calls">0</strong>
+      </div>
+      <div class="caller-chart-meta-stat">
+        🎙 Rec: <strong id="caller-stat-recordings">0</strong>
+      </div>
+      <div class="caller-chart-meta-stat">
         Connected: <strong id="caller-stat-connected-calls">0</strong>
       </div>
       <div class="caller-chart-meta-stat">
         Rate: <strong id="caller-stat-conn-rate">0%</strong>
       </div>
       <div class="caller-chart-meta-stat">
-        Cumulative Talk Time: <strong id="caller-stat-talk-time">0m 0s</strong>
+        Talk: <strong id="caller-stat-talk-time">0m 0s</strong>
       </div>
       <div class="caller-chart-meta-stat">
-        Avg Talk Time: <strong id="caller-stat-avg-talk-time">0s</strong>
+        Avg: <strong id="caller-stat-avg-talk-time">0s</strong>
       </div>
     </div>
   </div>
@@ -259,13 +299,13 @@
 
   <div class="caller-telemetry-card">
     <div class="caller-telemetry-head">
-      <span>Student Applications</span>
+      <span>Applications &amp; Requests</span>
       <span class="performance-metric-icon cyan">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       </span>
     </div>
     <div class="caller-telemetry-val">{{ stats.applications }}</div>
-    <div class="caller-telemetry-subtext">Application forms submitted</div>
+    <div class="caller-telemetry-subtext">{{ stats.admission_requests|default:0 }} counselor admission request{{ stats.admission_requests|default:0|pluralize }}</div>
   </div>
 
   <div class="caller-telemetry-card">
@@ -295,7 +335,7 @@
   </div>
 </div>
 
-<!-- Operational Telemetry (Calls, Talk Time, Follow-ups, App Duration) -->
+<!-- Operational Telemetry (Connection Rate, Interested, Follow-ups, Mobile App Duration) -->
 <div class="caller-telemetry-grid">
   <div class="caller-telemetry-card">
     <div class="caller-telemetry-head">
@@ -304,8 +344,8 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
       </span>
     </div>
-    <div class="caller-telemetry-val">{% if stats.calls %}{% widthratio stats.connected_calls stats.calls 100 %}%{% else %}0%{% endif %} <small>success</small></div>
-    <div class="caller-telemetry-subtext">{{ stats.connected_calls }} connected of {{ stats.calls }} total dials</div>
+    <div class="caller-telemetry-val">{{ stats.connection_rate_pct|default:0 }}% <small>success</small></div>
+    <div class="caller-telemetry-subtext">{{ stats.connected_calls }} connected of {{ stats.calls }} total calls</div>
   </div>
 
   <div class="caller-telemetry-card">
@@ -332,13 +372,70 @@
 
   <div class="caller-telemetry-card">
     <div class="caller-telemetry-head">
-      <span>App Foreground Time</span>
+      <span>Mobile App Time</span>
       <span class="performance-metric-icon violet">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       </span>
     </div>
     <div class="caller-telemetry-val">{{ app_active_seconds|duration }}</div>
-    <div class="caller-telemetry-subtext">Active across {{ session_count }} session{{ session_count|pluralize }}</div>
+    <div class="caller-telemetry-subtext">Active across {{ session_count }} mobile session{{ session_count|pluralize }}</div>
+  </div>
+</div>
+
+<!-- Upgraded Features Telemetry (Attendance Payment, Desktop PC Tracking, Messaging, Hot AI & Work Output) -->
+<div class="caller-telemetry-grid">
+  <a href="{% url 'web:employee-attendance-history' caller.pk %}" class="caller-telemetry-card caller-telemetry-link">
+    <div class="caller-telemetry-head">
+      <span>Verified Attendance ({{ employee_upgrades.month_label }})</span>
+      <span class="performance-metric-icon emerald">📅</span>
+    </div>
+    <div class="caller-telemetry-val">
+      {% if employee_upgrades.monthly_payroll %}
+        {{ employee_upgrades.monthly_payroll.payable_days_display }} <small>/ {{ employee_upgrades.month_calendar_days }}d payable</small>
+      {% else %}
+        —
+      {% endif %}
+    </div>
+    <div class="caller-telemetry-subtext">
+      {% if employee_upgrades.today_attendance %}
+        Today: {{ employee_upgrades.today_attendance.status_label }}{% if employee_upgrades.today_attendance.net_work_seconds %} · {{ employee_upgrades.today_attendance.net_work_formatted }}{% endif %}
+      {% else %}
+        View monthly payment sheet ↗
+      {% endif %}
+    </div>
+  </a>
+
+  <div class="caller-telemetry-card">
+    <div class="caller-telemetry-head">
+      <span>Desktop PC Activity</span>
+      <span class="performance-metric-icon cyan">🖥</span>
+    </div>
+    <div class="caller-telemetry-val">{{ employee_upgrades.pc_active_display|default:"0h 0m" }}</div>
+    <div class="caller-telemetry-subtext">
+      {{ employee_upgrades.pc_days_tracked|default:0 }} day{{ employee_upgrades.pc_days_tracked|default:0|pluralize }} tracked · Idle {{ employee_upgrades.pc_idle_display|default:"0h 0m" }}
+    </div>
+  </div>
+
+  <div class="caller-telemetry-card">
+    <div class="caller-telemetry-head">
+      <span>Messaging &amp; Apostilles</span>
+      <span class="performance-metric-icon violet">💬</span>
+    </div>
+    <div class="caller-telemetry-val">{{ stats.messages_sent|default:0 }} <small>msgs</small></div>
+    <div class="caller-telemetry-subtext">
+      WA {{ stats.whatsapp_sent|default:0 }} · Email {{ stats.emails_sent|default:0 }} · Apostilles {{ stats.apostilles|default:0 }}
+    </div>
+  </div>
+
+  <div class="caller-telemetry-card">
+    <div class="caller-telemetry-head">
+      <span>Hot AI Leads &amp; Reports</span>
+      <span class="performance-metric-icon amber">🔥</span>
+    </div>
+    <div class="caller-telemetry-val">{{ employee_upgrades.hot_leads_count|default:0 }} <small>hot leads</small></div>
+    <div class="caller-telemetry-subtext">
+      {{ employee_upgrades.work_reports_window|default:0 }} work reports · {{ employee_upgrades.projects_completed|default:0 }} done / {{ employee_upgrades.projects_open|default:0 }} open proj
+    </div>
   </div>
 </div>
 
@@ -411,7 +508,7 @@
   <div class="panel-heading" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
     <div>
       <h2 style="font-size:1.15rem;font-weight:700;margin:0 0 4px 0;">Assigned Leads by Import Batch</h2>
-      <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">Expand a batch to inspect assigned student leads and status progression.</p>
+      <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">Expand a batch to inspect assigned student leads, AI scores, services, and status progression.</p>
     </div>
     <a class="text-link" href="{% url 'web:leads' %}?owner={{ caller.pk }}" style="font-size:0.85rem;">Search assigned leads ↗</a>
   </div>
@@ -421,16 +518,24 @@
     <summary style="font-size:13px;font-weight:600;padding:4px 0;cursor:pointer;">
       {{ batch.grouper.filename|default:'Manual / Unbatched leads' }} {% if batch.grouper %}(#{{ batch.grouper.pk }}){% endif %} · {{ batch.list|length }} leads
     </summary>
-    <div style="margin-top:10px;overflow-x:auto;">
+    <div style="margin-top:10px;overflow-x:auto;" tabindex="0" role="region" aria-label="Assigned leads in batch">
       <table class="caller-table" style="width:100%;">
         <thead>
-          <tr><th>Lead Name</th><th>Phone</th><th>Status</th><th>Source</th></tr>
+          <tr><th>Lead Name</th><th>Phone</th><th>Service</th><th>AI Score</th><th>Status</th><th>Source</th></tr>
         </thead>
         <tbody>
           {% for lead in batch.list %}
           <tr>
             <td><a class="text-link" href="{% url 'web:lead-detail' lead.pk %}">{{ lead.name|default:'—' }}</a></td>
             <td>{{ lead.phone }}</td>
+            <td>{{ lead.service_type.name|default:lead.service|default:'—' }}</td>
+            <td>
+              {% if lead.ai_score %}
+                <span class="badge {% if lead.ai_score >= 70 %}interested{% else %}called{% endif %}">{{ lead.ai_score }} · {{ lead.get_ai_temperature_display|default:lead.ai_temperature }}</span>
+              {% else %}
+                —
+              {% endif %}
+            </td>
             <td><span class="badge {{ lead.status|lower }}">{{ lead.get_status_display }}</span></td>
             <td>{{ lead.source|default:'—' }}</td>
           </tr>

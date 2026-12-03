@@ -5,7 +5,7 @@
 {% block breadcrumb %}CRM Overview{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/analytics.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'web/analytics.css' %}?v=4">
 
 <div class="analytics-dashboard-wrap">
   <!-- 1. Header -->
@@ -99,11 +99,11 @@
 
   <!-- 3. Live Telemetry Strip -->
   <section class="an-telemetry-strip" aria-label="System Pulse">
-    <a href="{{ analytics.live_status.urls.active_callers|default:'/attendance/' }}" class="an-telemetry-chip" id="ls-chip-active-callers" title="View active callers attendance today">
+    <a href="{{ analytics.live_status.urls.active_callers|default:'/attendance/?view=daily' }}" class="an-telemetry-chip" id="ls-chip-active-callers" title="View active callers attendance today">
       <div class="an-chip-icon callers">●</div>
       <div class="an-chip-body">
         <span class="an-chip-value" id="ls-active-callers">{{ analytics.live_status.active_callers|default:0 }}</span>
-        <span class="an-chip-label">Active Callers ↗</span>
+        <span class="an-chip-label">Active On Shift ↗</span>
       </div>
     </a>
     <a href="{{ analytics.live_status.urls.active_calls|default:'/calls/' }}" class="an-telemetry-chip" id="ls-chip-active-calls" title="View calls in progress today">
@@ -111,6 +111,27 @@
       <div class="an-chip-body">
         <span class="an-chip-value" id="ls-active-calls">{{ analytics.live_status.active_calls|default:0 }}</span>
         <span class="an-chip-label">Calls In Progress ↗</span>
+      </div>
+    </a>
+    <a href="{{ analytics.live_status.urls.incoming_calls_today|default:'/calls/?direction=INBOUND' }}" class="an-telemetry-chip" id="ls-chip-incoming-today" title="View incoming calls received today">
+      <div class="an-chip-icon incoming">↙</div>
+      <div class="an-chip-body">
+        <span class="an-chip-value" id="ls-incoming-today">{{ analytics.live_status.incoming_calls_today|default:0 }}</span>
+        <span class="an-chip-label">Incoming Today ↗</span>
+      </div>
+    </a>
+    <a href="{{ analytics.live_status.urls.recordings_today|default:'/recordings/' }}" class="an-telemetry-chip" id="ls-chip-recordings-today" title="View call recordings & AI insights captured today">
+      <div class="an-chip-icon recordings">🎙</div>
+      <div class="an-chip-body">
+        <span class="an-chip-value" id="ls-recordings-today">{{ analytics.live_status.recordings_today|default:0 }}</span>
+        <span class="an-chip-label">Recordings Today ↗</span>
+      </div>
+    </a>
+    <a href="{{ analytics.live_status.urls.desktop_online_devices|default:'/pc-tracking/' }}" class="an-telemetry-chip" id="ls-chip-desktop-online" title="View online Windows desktop trackers">
+      <div class="an-chip-icon desktop">🖥</div>
+      <div class="an-chip-body">
+        <span class="an-chip-value" id="ls-desktop-online">{{ analytics.live_status.desktop_online_devices|default:0 }}</span>
+        <span class="an-chip-label">PCs Online ↗</span>
       </div>
     </a>
     <a href="{{ analytics.live_status.urls.website_leads_waiting|default:'/leads/?source=website&status=PENDING' }}" class="an-telemetry-chip" id="ls-chip-website-waiting" title="View waiting website leads">
@@ -141,9 +162,16 @@
         <span class="an-chip-label">Unassigned Leads ↗</span>
       </div>
     </a>
+    <a href="{{ analytics.live_status.urls.pending_admission_requests|default:'/admission-requests/' }}" class="an-telemetry-chip" id="ls-chip-admission-requests" title="View pending admission requests">
+      <div class="an-chip-icon admissions">📋</div>
+      <div class="an-chip-body">
+        <span class="an-chip-value" id="ls-admission-requests">{{ analytics.live_status.pending_admission_requests|default:0 }}</span>
+        <span class="an-chip-label">Adm. Requests ↗</span>
+      </div>
+    </a>
   </section>
 
-  <!-- 4. 8 KPI Cards Grid (Hyperlinked to exact filtered records) -->
+  <!-- 4. 12 KPI Cards Grid (Core Pipeline + Upgraded Calling, Recordings, AI & Messaging) -->
   <section class="an-kpis-grid" aria-label="Key Performance Indicators">
     <!-- Card 1: Total Leads -->
     <a href="{{ analytics.kpis.total_leads.url|default:'/leads/' }}" class="an-kpi-card" id="kpi-total-leads" title="View all matching leads in filtered range">
@@ -177,13 +205,20 @@
       <div class="an-kpi-link-hint"><span>View exact leads</span> ↗</div>
     </a>
 
-    <!-- Card 3: Calls -->
-    <a href="{{ analytics.kpis.calls.url|default:'/calls/' }}" class="an-kpi-card" id="kpi-calls" title="View recorded calls in period">
+    <!-- Card 3: Total Calls (Out + In + Talk Time) -->
+    <a href="{{ analytics.kpis.calls.url|default:'/calls/' }}" class="an-kpi-card" id="kpi-calls" title="View all calls (outgoing & incoming) in period">
       <div class="an-kpi-top">
-        <span class="an-kpi-title">Calls Recorded</span>
-        <span class="an-kpi-icon blue">↗</span>
+        <span class="an-kpi-title">Total Calls</span>
+        <span class="an-kpi-icon blue">📞</span>
       </div>
       <div class="an-kpi-value">{{ analytics.kpis.calls.value|default:0 }}</div>
+      <div class="an-kpi-meta-strip" id="kpi-calls-breakdown">
+        <span>↗ Out {{ analytics.kpis.calls.outgoing|default:0 }}</span>
+        <span>·</span>
+        <span>↙ In {{ analytics.kpis.calls.incoming|default:0 }}</span>
+        <span>·</span>
+        <span>⏱ {{ analytics.kpis.calls.talk_time_display|default:"0s" }}</span>
+      </div>
       <div class="an-kpi-bottom">
         <span class="an-trend-badge {{ analytics.kpis.calls.trend|default:'flat' }}">
           {% if analytics.kpis.calls.trend == 'up' %}↑ +{% elif analytics.kpis.calls.trend == 'down' %}↓ {% endif %}{{ analytics.kpis.calls.diff_pct }}%
@@ -193,7 +228,65 @@
       <div class="an-kpi-link-hint"><span>View call logs</span> ↗</div>
     </a>
 
-    <!-- Card 4: Interested Leads -->
+    <!-- Card 4: Incoming Calls -->
+    <a href="{{ analytics.kpis.incoming_calls.url|default:'/calls/?direction=INBOUND' }}" class="an-kpi-card" id="kpi-incoming-calls" title="View incoming calls received in period">
+      <div class="an-kpi-top">
+        <span class="an-kpi-title">Incoming Calls</span>
+        <span class="an-kpi-icon cyan">↙</span>
+      </div>
+      <div class="an-kpi-value">{{ analytics.kpis.incoming_calls.value|default:0 }}</div>
+      <div class="an-kpi-meta-strip" id="kpi-incoming-breakdown">
+        <span>External: {{ analytics.kpis.external_calls.value|default:0 }}</span>
+        <span>·</span>
+        <span>Conn: {{ analytics.kpis.calls.connection_rate|default:0 }}%</span>
+      </div>
+      <div class="an-kpi-bottom">
+        <span class="an-trend-badge {{ analytics.kpis.incoming_calls.trend|default:'flat' }}">
+          {% if analytics.kpis.incoming_calls.trend == 'up' %}↑ +{% elif analytics.kpis.incoming_calls.trend == 'down' %}↓ {% endif %}{{ analytics.kpis.incoming_calls.diff_pct }}%
+        </span>
+        <span class="an-kpi-subtext">{% if analytics.kpis.incoming_calls.diff > 0 %}+{% endif %}{{ analytics.kpis.incoming_calls.diff }} vs prior</span>
+      </div>
+      <div class="an-kpi-link-hint"><span>View incoming calls</span> ↗</div>
+    </a>
+
+    <!-- Card 5: Call Recordings & AI Insights -->
+    <a href="{{ analytics.kpis.call_recordings.url|default:'/recordings/' }}" class="an-kpi-card" id="kpi-call-recordings" title="Listen to call recordings and AI transcript summaries">
+      <div class="an-kpi-top">
+        <span class="an-kpi-title">Call Recordings &amp; AI</span>
+        <span class="an-kpi-icon indigo">🎙</span>
+      </div>
+      <div class="an-kpi-value">{{ analytics.kpis.call_recordings.value|default:0 }}</div>
+      <div class="an-kpi-meta-strip" id="kpi-recordings-breakdown">
+        <span>✨ AI: {{ analytics.kpis.call_recordings.ai_analyzed|default:0 }}</span>
+        <span>·</span>
+        <span>{{ analytics.kpis.call_recordings.coverage_pct|default:0 }}% cov</span>
+      </div>
+      <div class="an-kpi-bottom">
+        <span class="an-trend-badge {{ analytics.kpis.call_recordings.trend|default:'flat' }}">
+          {% if analytics.kpis.call_recordings.trend == 'up' %}↑ +{% elif analytics.kpis.call_recordings.trend == 'down' %}↓ {% endif %}{{ analytics.kpis.call_recordings.diff_pct }}%
+        </span>
+        <span class="an-kpi-subtext">{% if analytics.kpis.call_recordings.diff > 0 %}+{% endif %}{{ analytics.kpis.call_recordings.diff }} vs prior</span>
+      </div>
+      <div class="an-kpi-link-hint"><span>Open recordings vault</span> ↗</div>
+    </a>
+
+    <!-- Card 6: Hot AI Leads -->
+    <a href="{{ analytics.kpis.hot_leads.url|default:'/leads/?temperature=HOT' }}" class="an-kpi-card" id="kpi-hot-leads" title="View high-priority Hot AI-scored leads (80+)">
+      <div class="an-kpi-top">
+        <span class="an-kpi-title">Hot AI Leads</span>
+        <span class="an-kpi-icon rose">🔥</span>
+      </div>
+      <div class="an-kpi-value">{{ analytics.kpis.hot_leads.value|default:0 }}</div>
+      <div class="an-kpi-bottom">
+        <span class="an-trend-badge {{ analytics.kpis.hot_leads.trend|default:'flat' }}">
+          {% if analytics.kpis.hot_leads.trend == 'up' %}↑ +{% elif analytics.kpis.hot_leads.trend == 'down' %}↓ {% endif %}{{ analytics.kpis.hot_leads.diff_pct }}%
+        </span>
+        <span class="an-kpi-subtext">{% if analytics.kpis.hot_leads.diff > 0 %}+{% endif %}{{ analytics.kpis.hot_leads.diff }} vs prior</span>
+      </div>
+      <div class="an-kpi-link-hint"><span>View hot leads</span> ↗</div>
+    </a>
+
+    <!-- Card 7: Interested Leads -->
     <a href="{{ analytics.kpis.interested_leads.url|default:'/leads/?status=INTERESTED' }}" class="an-kpi-card" id="kpi-interested" title="View high-intent interested leads">
       <div class="an-kpi-top">
         <span class="an-kpi-title">Interested Leads</span>
@@ -209,7 +302,7 @@
       <div class="an-kpi-link-hint"><span>View interested leads</span> ↗</div>
     </a>
 
-    <!-- Card 5: Follow-ups -->
+    <!-- Card 8: Follow-ups -->
     <a href="{{ analytics.kpis.followups.url|default:'/follow-ups/?status=PENDING' }}" class="an-kpi-card" id="kpi-followups" title="View pending follow-ups">
       <div class="an-kpi-top">
         <span class="an-kpi-title">Follow-ups</span>
@@ -225,7 +318,7 @@
       <div class="an-kpi-link-hint"><span>View scheduled tasks</span> ↗</div>
     </a>
 
-    <!-- Card 6: Missed / Overdue Follow-ups -->
+    <!-- Card 9: Missed / Overdue Follow-ups -->
     <a href="{{ analytics.kpis.missed_followups.url|default:'/follow-ups/?status=overdue' }}" class="an-kpi-card" id="kpi-missed-followups" title="View overdue follow-ups requiring immediate action">
       <div class="an-kpi-top">
         <span class="an-kpi-title">Missed Follow-ups</span>
@@ -241,7 +334,28 @@
       <div class="an-kpi-link-hint"><span>View overdue follow-ups</span> ↗</div>
     </a>
 
-    <!-- Card 7: Counselling / Demo -->
+    <!-- Card 10: Messages / WhatsApp -->
+    <a href="{{ analytics.kpis.messages_sent.url|default:'/messaging/' }}" class="an-kpi-card" id="kpi-messages-sent" title="View WhatsApp & Email outreach logs">
+      <div class="an-kpi-top">
+        <span class="an-kpi-title">Messages / WhatsApp</span>
+        <span class="an-kpi-icon wa">💬</span>
+      </div>
+      <div class="an-kpi-value">{{ analytics.kpis.messages_sent.value|default:0 }}</div>
+      <div class="an-kpi-meta-strip" id="kpi-messages-breakdown">
+        <span>WA: {{ analytics.kpis.messages_sent.whatsapp|default:0 }}</span>
+        <span>·</span>
+        <span>Email: {{ analytics.kpis.messages_sent.email|default:0 }}</span>
+      </div>
+      <div class="an-kpi-bottom">
+        <span class="an-trend-badge {{ analytics.kpis.messages_sent.trend|default:'flat' }}">
+          {% if analytics.kpis.messages_sent.trend == 'up' %}↑ +{% elif analytics.kpis.messages_sent.trend == 'down' %}↓ {% endif %}{{ analytics.kpis.messages_sent.diff_pct }}%
+        </span>
+        <span class="an-kpi-subtext">{% if analytics.kpis.messages_sent.diff > 0 %}+{% endif %}{{ analytics.kpis.messages_sent.diff }} vs prior</span>
+      </div>
+      <div class="an-kpi-link-hint"><span>Open messaging hub</span> ↗</div>
+    </a>
+
+    <!-- Card 11: Counselling / Demo -->
     <a href="{{ analytics.kpis.counselling_demo.url|default:'/consultations/' }}" class="an-kpi-card" id="kpi-counselling" title="View student consultations and walk-in sessions">
       <div class="an-kpi-top">
         <span class="an-kpi-title">Counselling / Demo</span>
@@ -257,7 +371,7 @@
       <div class="an-kpi-link-hint"><span>View consultations</span> ↗</div>
     </a>
 
-    <!-- Card 8: Verified Admissions -->
+    <!-- Card 12: Verified Admissions -->
     <a href="{{ analytics.kpis.verified_admissions.url|default:'/admissions/' }}" class="an-kpi-card" id="kpi-admissions" title="View confirmed enrolled admissions">
       <div class="an-kpi-top">
         <span class="an-kpi-title">Verified Admissions</span>
@@ -443,7 +557,7 @@
           <p>Leads, outbound outreach, intent and verified admissions by origin</p>
         </div>
       </div>
-      <div class="an-table-scroll">
+      <div class="an-table-scroll" tabindex="0" role="region" aria-label="Source Conversion Matrix">
         <table class="an-table">
           <thead>
             <tr>
@@ -541,7 +655,7 @@
       <div class="an-chart-header">
         <div>
           <h3>Call Activity Trend</h3>
-          <p>Outbound call connections recorded over time</p>
+          <p>Outgoing vs incoming calls &amp; recordings captured over time</p>
         </div>
       </div>
       <div class="an-chart-container">
@@ -832,17 +946,19 @@
       <div class="an-panel-header">
         <div>
           <h3>Employee Performance Scoreboard</h3>
-          <p>Real-time metrics, authoritative performance points, and separate peer appreciation</p>
+          <p>Outgoing &amp; incoming calls, call recordings (AI), talk time, outcomes, performance points &amp; peer appreciation</p>
         </div>
       </div>
-      <div class="an-table-scroll">
+      <div class="an-table-scroll" tabindex="0" role="region" aria-label="Employee Performance Scoreboard">
         <table class="an-table">
           <thead>
             <tr>
               <th>Rank</th>
               <th>Employee</th>
               <th>Role</th>
-              <th>Calls</th>
+              <th>Calls (Out / In)</th>
+              <th>Recordings (AI)</th>
+              <th>Talk Time</th>
               <th>Interested</th>
               <th>Counselling</th>
               <th>Admissions</th>
@@ -855,16 +971,38 @@
             <tr>
               <td><span class="an-rank-badge {% if emp.rank <= 3 %}rank-{{ emp.rank }}{% endif %}">{{ emp.rank }}</span></td>
               <td>
+                {% if emp.url_profile %}
                 <a href="{{ emp.url_profile }}" class="an-emp-cell an-table-link" title="View profile for {{ emp.name }}">
                   <span class="an-emp-avatar">{{ emp.name|default:emp.username|first|upper }}</span>
-                  <div>
+                  <div class="an-emp-meta">
                     <span class="an-emp-name">{{ emp.name }} ↗</span>
                     <span class="an-emp-user">@{{ emp.username }}</span>
                   </div>
                 </a>
+                {% else %}
+                <div class="an-emp-cell">
+                  <span class="an-emp-avatar">{{ emp.name|default:emp.username|first|upper }}</span>
+                  <div class="an-emp-meta">
+                    <span class="an-emp-name">{{ emp.name }}</span>
+                    <span class="an-emp-user">@{{ emp.username }}</span>
+                  </div>
+                </div>
+                {% endif %}
               </td>
               <td><span class="badge {% if emp.role == 'CALLER' %}called{% else %}interested{% endif %}">{{ emp.role }}</span></td>
-              <td><a href="{{ emp.url_calls }}" class="an-table-link" title="View calls logged by {{ emp.name }}"><strong>{{ emp.calls }}</strong> ↗</a></td>
+              <td>
+                <a href="{{ emp.url_calls }}" class="an-table-link" title="View calls logged by {{ emp.name }}"><strong>{{ emp.calls }}</strong> ↗</a>
+                <span class="an-table-sub">↗{{ emp.outgoing_calls|default:0 }} · ↙{{ emp.inbound_calls|default:0 }}</span>
+              </td>
+              <td>
+                <a href="{{ emp.url_recordings|default:'/recordings/' }}" class="an-table-link" title="View call recordings by {{ emp.name }}">
+                  <strong>{{ emp.recordings|default:0 }}</strong> ↗
+                </a>
+                {% if emp.ai_recordings %}
+                <span class="an-table-sub an-table-sub-ai">✨ {{ emp.ai_recordings }} AI</span>
+                {% endif %}
+              </td>
+              <td><span class="an-talk-pill">{{ emp.talk_time_display|default:"0s" }}</span></td>
               <td><a href="{{ emp.url_interested }}" class="an-table-link" title="View interested leads assigned to {{ emp.name }}"><strong style="color: #10b981;">{{ emp.interested }}</strong> ↗</a></td>
               <td><a href="{{ emp.url_counselling }}" class="an-table-link" title="View consultations">{{ emp.counselling }} ↗</a></td>
               <td><a href="{{ emp.url_admissions }}" class="an-table-link" title="View admissions attributed to {{ emp.name }}"><strong style="color: #059669;">{{ emp.admissions }}</strong> ↗</a></td>
@@ -881,7 +1019,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="9" style="text-align: center; padding: 24px; color: var(--an-text-dim);">
+              <td colspan="11" style="text-align: center; padding: 24px; color: var(--an-text-dim);">
                 No employee records found for this period.
               </td>
             </tr>
@@ -934,5 +1072,5 @@
 
 <!-- Vendored Chart.js UMD and Analytics Controller -->
 <script src="{% static 'web/vendor/chart.umd.min.js' %}"></script>
-<script src="{% static 'web/analytics.js' %}?v=2"></script>
+<script src="{% static 'web/analytics.js' %}?v=3"></script>
 {% endblock %}

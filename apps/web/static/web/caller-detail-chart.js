@@ -26,6 +26,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const tooltip = document.getElementById('caller-chart-tooltip');
   const rangeButtons = document.querySelectorAll('.caller-range-btn');
   const totalCallsStat = document.getElementById('caller-stat-total-calls');
+  const outboundCallsStat = document.getElementById('caller-stat-outbound-calls');
+  const inboundCallsStat = document.getElementById('caller-stat-inbound-calls');
+  const recordingsStat = document.getElementById('caller-stat-recordings');
   const connectedCallsStat = document.getElementById('caller-stat-connected-calls');
   const talkTimeStat = document.getElementById('caller-stat-talk-time');
   const avgTalkTimeStat = document.getElementById('caller-stat-avg-talk-time');
@@ -101,6 +104,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Update bottom summary stats with subtle animation
     if (totalCallsStat) totalCallsStat.textContent = data.total_calls;
+    if (outboundCallsStat) outboundCallsStat.textContent = data.outbound_calls ?? 0;
+    if (inboundCallsStat) inboundCallsStat.textContent = data.inbound_calls ?? 0;
+    if (recordingsStat) recordingsStat.textContent = data.recordings_count ?? 0;
     if (connectedCallsStat) connectedCallsStat.textContent = data.connected_calls;
     if (talkTimeStat) talkTimeStat.textContent = data.talk_time_display;
     if (avgTalkTimeStat) avgTalkTimeStat.textContent = data.avg_talk_time_display || '0s';
@@ -109,6 +115,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const categories = data.categories || [];
     const totalData = data.data || [];
     const connectedData = data.connected_data || [];
+    const outboundData = data.outbound_data || [];
+    const inboundData = data.inbound_data || [];
+    const recordingsData = data.recordings_data || [];
     const ceiling = Math.max(4, data.ceiling || 4);
 
     // High-resolution SVG Coordinates
@@ -387,6 +396,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const timeLabel = categories[closestIdx];
       const totVal = totalData[closestIdx] || 0;
       const connVal = connectedData[closestIdx] || 0;
+      const outVal = outboundData[closestIdx] || 0;
+      const inVal = inboundData[closestIdx] || 0;
+      const recVal = recordingsData[closestIdx] || 0;
       const rate = totVal > 0 ? Math.round((connVal / totVal) * 100) : 0;
 
       tooltip.innerHTML = `
@@ -407,10 +419,24 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="hud-tooltip-row">
             <span class="hud-row-left">
+              <span class="hud-dot" style="background:#0284c7;"></span>
+              <span class="hud-name">↗ Out / ↙ In</span>
+            </span>
+            <strong class="hud-val">${outVal} / ${inVal}</strong>
+          </div>
+          <div class="hud-tooltip-row">
+            <span class="hud-row-left">
               <span class="hud-dot" style="background:#10b981;"></span>
               <span class="hud-name">Connected Calls</span>
             </span>
             <strong class="hud-val" style="color:#34d399;">${connVal}</strong>
+          </div>
+          <div class="hud-tooltip-row">
+            <span class="hud-row-left">
+              <span class="hud-dot" style="background:#6366f1;"></span>
+              <span class="hud-name">🎙 Recordings</span>
+            </span>
+            <strong class="hud-val" style="color:#818cf8;">${recVal}</strong>
           </div>
         </div>
       `;

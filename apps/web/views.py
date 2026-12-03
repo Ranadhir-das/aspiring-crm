@@ -1542,11 +1542,16 @@ def followup_complete(request, pk):
 
 @workspace(management=True)
 def team(request):
-    query = User.objects.filter(role=User.Role.CALLER).annotate(
-        lead_count=Count('assigned_leads', distinct=True),
-        interested_count=Count('assigned_leads', filter=Q(assigned_leads__status='INTERESTED'), distinct=True),
-        call_count=Count('calls_made', distinct=True),
-    ).order_by('-call_count', 'username')
+    from apps.activity.models import DesktopDevice, EmployeeOfficeAssignment, WorkSession
+    from apps.calls.models import CallRecording
+    from apps.leads.models import Admission
+    from .models import Attendance
+
+    query = (
+        User.objects.filter(Q(role=User.Role.CALLER) | Q(can_act_as_caller=True))
+        .distinct()
+        .order_by('first_name', 'username')
+    )
 
     q = request.GET.get('q', '').strip()
     if q:
@@ -1564,21 +1569,130 @@ def team(request):
         query = query.filter(is_active=False)
 
     callers_list = list(query)
+    caller_ids = [c.pk for c in callers_list]
+    today = timezone.localdate()
+    now = timezone.now()
+    tz = timezone.get_current_timezone()
+    today_start = timezone.make_aware(datetime.combine(today, datetime.min.time()), tz)
+
+    if caller_ids:
+        lead_map = {
+            r['assigned_caller_id']: r
+            for r in Lead.objects.filter(assigned_caller_id__in=caller_ids)
+            .values('assigned_caller_id')
+            .annotate(
+                total=Count('id'),
+                pending=Count('id', filter=Q(status=Lead.Status.PENDING)),
+                interested=Count('id', filter=Q(status=Lead.Status.INTERESTED)),
+                hot=Count('id', filter=Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80)),
+            )
+        }
+        call_map = {
+            r['caller_id']: r
+            for r in Call.objects.filter(caller_id__in=caller_ids)
+            .values('caller_id')
+            .annotate(
+                total=Count('id'),
+                outbound=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+                inbound=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+                recordings=Count('id', filter=Q(recording__isnull=False)),
+                ai_recordings=Count(
+                    'id',
+                    filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+                ),
+                today_calls=Count('id', filter=Q(started_at__gte=today_start)),
+            )
+        }
+        adm_map = dict(
+            Admission.objects.filter(caller_id__in=caller_ids)
+            .values('caller_id').annotate(n=Count('id')).values_list('caller_id', 'n')
+        )
+        ws_today_map = {}
+        for ws in WorkSession.objects.filter(user_id__in=caller_ids, date=today).order_by('-started_at'):
+            ws_today_map.setdefault(ws.user_id, ws)
+        att_today_map = {
+            a.employee_id: a for a in Attendance.objects.filter(employee_id__in=caller_ids, date=today)
+        }
+        pc_online_ids = set(
+            DesktopDevice.objects.filter(
+                user_id__in=caller_ids,
+                is_active=True,
+                is_revoked=False,
+                last_seen_at__gte=now - timedelta(minutes=5),
+            ).values_list('user_id', flat=True)
+        )
+        branch_map = {}
+        for oa in EmployeeOfficeAssignment.objects.filter(
+            user_id__in=caller_ids, is_active=True
+        ).select_related('office').order_by('-is_primary', 'office__name'):
+            branch_map.setdefault(oa.user_id, oa.office.name)
+    else:
+        lead_map, call_map, adm_map, ws_today_map, att_today_map, pc_online_ids, branch_map = {}, {}, {}, {}, {}, set(), {}
+
+    for c in callers_list:
+        l_row = lead_map.get(c.pk, {})
+        c_row = call_map.get(c.pk, {})
+        c.lead_count = l_row.get('total', 0)
+        c.pending_lead_count = l_row.get('pending', 0)
+        c.interested_count = l_row.get('interested', 0)
+        c.hot_lead_count = l_row.get('hot', 0)
+        c.call_count = c_row.get('total', 0)
+        c.outbound_call_count = c_row.get('outbound', 0)
+        c.inbound_call_count = c_row.get('inbound', 0)
+        c.recording_count = c_row.get('recordings', 0)
+        c.ai_recording_count = c_row.get('ai_recordings', 0)
+        c.today_calls = c_row.get('today_calls', 0)
+        c.admission_count = adm_map.get(c.pk, 0)
+        c.pc_online = c.pk in pc_online_ids
+        c.branch_name = branch_map.get(c.pk, '')
+
+        ws = ws_today_map.get(c.pk)
+        att = att_today_map.get(c.pk)
+        if ws and ws.status == WorkSession.Status.ACTIVE:
+            c.is_on_shift = True
+            c.shift_status_label = 'Active Shift'
+        elif ws and ws.status == WorkSession.Status.PAUSED:
+            c.is_on_shift = True
+            c.shift_status_label = 'On Break'
+        elif att and att.checked_in and not att.checked_out:
+            c.is_on_shift = True
+            c.shift_status_label = 'Checked In'
+        elif ws or (att and att.status in ('PRESENT', 'WFH')):
+            c.is_on_shift = False
+            c.shift_status_label = 'Shift Ended'
+        else:
+            c.is_on_shift = False
+            c.shift_status_label = 'Off Duty'
+
+    callers_list.sort(key=lambda c: (-c.call_count, c.username))
+
     total_callers = len(callers_list)
     active_callers = sum(1 for c in callers_list if c.is_active)
+    online_now = sum(1 for c in callers_list if c.is_on_shift)
     total_assigned_leads = sum(c.lead_count for c in callers_list)
+    total_pending_leads = sum(c.pending_lead_count for c in callers_list)
     total_calls = sum(c.call_count for c in callers_list)
+    total_outbound_calls = sum(c.outbound_call_count for c in callers_list)
+    total_inbound_calls = sum(c.inbound_call_count for c in callers_list)
+    total_recordings = sum(c.recording_count for c in callers_list)
+    total_ai_recordings = sum(c.ai_recording_count for c in callers_list)
     active_filters_count = sum(1 for v in [q, status] if v)
 
     return page(
         request,
         'team',
         'team',
-        records=paginate(request, query),
+        records=paginate(request, callers_list),
         total_callers=total_callers,
         active_callers=active_callers,
+        online_now=online_now,
         total_assigned_leads=total_assigned_leads,
+        total_pending_leads=total_pending_leads,
         total_calls=total_calls,
+        total_outbound_calls=total_outbound_calls,
+        total_inbound_calls=total_inbound_calls,
+        total_recordings=total_recordings,
+        total_ai_recordings=total_ai_recordings,
         search_query=q,
         selected_status=status,
         active_filters_count=active_filters_count,

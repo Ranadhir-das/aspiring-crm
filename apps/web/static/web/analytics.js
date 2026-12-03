@@ -160,6 +160,80 @@
     });
   }
 
+  function initMultiLineChart(canvasId, labels, datasetsConfig) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return null;
+
+    const canvasContext = ctx.getContext('2d');
+    const datasets = (datasetsConfig || []).map(ds => {
+      const grad = canvasContext.createLinearGradient(0, 0, 0, 200);
+      grad.addColorStop(0, ds.color + (ds.fill ? '28' : '00'));
+      grad.addColorStop(1, ds.color + '00');
+      return {
+        label: ds.label,
+        data: ds.data || [],
+        borderColor: ds.color,
+        backgroundColor: ds.fill ? grad : 'transparent',
+        borderWidth: ds.dashed ? 2 : 2.5,
+        borderDash: ds.dashed ? [5, 4] : [],
+        tension: 0.35,
+        fill: !!ds.fill,
+        pointRadius: 2.5,
+        pointHoverRadius: 5,
+        pointBackgroundColor: ds.color,
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 1.5
+      };
+    });
+
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: labels || [], datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: getTextColor(),
+              font: { family: "'DM Sans', sans-serif", size: 10 },
+              maxRotation: 45
+            }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: getGridColor() },
+            ticks: {
+              color: getTextColor(),
+              font: { family: "'DM Sans', sans-serif", size: 10 },
+              precision: 0
+            }
+          }
+        },
+        plugins: {
+          legend: {
+            display: true,
+            position: 'top',
+            align: 'end',
+            labels: {
+              boxWidth: 10,
+              boxHeight: 10,
+              usePointStyle: true,
+              color: getTextColor(),
+              font: { family: "'DM Sans', sans-serif", size: 11 }
+            }
+          },
+          tooltip: {
+            padding: 10,
+            cornerRadius: 8,
+            bodyFont: { family: "'DM Sans', sans-serif", size: 12 }
+          }
+        }
+      }
+    });
+  }
+
   function initBarChart(canvasId, labels, values, color, label, urls) {
     const ctx = document.getElementById(canvasId);
     if (!ctx) return null;
@@ -283,22 +357,28 @@
 
   function updateLiveStatus(live) {
     if (!live) return;
+    const urls = live.urls || {};
     const setVal = (id, val, url) => {
       const el = document.getElementById(id);
       if (el) {
         const valSpan = el.querySelector('.an-chip-value') || el;
         valSpan.textContent = (val !== undefined && val !== null) ? Number(val).toLocaleString() : '0';
-        if (url && el.tagName === 'A') {
-          el.setAttribute('href', url);
+        const anchor = el.tagName === 'A' ? el : el.closest('a');
+        if (url && anchor) {
+          anchor.setAttribute('href', url);
         }
       }
     };
-    setVal('ls-active-callers', live.active_callers, live.url_callers);
-    setVal('ls-active-calls', live.active_calls, live.url_calls);
-    setVal('ls-website-waiting', live.website_leads_waiting, live.url_website);
-    setVal('ls-due-followups', live.followups_due, live.url_followups);
-    setVal('ls-claimed-leads', live.claimed_leads, live.url_claimed);
-    setVal('ls-unassigned-leads', live.pending_unassigned_leads, live.url_unassigned);
+    setVal('ls-active-callers', live.active_callers, urls.active_callers || live.url_callers);
+    setVal('ls-active-calls', live.active_calls, urls.active_calls || live.url_calls);
+    setVal('ls-incoming-today', live.incoming_calls_today, urls.incoming_calls_today || live.url_incoming_calls);
+    setVal('ls-recordings-today', live.recordings_today, urls.recordings_today || live.url_recordings);
+    setVal('ls-desktop-online', live.desktop_online_devices, urls.desktop_online_devices || live.url_pc_tracking);
+    setVal('ls-website-waiting', live.website_leads_waiting, urls.website_leads_waiting || live.url_website);
+    setVal('ls-due-followups', live.followups_due, urls.followups_due || live.url_followups);
+    setVal('ls-claimed-leads', live.claimed_leads, urls.claimed_leads || live.url_claimed);
+    setVal('ls-unassigned-leads', live.pending_unassigned_leads, urls.pending_unassigned_leads || live.url_unassigned);
+    setVal('ls-admission-requests', live.pending_admission_requests, urls.pending_admission_requests || live.url_admission_requests);
   }
 
   function updateDonutLegend(containerId, items) {
@@ -429,7 +509,7 @@
     if (!tbody || !employees) return;
 
     if (employees.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--an-text-dim);">No employee performance records in this range.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding: 24px; color: var(--an-text-dim);">No employee performance records in this range.</td></tr>';
       return;
     }
 
@@ -439,21 +519,41 @@
       const initial = (emp.name || emp.username || '?').charAt(0).toUpperCase();
       const appScore = emp.peer_appreciation_score !== null ? `★ ${emp.peer_appreciation_score} / 10` : '—';
       const appCount = emp.peer_appreciation_count ? `(${emp.peer_appreciation_count})` : '';
+      const outCalls = emp.outgoing_calls || 0;
+      const inCalls = emp.inbound_calls || 0;
+      const recs = emp.recordings || 0;
+      const aiRecs = emp.ai_recordings || 0;
+      const talkTime = escapeHtml(emp.talk_time_display || '0s');
+      const profileCell = emp.url_profile
+        ? `<a href="${emp.url_profile}" class="an-emp-cell an-table-link" title="View profile for ${escapeHtml(emp.name)}">
+             <span class="an-emp-avatar">${initial}</span>
+             <div class="an-emp-meta">
+               <span class="an-emp-name">${escapeHtml(emp.name)} ↗</span>
+               <span class="an-emp-user">@${escapeHtml(emp.username)}</span>
+             </div>
+           </a>`
+        : `<div class="an-emp-cell">
+             <span class="an-emp-avatar">${initial}</span>
+             <div class="an-emp-meta">
+               <span class="an-emp-name">${escapeHtml(emp.name)}</span>
+               <span class="an-emp-user">@${escapeHtml(emp.username)}</span>
+             </div>
+           </div>`;
 
       rowsHtml += `
         <tr>
           <td><span class="an-rank-badge ${rankClass}">${emp.rank}</span></td>
-          <td>
-            <a href="${emp.url_profile || '#'}" class="an-emp-cell an-table-link" title="View profile for ${escapeHtml(emp.name)}">
-              <span class="an-emp-avatar">${initial}</span>
-              <div>
-                <span class="an-emp-name">${escapeHtml(emp.name)} ↗</span>
-                <span class="an-emp-user">@${escapeHtml(emp.username)}</span>
-              </div>
-            </a>
-          </td>
+          <td>${profileCell}</td>
           <td><span class="badge ${emp.role === 'CALLER' ? 'called' : 'interested'}">${escapeHtml(emp.role)}</span></td>
-          <td><a href="${emp.url_calls || '#'}" class="an-table-link" title="View calls logged by ${escapeHtml(emp.name)}"><strong>${emp.calls}</strong> ↗</a></td>
+          <td>
+            <a href="${emp.url_calls || '#'}" class="an-table-link" title="View calls logged by ${escapeHtml(emp.name)}"><strong>${emp.calls}</strong> ↗</a>
+            <span class="an-table-sub">↗${outCalls} · ↙${inCalls}</span>
+          </td>
+          <td>
+            <a href="${emp.url_recordings || '/recordings/'}" class="an-table-link" title="View call recordings by ${escapeHtml(emp.name)}"><strong>${recs}</strong> ↗</a>
+            ${aiRecs ? `<span class="an-table-sub an-table-sub-ai">✨ ${aiRecs} AI</span>` : ''}
+          </td>
+          <td><span class="an-talk-pill">${talkTime}</span></td>
           <td><a href="${emp.url_interested || '#'}" class="an-table-link" title="View interested leads assigned to ${escapeHtml(emp.name)}"><strong style="color: #10b981;">${emp.interested}</strong> ↗</a></td>
           <td><a href="${emp.url_counselling || '#'}" class="an-table-link" title="View consultations">${emp.counselling} ↗</a></td>
           <td><a href="${emp.url_admissions || '#'}" class="an-table-link" title="View admissions attributed to ${escapeHtml(emp.name)}"><strong style="color: #059669;">${emp.admissions}</strong> ↗</a></td>
@@ -519,11 +619,36 @@
       updateKPI('kpi-total-leads', data.kpis.total_leads);
       updateKPI('kpi-new-leads', data.kpis.new_leads);
       updateKPI('kpi-calls', data.kpis.calls);
+      updateKPI('kpi-incoming-calls', data.kpis.incoming_calls);
+      updateKPI('kpi-call-recordings', data.kpis.call_recordings);
+      updateKPI('kpi-hot-leads', data.kpis.hot_leads);
       updateKPI('kpi-interested', data.kpis.interested_leads);
       updateKPI('kpi-followups', data.kpis.followups);
       updateKPI('kpi-missed-followups', data.kpis.missed_followups);
+      updateKPI('kpi-messages-sent', data.kpis.messages_sent);
       updateKPI('kpi-counselling', data.kpis.counselling_demo);
       updateKPI('kpi-admissions', data.kpis.verified_admissions);
+
+      const callsBreakEl = document.getElementById('kpi-calls-breakdown');
+      if (callsBreakEl && data.kpis.calls) {
+        const c = data.kpis.calls;
+        callsBreakEl.innerHTML = `<span>↗ Out ${(c.outgoing || 0).toLocaleString()}</span><span>·</span><span>↙ In ${(c.incoming || 0).toLocaleString()}</span><span>·</span><span>⏱ ${escapeHtml(c.talk_time_display || '0s')}</span>`;
+      }
+      const inBreakEl = document.getElementById('kpi-incoming-breakdown');
+      if (inBreakEl && data.kpis.calls) {
+        const ext = data.kpis.external_calls ? data.kpis.external_calls.value : (data.kpis.calls.external || 0);
+        inBreakEl.innerHTML = `<span>External: ${(ext || 0).toLocaleString()}</span><span>·</span><span>Conn: ${data.kpis.calls.connection_rate || 0}%</span>`;
+      }
+      const recBreakEl = document.getElementById('kpi-recordings-breakdown');
+      if (recBreakEl && data.kpis.call_recordings) {
+        const r = data.kpis.call_recordings;
+        recBreakEl.innerHTML = `<span>✨ AI: ${(r.ai_analyzed || 0).toLocaleString()}</span><span>·</span><span>${r.coverage_pct || 0}% cov</span>`;
+      }
+      const msgBreakEl = document.getElementById('kpi-messages-breakdown');
+      if (msgBreakEl && data.kpis.messages_sent) {
+        const m = data.kpis.messages_sent;
+        msgBreakEl.innerHTML = `<span>WA: ${(m.whatsapp || 0).toLocaleString()}</span><span>·</span><span>Email: ${(m.email || 0).toLocaleString()}</span>`;
+      }
     }
 
     // 4. Conversion Funnel (Pipeline Velocity)
@@ -593,7 +718,17 @@
 
     // 7. Line Trends
     if (data.lead_trend) updateChartData(charts.leadTrend, data.lead_trend.labels, data.lead_trend.values);
-    if (data.call_trend) updateChartData(charts.callTrend, data.call_trend.labels, data.call_trend.values);
+    if (data.call_trend && charts.callTrend) {
+      charts.callTrend.data.labels = data.call_trend.labels || [];
+      if (charts.callTrend.data.datasets.length >= 3) {
+        charts.callTrend.data.datasets[0].data = data.call_trend.outgoing_values || data.call_trend.values || [];
+        charts.callTrend.data.datasets[1].data = data.call_trend.incoming_values || [];
+        charts.callTrend.data.datasets[2].data = data.call_trend.recordings_values || [];
+      } else {
+        charts.callTrend.data.datasets[0].data = data.call_trend.values || [];
+      }
+      charts.callTrend.update('none');
+    }
     if (data.interested_trend) updateChartData(charts.interestedTrend, data.interested_trend.labels, data.interested_trend.values);
     if (data.admission_trend) updateChartData(charts.admissionTrend, data.admission_trend.labels, data.admission_trend.values);
 
@@ -880,12 +1015,14 @@
       'Leads'
     );
 
-    charts.callTrend = initLineChart(
+    charts.callTrend = initMultiLineChart(
       'chart-call-trend',
       d.call_trend?.labels,
-      d.call_trend?.values,
-      '#06b6d4',
-      'Calls'
+      [
+        { label: 'Outgoing', data: d.call_trend?.outgoing_values || d.call_trend?.values || [], color: '#06b6d4', fill: true },
+        { label: 'Incoming', data: d.call_trend?.incoming_values || [], color: '#10b981', fill: false },
+        { label: 'Recordings', data: d.call_trend?.recordings_values || [], color: '#8b5cf6', fill: false, dashed: true }
+      ]
     );
 
     charts.interestedTrend = initLineChart(

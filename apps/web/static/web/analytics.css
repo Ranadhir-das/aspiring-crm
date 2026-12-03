@@ -271,7 +271,7 @@
    ------------------------------------------------------------- */
 .an-telemetry-strip {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 22px;
 }
@@ -309,6 +309,10 @@
 
 .an-chip-icon.callers { background: rgba(16, 185, 129, 0.12); color: #10b981; }
 .an-chip-icon.calls { background: rgba(6, 182, 212, 0.12); color: #06b6d4; }
+.an-chip-icon.incoming { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+.an-chip-icon.recordings { background: rgba(99, 102, 241, 0.14); color: #6366f1; }
+.an-chip-icon.desktop { background: rgba(20, 184, 166, 0.14); color: #0d9488; }
+.an-chip-icon.admissions { background: rgba(5, 150, 105, 0.14); color: #059669; }
 .an-chip-icon.website { background: rgba(91, 92, 226, 0.12); color: #5b5ce2; }
 .an-chip-icon.due { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
 .an-chip-icon.claimed { background: rgba(139, 92, 246, 0.12); color: #8b5cf6; }
@@ -413,6 +417,10 @@
 }
 
 .an-kpi-icon.blue { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
+.an-kpi-icon.cyan { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
+.an-kpi-icon.indigo { background: rgba(99, 102, 241, 0.12); color: #6366f1; }
+.an-kpi-icon.rose { background: rgba(244, 63, 94, 0.12); color: #e11d48; }
+.an-kpi-icon.wa { background: rgba(37, 211, 102, 0.14); color: #16a34a; }
 .an-kpi-icon.violet { background: rgba(91, 92, 226, 0.1); color: #5b5ce2; }
 .an-kpi-icon.teal { background: rgba(6, 182, 212, 0.1); color: #06b6d4; }
 .an-kpi-icon.green { background: rgba(16, 185, 129, 0.1); color: #10b981; }
@@ -420,6 +428,50 @@
 .an-kpi-icon.amber { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
 .an-kpi-icon.orange { background: rgba(249, 115, 22, 0.1); color: #f97316; }
 .an-kpi-icon.emerald { background: rgba(5, 150, 105, 0.1); color: #059669; }
+
+.an-kpi-meta-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--an-text-muted);
+  margin: -2px 0 8px;
+}
+
+.an-table-scroll:focus-visible {
+  outline: 2px solid var(--an-primary);
+  outline-offset: -2px;
+}
+
+.an-emp-meta {
+  min-inline-size: 0;
+}
+
+.an-table-sub {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--an-text-dim);
+  margin-top: 2px;
+}
+
+.an-table-sub-ai {
+  color: #6366f1;
+}
+
+.an-talk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--an-bg);
+  border: 1px solid var(--an-border);
+  color: var(--an-text);
+}
 
 .an-kpi-value {
   font-size: 30px;

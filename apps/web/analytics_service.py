@@ -18,13 +18,24 @@ from apps.accounts.capabilities import (
     is_management_user,
 )
 from apps.accounts.models import User
-from apps.activity.models import ActivityLog
-from apps.calls.models import Call
+from apps.activity.models import ActivityLog, DesktopDailySummary, DesktopDevice, WorkSession
+from apps.calls.models import Call, CallRecording
 from apps.followups.models import FollowUp
-from apps.leads.models import Admission, Counselling, Lead, LeadAvailability, Service
+from apps.leads.counselor import AdmissionRequest
+from apps.leads.models import Admission, Counselling, Lead, LeadAvailability, Service, WhatsAppActivity
+from apps.messaging.models import MessageLog
 from apps.performance.models import PeerAppreciation, PointsEntry
-from apps.performance.services import get_current_appreciation_period
+from apps.performance.services import connected_q, get_current_appreciation_period
 from apps.web.models import Attendance
+
+
+def _format_talk_time(seconds):
+    sec = int(seconds or 0)
+    if sec >= 3600:
+        return f"{sec // 3600}h {(sec % 3600) // 60}m"
+    if sec >= 60:
+        return f"{sec // 60}m {sec % 60}s"
+    return f"{sec}s"
 
 # UI Palette constants for consistency
 STATUS_COLORS = {
@@ -181,6 +192,9 @@ def get_analytics_overview(user, params):
     admissions_qs = Admission.objects.all()
     points_qs = PointsEntry.objects.all()
     activity_qs = ActivityLog.objects.select_related('actor', 'lead').all()
+    whatsapp_qs = WhatsAppActivity.objects.all()
+    message_logs_qs = MessageLog.objects.filter(direction=MessageLog.Direction.OUTBOUND)
+    admission_requests_qs = AdmissionRequest.objects.all()
 
     # Security Scoping: Non-management caller-capable users only see their own metrics
     if is_caller:
@@ -195,6 +209,9 @@ def get_analytics_overview(user, params):
         activity_qs = activity_qs.filter(
             Q(actor=user, lead__isnull=True) | Q(lead__assigned_caller=user)
         )
+        whatsapp_qs = whatsapp_qs.filter(user=user)
+        message_logs_qs = message_logs_qs.filter(sent_by=user)
+        admission_requests_qs = admission_requests_qs.filter(counselor=user)
     elif caller_filter and str(caller_filter).isdigit():
         target_caller_id = int(caller_filter)
         leads_qs = leads_qs.filter(assigned_caller_id=target_caller_id)
@@ -204,6 +221,9 @@ def get_analytics_overview(user, params):
         counsellings_qs = counsellings_qs.filter(caller_id=target_caller_id)
         points_qs = points_qs.filter(caller_id=target_caller_id)
         activity_qs = activity_qs.filter(Q(actor_id=target_caller_id) | Q(lead__assigned_caller_id=target_caller_id))
+        whatsapp_qs = whatsapp_qs.filter(user_id=target_caller_id)
+        message_logs_qs = message_logs_qs.filter(sent_by_id=target_caller_id)
+        admission_requests_qs = admission_requests_qs.filter(counselor_id=target_caller_id)
 
     # Apply Dimension Filters
     if service_filter:
@@ -220,6 +240,9 @@ def get_analytics_overview(user, params):
         admissions_qs = admissions_qs.filter(svc_q_rel)
         counsellings_qs = counsellings_qs.filter(svc_q_rel)
         activity_qs = activity_qs.filter(svc_q_rel)
+        whatsapp_qs = whatsapp_qs.filter(svc_q_rel)
+        message_logs_qs = message_logs_qs.filter(svc_q_rel)
+        admission_requests_qs = admission_requests_qs.filter(svc_q_rel)
 
     if source_filter:
         leads_qs = leads_qs.filter(source__iexact=source_filter)
@@ -227,19 +250,49 @@ def get_analytics_overview(user, params):
         admissions_qs = admissions_qs.filter(lead__source__iexact=source_filter)
         counsellings_qs = counsellings_qs.filter(lead__source__iexact=source_filter)
         activity_qs = activity_qs.filter(lead__source__iexact=source_filter)
+        whatsapp_qs = whatsapp_qs.filter(lead__source__iexact=source_filter)
+        message_logs_qs = message_logs_qs.filter(lead__source__iexact=source_filter)
+        admission_requests_qs = admission_requests_qs.filter(lead__source__iexact=source_filter)
 
     if status_filter:
         leads_qs = leads_qs.filter(status=status_filter)
         calls_qs = calls_qs.filter(lead__status=status_filter)
         admissions_qs = admissions_qs.filter(lead__status=status_filter)
         counsellings_qs = counsellings_qs.filter(lead__status=status_filter)
+        whatsapp_qs = whatsapp_qs.filter(lead__status=status_filter)
+        message_logs_qs = message_logs_qs.filter(lead__status=status_filter)
+        admission_requests_qs = admission_requests_qs.filter(lead__status=status_filter)
 
     # -------------------------------------------------------------
-    # 1. 8 Authoritative KPI Cards
+    # 1. Authoritative KPI Cards (Core + Upgraded Features)
     # -------------------------------------------------------------
     total_leads_count = leads_qs.count()
     new_leads_count = leads_qs.filter(created_at__range=(start_dt, end_dt)).count()
-    calls_count = calls_qs.filter(started_at__range=(start_dt, end_dt)).count()
+    hot_leads_q = Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80)
+    hot_leads_count = leads_qs.filter(hot_leads_q).count()
+
+    period_calls_agg = calls_qs.filter(started_at__range=(start_dt, end_dt)).aggregate(
+        total=Count('id'),
+        outgoing=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+        incoming=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+        external=Count('id', filter=Q(lead__isnull=True)),
+        connected=Count('id', filter=connected_q()),
+        talk_seconds=Sum('duration_seconds', filter=connected_q()),
+        recordings=Count('id', filter=Q(recording__isnull=False)),
+        ai_analyzed=Count(
+            'id',
+            filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+        ),
+    )
+    calls_count = period_calls_agg['total'] or 0
+    outgoing_calls_count = period_calls_agg['outgoing'] or 0
+    incoming_calls_count = period_calls_agg['incoming'] or 0
+    external_calls_count = period_calls_agg['external'] or 0
+    connected_calls_count = period_calls_agg['connected'] or 0
+    talk_time_seconds = period_calls_agg['talk_seconds'] or 0
+    recordings_count = period_calls_agg['recordings'] or 0
+    ai_analyzed_recordings_count = period_calls_agg['ai_analyzed'] or 0
+
     interested_count = leads_qs.filter(
         Q(status=Lead.Status.INTERESTED, created_at__range=(start_dt, end_dt)) |
         Q(calls__outcome=Call.Outcome.INTERESTED, calls__started_at__range=(start_dt, end_dt))
@@ -252,10 +305,41 @@ def get_analytics_overview(user, params):
     counselling_count = counsellings_qs.filter(conducted_at__range=(start_dt, end_dt)).count()
     admissions_count = admissions_qs.filter(admission_date__range=(start_dt.date(), end_dt.date())).count()
 
+    period_wa_handoff = whatsapp_qs.filter(created_at__range=(start_dt, end_dt)).count()
+    period_msg_agg = message_logs_qs.filter(created_at__range=(start_dt, end_dt)).aggregate(
+        wa=Count('id', filter=Q(channel=MessageLog.Channel.WHATSAPP)),
+        email=Count('id', filter=Q(channel=MessageLog.Channel.EMAIL)),
+    )
+    whatsapp_sent_count = period_wa_handoff + (period_msg_agg['wa'] or 0)
+    emails_sent_count = period_msg_agg['email'] or 0
+    messages_sent_count = whatsapp_sent_count + emails_sent_count
+    pending_admission_requests_count = admission_requests_qs.filter(
+        status=AdmissionRequest.Status.PENDING
+    ).count()
+
     # Previous period comparison
     prev_total_leads = leads_qs.filter(created_at__lte=prev_end_dt).count()
     prev_new_leads = leads_qs.filter(created_at__range=(prev_start_dt, prev_end_dt)).count()
-    prev_calls = calls_qs.filter(started_at__range=(prev_start_dt, prev_end_dt)).count()
+    prev_hot_leads = leads_qs.filter(hot_leads_q, created_at__lte=prev_end_dt).count()
+
+    prev_calls_agg = calls_qs.filter(started_at__range=(prev_start_dt, prev_end_dt)).aggregate(
+        total=Count('id'),
+        outgoing=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+        incoming=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+        external=Count('id', filter=Q(lead__isnull=True)),
+        recordings=Count('id', filter=Q(recording__isnull=False)),
+        ai_analyzed=Count(
+            'id',
+            filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+        ),
+    )
+    prev_calls = prev_calls_agg['total'] or 0
+    prev_outgoing_calls = prev_calls_agg['outgoing'] or 0
+    prev_incoming_calls = prev_calls_agg['incoming'] or 0
+    prev_external_calls = prev_calls_agg['external'] or 0
+    prev_recordings = prev_calls_agg['recordings'] or 0
+    prev_ai_analyzed = prev_calls_agg['ai_analyzed'] or 0
+
     prev_interested = leads_qs.filter(
         Q(status=Lead.Status.INTERESTED, created_at__range=(prev_start_dt, prev_end_dt)) |
         Q(calls__outcome=Call.Outcome.INTERESTED, calls__started_at__range=(prev_start_dt, prev_end_dt))
@@ -264,6 +348,10 @@ def get_analytics_overview(user, params):
     prev_missed_followups = 0
     prev_counselling = counsellings_qs.filter(conducted_at__range=(prev_start_dt, prev_end_dt)).count()
     prev_admissions = admissions_qs.filter(admission_date__range=(prev_start_dt.date(), prev_end_dt.date())).count()
+    prev_messages_sent = (
+        whatsapp_qs.filter(created_at__range=(prev_start_dt, prev_end_dt)).count()
+        + message_logs_qs.filter(created_at__range=(prev_start_dt, prev_end_dt)).count()
+    )
 
     def calc_kpi(current, prev, label):
         diff = current - prev
@@ -292,7 +380,10 @@ def get_analytics_overview(user, params):
             'label': label,
         }
 
-    date_qs = f"start_date={start_dt.strftime('%Y-%m-%d')}&end_date={end_dt.strftime('%Y-%m-%d')}"
+    df_str = start_dt.strftime('%Y-%m-%d')
+    dt_str = end_dt.strftime('%Y-%m-%d')
+    date_qs = f"start_date={df_str}&end_date={dt_str}"
+    rec_date_qs = f"date_from={df_str}&date_to={dt_str}"
     caller_param = f"&caller={caller_filter}" if caller_filter else ""
     owner_param = f"&owner={caller_filter}" if caller_filter else ""
     source_param = f"&source={source_filter}" if source_filter else ""
@@ -303,6 +394,14 @@ def get_analytics_overview(user, params):
         'total_leads': calc_kpi(total_leads_count, prev_total_leads, 'Total Leads'),
         'new_leads': calc_kpi(new_leads_count, prev_new_leads, 'New Leads'),
         'calls': calc_kpi(calls_count, prev_calls, 'Total Calls'),
+        'incoming_calls': calc_kpi(incoming_calls_count, prev_incoming_calls, 'Incoming Calls'),
+        'outgoing_calls': calc_kpi(outgoing_calls_count, prev_outgoing_calls, 'Outgoing Calls'),
+        'call_recordings': calc_kpi(recordings_count, prev_recordings, 'Call Recordings'),
+        'ai_analyzed_recordings': calc_kpi(ai_analyzed_recordings_count, prev_ai_analyzed, 'AI Analyzed Calls'),
+        'external_calls': calc_kpi(external_calls_count, prev_external_calls, 'External Calls'),
+        'hot_leads': calc_kpi(hot_leads_count, prev_hot_leads, 'Hot AI Leads'),
+        'messages_sent': calc_kpi(messages_sent_count, prev_messages_sent, 'Messages Sent'),
+        'pending_admission_requests': calc_kpi(pending_admission_requests_count, 0, 'Admission Requests'),
         'interested_leads': calc_kpi(interested_count, prev_interested, 'Interested Leads'),
         'interested': calc_kpi(interested_count, prev_interested, 'Interested Leads'),
         'followups': calc_kpi(followups_count, prev_followups, 'Follow-ups Scheduled'),
@@ -313,10 +412,41 @@ def get_analytics_overview(user, params):
         'admissions': calc_kpi(admissions_count, prev_admissions, 'Verified Admissions'),
     }
 
+    recording_coverage_pct = round((recordings_count / calls_count) * 100, 1) if calls_count else 0.0
+    connection_rate_pct = round((connected_calls_count / calls_count) * 100, 1) if calls_count else 0.0
+    kpis['calls'].update({
+        'outgoing': outgoing_calls_count,
+        'incoming': incoming_calls_count,
+        'external': external_calls_count,
+        'connected': connected_calls_count,
+        'recordings': recordings_count,
+        'ai_analyzed': ai_analyzed_recordings_count,
+        'talk_time_seconds': talk_time_seconds,
+        'talk_time_display': _format_talk_time(talk_time_seconds),
+        'recording_rate': recording_coverage_pct,
+        'connection_rate': connection_rate_pct,
+    })
+    kpis['call_recordings'].update({
+        'ai_analyzed': ai_analyzed_recordings_count,
+        'coverage_pct': recording_coverage_pct,
+    })
+    kpis['messages_sent'].update({
+        'whatsapp': whatsapp_sent_count,
+        'email': emails_sent_count,
+    })
+
     # Direct clickable URLs on all KPIs
     kpis['total_leads']['url'] = f"/leads/?{date_qs}{owner_param}{source_param}{service_param}{status_param}"
     kpis['new_leads']['url'] = f"/leads/?{date_qs}{owner_param}{source_param}{service_param}"
     kpis['calls']['url'] = f"/calls/?{date_qs}{caller_param}"
+    kpis['incoming_calls']['url'] = f"/calls/?direction=INBOUND&{date_qs}{caller_param}"
+    kpis['outgoing_calls']['url'] = f"/calls/?direction=OUTBOUND&{date_qs}{caller_param}"
+    kpis['call_recordings']['url'] = f"/recordings/?{rec_date_qs}{caller_param}"
+    kpis['ai_analyzed_recordings']['url'] = f"/recordings/?ai_status=analyzed&{rec_date_qs}{caller_param}"
+    kpis['external_calls']['url'] = "/external-calls/"
+    kpis['hot_leads']['url'] = f"/leads/?temperature=HOT{owner_param}{source_param}{service_param}"
+    kpis['messages_sent']['url'] = "/messaging/"
+    kpis['pending_admission_requests']['url'] = "/admission-requests/"
     kpis['interested_leads']['url'] = f"/leads/?status=INTERESTED&{date_qs}{owner_param}{source_param}{service_param}"
     kpis['interested']['url'] = kpis['interested_leads']['url']
     kpis['followups']['url'] = f"/follow-ups/?status=PENDING"
@@ -411,11 +541,18 @@ def get_analytics_overview(user, params):
             .annotate(h=TruncHour('created_at'))
             .values('h').annotate(n=Count('id')).values_list('h', 'n')
         )
-        call_hourly = dict(
-            calls_qs.filter(started_at__range=(start_dt, end_dt))
+        call_hourly = {
+            row['h']: row
+            for row in calls_qs.filter(started_at__range=(start_dt, end_dt))
             .annotate(h=TruncHour('started_at'))
-            .values('h').annotate(n=Count('id')).values_list('h', 'n')
-        )
+            .values('h')
+            .annotate(
+                n=Count('id'),
+                outgoing=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+                incoming=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+                recordings=Count('id', filter=Q(recording__isnull=False)),
+            )
+        }
         interested_hourly = dict(
             calls_qs.filter(started_at__range=(start_dt, end_dt), outcome=Call.Outcome.INTERESTED)
             .annotate(h=TruncHour('started_at'))
@@ -436,8 +573,15 @@ def get_analytics_overview(user, params):
         for h in range(24):
             slot = day_start + timedelta(hours=h)
             label = slot.strftime('%H:00')
+            c_slot = call_hourly.get(slot, {})
             lead_trend.append({'label': label, 'count': lead_hourly.get(slot, 0)})
-            call_trend.append({'label': label, 'count': call_hourly.get(slot, 0)})
+            call_trend.append({
+                'label': label,
+                'count': c_slot.get('n', 0),
+                'outgoing': c_slot.get('outgoing', 0),
+                'incoming': c_slot.get('incoming', 0),
+                'recordings': c_slot.get('recordings', 0),
+            })
             interested_trend.append({'label': label, 'count': interested_hourly.get(slot, 0)})
             admission_trend.append({'label': label, 'count': admission_hourly.get(slot, 0)})
     else:
@@ -446,11 +590,18 @@ def get_analytics_overview(user, params):
             .annotate(day=TruncDate('created_at'))
             .values('day').annotate(n=Count('id')).values_list('day', 'n')
         )
-        call_daily = dict(
-            calls_qs.filter(started_at__range=(start_dt, end_dt))
+        call_daily = {
+            row['day']: row
+            for row in calls_qs.filter(started_at__range=(start_dt, end_dt))
             .annotate(day=TruncDate('started_at'))
-            .values('day').annotate(n=Count('id')).values_list('day', 'n')
-        )
+            .values('day')
+            .annotate(
+                n=Count('id'),
+                outgoing=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+                incoming=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+                recordings=Count('id', filter=Q(recording__isnull=False)),
+            )
+        }
         interested_daily = dict(
             calls_qs.filter(started_at__range=(start_dt, end_dt), outcome=Call.Outcome.INTERESTED)
             .annotate(day=TruncDate('started_at'))
@@ -469,8 +620,15 @@ def get_analytics_overview(user, params):
         for i in range(delta_days):
             d = start_dt.date() + timedelta(days=i)
             label = d.strftime('%d %b')
+            c_day = call_daily.get(d, {})
             lead_trend.append({'label': label, 'count': lead_daily.get(d, 0)})
-            call_trend.append({'label': label, 'count': call_daily.get(d, 0)})
+            call_trend.append({
+                'label': label,
+                'count': c_day.get('n', 0),
+                'outgoing': c_day.get('outgoing', 0),
+                'incoming': c_day.get('incoming', 0),
+                'recordings': c_day.get('recordings', 0),
+            })
             interested_trend.append({'label': label, 'count': interested_daily.get(d, 0)})
             admission_trend.append({'label': label, 'count': admission_daily.get(d, 0)})
 
@@ -537,14 +695,25 @@ def get_analytics_overview(user, params):
     else:
         employees = User.objects.filter(is_active=True).order_by('first_name', 'username')
 
-    emp_calls_map = dict(
-        calls_qs.filter(started_at__range=(start_dt, end_dt), caller__isnull=False)
-        .values('caller_id').annotate(c=Count('id')).values_list('caller_id', 'c')
-    )
-    emp_interested_map = dict(
-        calls_qs.filter(started_at__range=(start_dt, end_dt), outcome=Call.Outcome.INTERESTED, caller__isnull=False)
-        .values('caller_id').annotate(c=Count('id')).values_list('caller_id', 'c')
-    )
+    emp_calls_detail_map = {
+        row['caller_id']: row
+        for row in calls_qs.filter(started_at__range=(start_dt, end_dt), caller__isnull=False)
+        .values('caller_id')
+        .annotate(
+            calls=Count('id'),
+            outgoing_calls=Count('id', filter=Q(direction=Call.Direction.OUTBOUND)),
+            inbound_calls=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+            external_calls=Count('id', filter=Q(lead__isnull=True)),
+            connected_calls=Count('id', filter=connected_q()),
+            talk_seconds=Sum('duration_seconds', filter=connected_q()),
+            recordings=Count('id', filter=Q(recording__isnull=False)),
+            ai_recordings=Count(
+                'id',
+                filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+            ),
+            interested=Count('id', filter=Q(outcome=Call.Outcome.INTERESTED)),
+        )
+    }
     emp_counselling_map = dict(
         counsellings_qs.filter(conducted_at__range=(start_dt, end_dt), caller__isnull=False)
         .values('caller_id').annotate(c=Count('id')).values_list('caller_id', 'c')
@@ -556,6 +725,20 @@ def get_analytics_overview(user, params):
     emp_points_map = dict(
         points_qs.filter(occurred_at__range=(start_dt, end_dt), caller__isnull=False)
         .values('caller_id').annotate(total_pts=Sum('points')).values_list('caller_id', 'total_pts')
+    )
+    emp_wa_map = dict(
+        whatsapp_qs.filter(created_at__range=(start_dt, end_dt), user__isnull=False)
+        .values('user_id').annotate(c=Count('id')).values_list('user_id', 'c')
+    )
+    emp_msg_map = dict(
+        message_logs_qs.filter(created_at__range=(start_dt, end_dt), sent_by__isnull=False)
+        .values('sent_by_id').annotate(c=Count('id')).values_list('sent_by_id', 'c')
+    )
+    emp_pc_seconds_map = dict(
+        DesktopDailySummary.objects.filter(
+            user__in=employees,
+            date__range=(start_dt.date(), end_dt.date()),
+        ).values('user_id').annotate(s=Sum('total_active_seconds')).values_list('user_id', 's')
     )
 
     current_month = get_current_appreciation_period()
@@ -573,6 +756,11 @@ def get_analytics_overview(user, params):
         peer_item = peer_appreciation_map.get(emp.id)
         peer_score = round(peer_item['avg'], 1) if peer_item and peer_item['avg'] is not None else None
         peer_count = peer_item['count'] if peer_item else 0
+        c_row = emp_calls_detail_map.get(emp.pk, {})
+        talk_sec = c_row.get('talk_seconds') or 0
+        pc_sec = emp_pc_seconds_map.get(emp.pk, 0) or 0
+        pc_hours = round(pc_sec / 3600, 1) if pc_sec else 0.0
+        msg_total = emp_wa_map.get(emp.pk, 0) + emp_msg_map.get(emp.pk, 0)
 
         employee_performance.append({
             'id': emp.pk,
@@ -581,8 +769,19 @@ def get_analytics_overview(user, params):
             'initials': initials,
             'role': emp.role,
             'role_display': emp.get_role_display(),
-            'calls': emp_calls_map.get(emp.pk, 0),
-            'interested': emp_interested_map.get(emp.pk, 0),
+            'calls': c_row.get('calls', 0),
+            'outgoing_calls': c_row.get('outgoing_calls', 0),
+            'inbound_calls': c_row.get('inbound_calls', 0),
+            'external_calls': c_row.get('external_calls', 0),
+            'connected_calls': c_row.get('connected_calls', 0),
+            'talk_time_seconds': talk_sec,
+            'talk_time_display': _format_talk_time(talk_sec) if talk_sec else '0s',
+            'recordings': c_row.get('recordings', 0),
+            'ai_recordings': c_row.get('ai_recordings', 0),
+            'messages_sent': msg_total,
+            'desktop_active_hours': pc_hours,
+            'desktop_active_display': _format_talk_time(pc_sec) if pc_sec else '—',
+            'interested': c_row.get('interested', 0),
             'counselling': emp_counselling_map.get(emp.pk, 0),
             'admissions': emp_admissions_map.get(emp.pk, 0),
             'performance_points': emp_points_map.get(emp.pk, 0) or 0,
@@ -591,10 +790,13 @@ def get_analytics_overview(user, params):
             'peer_appreciation_reviews': peer_count,
             'url_profile': reverse('web:caller-detail', args=[emp.pk]) if can_view_employee(user, emp) else None,
             'url_calls': f"/calls/?caller={emp.pk}&{date_qs}",
+            'url_incoming_calls': f"/calls/?direction=INBOUND&caller={emp.pk}&{date_qs}",
+            'url_recordings': f"/recordings/?caller={emp.pk}&{rec_date_qs}",
             'url_interested': f"/leads/?owner={emp.pk}&status=INTERESTED&{date_qs}",
             'url_counselling': f"/consultations/",
             'url_admissions': f"/admissions/?caller={emp.pk}&{date_qs}",
             'url_points': f"/performance/?caller={emp.pk}",
+            'url_attendance': f"/attendance/employee/{emp.pk}/",
         })
 
     # Sort scoreboard by performance points descending, then calls descending, then interested descending
@@ -654,13 +856,26 @@ def get_analytics_overview(user, params):
     # -------------------------------------------------------------
     # 7. Live System Status (Authoritative Real-Time Metrics)
     # -------------------------------------------------------------
+    tz = timezone.get_current_timezone()
+    today_start_dt = timezone.make_aware(datetime.combine(today, time.min), tz)
+    today_end_dt = timezone.make_aware(datetime.combine(today, time.max), tz)
+    today_str = today.strftime('%Y-%m-%d')
+    device_online_cutoff = now - timedelta(minutes=5)
+
     if is_caller:
-        active_callers = 1 if Attendance.objects.filter(
-            employee=user,
-            date=today,
-            checked_in__isnull=False,
-            checked_out__isnull=True,
-        ).exists() else 0
+        active_callers = 1 if (
+            Attendance.objects.filter(
+                employee=user,
+                date=today,
+                checked_in__isnull=False,
+                checked_out__isnull=True,
+            ).exists()
+            or WorkSession.objects.filter(
+                user=user,
+                date=today,
+                status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
+            ).exists()
+        ) else 0
 
         active_calls = LeadAvailability.objects.filter(
             claimed_by=user,
@@ -684,12 +899,55 @@ def get_analytics_overview(user, params):
         ).count()
 
         pending_unassigned_leads = 0
+
+        today_calls_agg = Call.objects.filter(
+            caller=user, started_at__range=(today_start_dt, today_end_dt)
+        ).aggregate(
+            inbound=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+            recordings=Count('id', filter=Q(recording__isnull=False)),
+            ai_insights=Count(
+                'id',
+                filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+            ),
+        )
+        incoming_calls_today = today_calls_agg['inbound'] or 0
+        recordings_today = today_calls_agg['recordings'] or 0
+        ai_insights_today = today_calls_agg['ai_insights'] or 0
+        messages_today = (
+            WhatsAppActivity.objects.filter(user=user, created_at__range=(today_start_dt, today_end_dt)).count()
+            + MessageLog.objects.filter(
+                sent_by=user,
+                direction=MessageLog.Direction.OUTBOUND,
+                created_at__range=(today_start_dt, today_end_dt),
+            ).count()
+        )
+        desktop_online_devices = DesktopDevice.objects.filter(
+            user=user,
+            is_active=True,
+            is_revoked=False,
+            last_seen_at__gte=device_online_cutoff,
+        ).count()
+        live_pending_adm_requests = AdmissionRequest.objects.filter(
+            counselor=user,
+            status=AdmissionRequest.Status.PENDING,
+        ).count()
     else:
-        active_callers = Attendance.objects.filter(
-            date=today,
-            checked_in__isnull=False,
-            checked_out__isnull=True,
-        ).count() or User.objects.filter(role=User.Role.CALLER, is_active=True).count()
+        open_att_ids = set(
+            Attendance.objects.filter(
+                date=today,
+                checked_in__isnull=False,
+                checked_out__isnull=True,
+            ).values_list('employee_id', flat=True)
+        )
+        open_ws_ids = set(
+            WorkSession.objects.filter(
+                date=today,
+                status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
+            ).values_list('user_id', flat=True)
+        )
+        active_callers = len(open_att_ids | open_ws_ids) or User.objects.filter(
+            role=User.Role.CALLER, is_active=True
+        ).count()
 
         active_calls = LeadAvailability.objects.filter(
             call_started_at__gte=now - timedelta(minutes=15)
@@ -717,22 +975,68 @@ def get_analytics_overview(user, params):
             status=Lead.Status.PENDING,
         ).count()
 
+        today_calls_agg = Call.objects.filter(
+            started_at__range=(today_start_dt, today_end_dt)
+        ).aggregate(
+            inbound=Count('id', filter=Q(direction=Call.Direction.INBOUND)),
+            recordings=Count('id', filter=Q(recording__isnull=False)),
+            ai_insights=Count(
+                'id',
+                filter=Q(recording__transcript_status=CallRecording.TranscriptStatus.COMPLETED),
+            ),
+        )
+        incoming_calls_today = today_calls_agg['inbound'] or 0
+        recordings_today = today_calls_agg['recordings'] or 0
+        ai_insights_today = today_calls_agg['ai_insights'] or 0
+        messages_today = (
+            WhatsAppActivity.objects.filter(created_at__range=(today_start_dt, today_end_dt)).count()
+            + MessageLog.objects.filter(
+                direction=MessageLog.Direction.OUTBOUND,
+                created_at__range=(today_start_dt, today_end_dt),
+            ).count()
+        )
+        desktop_online_devices = DesktopDevice.objects.filter(
+            is_active=True,
+            is_revoked=False,
+            last_seen_at__gte=device_online_cutoff,
+        ).count()
+        live_pending_adm_requests = AdmissionRequest.objects.filter(
+            status=AdmissionRequest.Status.PENDING,
+        ).count()
+
     live_status = {
         'active_callers': active_callers,
         'active_calls': active_calls,
+        'incoming_calls_today': incoming_calls_today,
+        'recordings_today': recordings_today,
+        'ai_insights_today': ai_insights_today,
+        'messages_today': messages_today,
+        'desktop_online_devices': desktop_online_devices,
+        'pending_admission_requests': live_pending_adm_requests,
         'website_leads_waiting': waiting_website_leads,
         'followups_due': due_followups,
         'claimed_leads': claimed_leads,
         'pending_unassigned_leads': pending_unassigned_leads,
-        'url_callers': f"/attendance/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
-        'url_calls': f"/calls/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
+        'url_callers': f"/attendance/?view=daily&date={today_str}",
+        'url_calls': f"/calls/?start_date={today_str}&end_date={today_str}",
+        'url_incoming_calls': f"/calls/?direction=INBOUND&start_date={today_str}&end_date={today_str}",
+        'url_recordings': f"/recordings/?date_from={today_str}&date_to={today_str}",
+        'url_pc_tracking': "/pc-tracking/",
+        'url_admission_requests': "/admission-requests/",
+        'url_messaging': "/messaging/",
         'url_website': "/leads/?source=website&status=PENDING",
         'url_followups': "/follow-ups/?status=overdue",
         'url_claimed': "/leads/?status=PENDING",
         'url_unassigned': "/leads/?owner=unassigned&status=PENDING",
         'urls': {
-            'active_callers': f"/attendance/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
-            'active_calls': f"/calls/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
+            'active_callers': f"/attendance/?view=daily&date={today_str}",
+            'active_calls': f"/calls/?start_date={today_str}&end_date={today_str}",
+            'incoming_calls_today': f"/calls/?direction=INBOUND&start_date={today_str}&end_date={today_str}",
+            'recordings_today': f"/recordings/?date_from={today_str}&date_to={today_str}",
+            'ai_insights_today': f"/recordings/?ai_status=analyzed&date_from={today_str}&date_to={today_str}",
+            'messages_today': "/messaging/",
+            'desktop_online_devices': "/pc-tracking/",
+            'pending_admission_requests': "/admission-requests/",
             'website_leads_waiting': "/leads/?source=website&status=PENDING",
             'followups_due': "/follow-ups/?status=overdue",
             'claimed_leads': "/leads/?status=PENDING",
@@ -902,13 +1206,23 @@ def get_analytics_overview(user, params):
         'total_leads': f"/leads/?{date_qs}{owner_param}{source_param}{service_param}{status_param}",
         'new_leads': f"/leads/?{date_qs}{owner_param}{source_param}{service_param}",
         'calls': f"/calls/?{date_qs}{caller_param}",
+        'incoming_calls': f"/calls/?direction=INBOUND&{date_qs}{caller_param}",
+        'outgoing_calls': f"/calls/?direction=OUTBOUND&{date_qs}{caller_param}",
+        'recordings': f"/recordings/?{rec_date_qs}{caller_param}",
+        'ai_recordings': f"/recordings/?ai_status=analyzed&{rec_date_qs}{caller_param}",
+        'external_calls': "/external-calls/",
+        'hot_leads': f"/leads/?temperature=HOT{owner_param}{source_param}{service_param}",
+        'messaging': "/messaging/",
+        'pc_tracking': "/pc-tracking/",
+        'admission_requests': "/admission-requests/",
+        'attendance_payroll': "/attendance/?view=payroll",
         'interested': f"/leads/?status=INTERESTED&{date_qs}{owner_param}{source_param}{service_param}",
         'followups': "/follow-ups/?status=PENDING",
         'missed_followups': "/follow-ups/?status=overdue",
         'counselling': "/consultations/",
         'admissions': f"/admissions/?{date_qs}{caller_param}",
-        'active_callers': f"/attendance/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
-        'calls_in_progress': f"/calls/?start_date={today.strftime('%Y-%m-%d')}&end_date={today.strftime('%Y-%m-%d')}",
+        'active_callers': f"/attendance/?view=daily&date={today_str}",
+        'calls_in_progress': f"/calls/?start_date={today_str}&end_date={today_str}",
         'waiting_web_leads': "/leads/?source=website&status=PENDING",
         'unassigned_leads': "/leads/?owner=unassigned&status=PENDING",
         'claimed_leads': "/leads/?status=PENDING",
@@ -954,6 +1268,9 @@ def get_analytics_overview(user, params):
             'items': call_trend,
             'labels': [x['label'] for x in call_trend],
             'values': [x['count'] for x in call_trend],
+            'outgoing_values': [x['outgoing'] for x in call_trend],
+            'incoming_values': [x['incoming'] for x in call_trend],
+            'recordings_values': [x['recordings'] for x in call_trend],
         },
         'interested_trend': {
             'items': interested_trend,

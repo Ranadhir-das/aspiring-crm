@@ -1,64 +1,159 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
-from django.db.models import Count, Q
-from apps.performance.reporting import Window, between, metrics, report_window, trend as caller_trend
-from datetime import datetime, time
+from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
+from apps.performance.reporting import Window, between, metrics, report_window, trend as caller_trend
 
 from apps.accounts.models import User
-from apps.calls.models import Call
+from apps.calls.models import Call, CallRecording
 from apps.leads.models import Lead
 from .forms import MANAGEMENT
-from .models import Attendance, Project, WorkReport
+from .models import Attendance, Project, ProjectWorkReport, WorkReport
 from .views import page, workspace
 
 COMPARE_COLORS = ['#8b91ff', '#53c9ff', '#53e0b7', '#f287ad']
 COMPARE_LIMIT = 4
 
 
+def _format_duration_compact(seconds):
+    sec = int(seconds or 0)
+    if sec >= 3600:
+        return f"{sec // 3600}h {(sec % 3600) // 60}m"
+    if sec >= 60:
+        return f"{sec // 60}m {sec % 60}s"
+    return f"{sec}s"
+
+
 def _caller_rows(start, end, window=None):
     if window is None:
         window = Window(timezone.make_aware(datetime.combine(start, time.min)), timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min)))
-    callers = User.objects.filter(role=User.Role.CALLER).order_by('username')
+    callers = list(
+        User.objects.filter(Q(role=User.Role.CALLER) | Q(can_act_as_caller=True, is_active=True))
+        .distinct()
+        .order_by('username')
+    )
     call_qs = between(Call.objects.filter(caller__in=callers), 'started_at', window)
     lead_counts = dict(Lead.objects.filter(assigned_caller__in=callers).order_by().values('assigned_caller').annotate(n=Count('id')).values_list('assigned_caller', 'n'))
     left_counts = dict(Lead.objects.filter(assigned_caller__in=callers, status='PENDING').order_by().values('assigned_caller').annotate(n=Count('id')).values_list('assigned_caller', 'n'))
+    hot_counts = dict(
+        Lead.objects.filter(assigned_caller__in=callers)
+        .filter(Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80))
+        .order_by()
+        .values('assigned_caller')
+        .annotate(n=Count('id'))
+        .values_list('assigned_caller', 'n')
+    )
+    last_call_map = dict(
+        call_qs.order_by().values('caller_id').annotate(last_at=Max('started_at')).values_list('caller_id', 'last_at')
+    )
     from apps.performance.services import get_peer_appreciation_summary
     rows = []
     for caller in callers:
         stats = metrics(caller, window)
-        last_call = call_qs.filter(caller=caller).order_by('-started_at').first()
         peer_summary = get_peer_appreciation_summary(caller.pk)
-        stats.update(caller=caller, conversion=round(stats['conversions']/stats['applications']*100, 1) if stats['applications'] else 0,
-                     leads_assigned=lead_counts.get(caller.pk, 0), left_to_call=left_counts.get(caller.pk, 0),
-                     last_call=last_call.started_at if last_call else None,
-                     peer_appreciation=peer_summary)
+        stats.update(
+            caller=caller,
+            conversion=round(stats['conversions'] / stats['applications'] * 100, 1) if stats['applications'] else 0,
+            leads_assigned=lead_counts.get(caller.pk, 0),
+            left_to_call=left_counts.get(caller.pk, 0),
+            hot_leads=hot_counts.get(caller.pk, 0),
+            last_call=last_call_map.get(caller.pk),
+            peer_appreciation=peer_summary,
+        )
         rows.append(stats)
     rows.sort(key=lambda r: (-r['total_points'], -r['calls'], r['caller'].pk))
     maximum = max((abs(r['total_points']) for r in rows), default=0) or 1
     for rank, row in enumerate(rows, start=1):
         row['rank'] = rank
-        row['bar_percent'] = round(abs(row['total_points'])/maximum*100, 2)
+        row['bar_percent'] = round(abs(row['total_points']) / maximum * 100, 2)
     return rows, call_qs
 
 
-def _other_rows(start, end):
-    others = User.objects.filter(is_active=True).exclude(role__in=MANAGEMENT).exclude(role=User.Role.CALLER)
+def _other_rows(start, end, viewer=None):
+    from apps.activity.models import DesktopDailySummary
+    from apps.performance.models import PointsEntry
+    from .attendance_services import get_attendance_records
+
+    others = list(
+        User.objects.filter(is_active=True)
+        .exclude(role__in=MANAGEMENT)
+        .exclude(Q(role=User.Role.CALLER) | Q(can_act_as_caller=True))
+        .order_by('first_name', 'username')
+    )
     total_days = (end - start).days + 1
+    if not others:
+        return []
+
+    other_ids = [u.pk for u in others]
+    # Authoritative verified attendance (WorkSession + Attendance)
+    present_by_emp = {uid: 0 for uid in other_ids}
+    net_sec_by_emp = {uid: 0 for uid in other_ids}
+    if viewer is not None:
+        att_records = get_attendance_records(user=viewer, start_date=start, end_date=end)
+        worked_codes = {'FULL_SHIFT', 'SHORT_SHIFT', 'ACTIVE_SHIFT', 'MISSING_CHECKOUT'}
+        for rec in att_records:
+            if rec.employee_id in present_by_emp:
+                if rec.status_code in worked_codes:
+                    present_by_emp[rec.employee_id] += 1
+                net_sec_by_emp[rec.employee_id] += int(rec.net_work_seconds or 0)
+    else:
+        for emp_id, cnt in (
+            Attendance.objects.filter(employee_id__in=other_ids, date__gte=start, date__lte=end, status='PRESENT')
+            .values('employee_id').annotate(n=Count('id')).values_list('employee_id', 'n')
+        ):
+            present_by_emp[emp_id] = cnt
+
+    pc_sec_by_emp = dict(
+        DesktopDailySummary.objects.filter(user_id__in=other_ids, date__gte=start, date__lte=end)
+        .values('user_id').annotate(s=Sum('total_active_seconds')).values_list('user_id', 's')
+    )
+    wr_by_emp = dict(
+        WorkReport.objects.filter(employee_id__in=other_ids, date__gte=start, date__lte=end)
+        .values('employee_id').annotate(n=Count('id')).values_list('employee_id', 'n')
+    )
+    pwr_by_emp = dict(
+        ProjectWorkReport.objects.filter(employee_id__in=other_ids, work_date__gte=start, work_date__lte=end)
+        .values('employee_id').annotate(n=Count('id')).values_list('employee_id', 'n')
+    )
+    completed_by_emp = dict(
+        Project.objects.filter(employee_id__in=other_ids, status='COMPLETED')
+        .values('employee_id').annotate(n=Count('id')).values_list('employee_id', 'n')
+    )
+    open_proj_by_emp = dict(
+        Project.objects.filter(employee_id__in=other_ids).exclude(status='COMPLETED')
+        .values('employee_id').annotate(n=Count('id')).values_list('employee_id', 'n')
+    )
+    start_dt = timezone.make_aware(datetime.combine(start, time.min))
+    end_dt = timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min))
+    points_by_emp = dict(
+        PointsEntry.objects.filter(caller_id__in=other_ids, occurred_at__gte=start_dt, occurred_at__lt=end_dt)
+        .values('caller_id').annotate(pts=Sum('points')).values_list('caller_id', 'pts')
+    )
+
     rows = []
     for employee in others:
-        present = Attendance.objects.filter(employee=employee, date__gte=start, date__lte=end, status='PRESENT').count()
-        reports = WorkReport.objects.filter(employee=employee, date__gte=start, date__lte=end).count()
-        completed = Project.objects.filter(employee=employee, status='COMPLETED').count()
+        present = present_by_emp.get(employee.pk, 0)
+        net_sec = net_sec_by_emp.get(employee.pk, 0)
+        pc_sec = pc_sec_by_emp.get(employee.pk, 0) or 0
+        daily_reports = wr_by_emp.get(employee.pk, 0)
+        proj_reports = pwr_by_emp.get(employee.pk, 0)
         rows.append({
             'employee': employee,
             'attendance_rate': round(present / total_days * 100) if total_days else 0,
             'present': present,
             'total_days': total_days,
-            'reports': reports,
-            'completed_projects': completed,
+            'net_hours_seconds': net_sec,
+            'net_hours_display': _format_duration_compact(net_sec) if net_sec else '—',
+            'pc_active_seconds': pc_sec,
+            'pc_active_display': _format_duration_compact(pc_sec) if pc_sec else '—',
+            'reports': daily_reports + proj_reports,
+            'daily_reports': daily_reports,
+            'project_reports': proj_reports,
+            'completed_projects': completed_by_emp.get(employee.pk, 0),
+            'open_projects': open_proj_by_emp.get(employee.pk, 0),
+            'points': points_by_emp.get(employee.pk, 0) or 0,
         })
-    rows.sort(key=lambda r: -r['attendance_rate'])
+    rows.sort(key=lambda r: (-r['attendance_rate'], -r['net_hours_seconds'], -r['reports']))
     return rows
 
 
@@ -105,7 +200,11 @@ CALLER_PALETTE = [
 def build_all_presets_chart_data(custom_window=None):
     now = timezone.localtime()
     today = now.date()
-    callers = list(User.objects.filter(role=User.Role.CALLER).order_by('first_name', 'username'))
+    callers = list(
+        User.objects.filter(Q(role=User.Role.CALLER) | Q(can_act_as_caller=True, is_active=True))
+        .distinct()
+        .order_by('first_name', 'username')
+    )
 
     presets = {}
 
@@ -239,8 +338,23 @@ def performance(request):
     start, end = window.start.date(), (window.end-timedelta(microseconds=1)).date()
     rows, call_qs = _caller_rows(start, end, window)
     compare_ids, compare_rows, series, comparison_trend = _comparison(request, rows, call_qs, start, end, window)
-    others = _other_rows(start, end)
-    totals = {key: sum(row[key] for row in rows) for key in ['total_points', 'positive_points', 'negative_points', 'daily_points', 'weekly_points', 'monthly_points', 'calls', 'connected_calls', 'talk_time', 'completed_followups', 'missed_followups', 'interested', 'not_interested', 'applications', 'conversions', 'left_to_call', 'leads_assigned']}
+    others = _other_rows(start, end, viewer=request.user)
+    total_keys = [
+        'total_points', 'positive_points', 'negative_points',
+        'daily_points', 'weekly_points', 'monthly_points',
+        'calls', 'outbound_calls', 'inbound_calls', 'external_calls',
+        'connected_calls', 'talk_time',
+        'recordings_count', 'ai_analyzed_recordings',
+        'completed_followups', 'missed_followups',
+        'interested', 'not_interested',
+        'counselling', 'apostilles', 'admission_requests',
+        'whatsapp_sent', 'emails_sent', 'messages_sent',
+        'applications', 'conversions', 'left_to_call', 'leads_assigned', 'hot_leads',
+    ]
+    totals = {key: sum(row.get(key, 0) for row in rows) for key in total_keys}
+    totals['connection_rate_pct'] = round(totals['connected_calls'] / totals['calls'] * 100, 1) if totals['calls'] else 0.0
+    totals['recording_coverage_pct'] = round(totals['recordings_count'] / totals['calls'] * 100, 1) if totals['calls'] else 0.0
+    totals['talk_time_display'] = _format_duration_compact(totals['talk_time'])
     from apps.leads.models import Admission
     team_admissions = Admission.objects.filter(
         Q(created_at__gte=window.start, created_at__lt=window.end) |
@@ -267,6 +381,7 @@ def performance(request):
         selected_range = '7d'
 
     return page(request, 'performance', 'performance', filters=filters, window=window, report_valid=valid, start=start, end=end,
+                start_str=start.strftime('%Y-%m-%d'), end_str=end.strftime('%Y-%m-%d'),
                 rows=rows, others=others, compare_ids=compare_ids, compare_rows=compare_rows,
                 status_bars=status_data(Lead.objects.all()), team_stats=totals,
                 team_calls=totals['calls'], team_interested=totals['interested'],
@@ -330,7 +445,7 @@ def build_individual_caller_chart_data(caller, custom_window=None):
         caller=caller,
         started_at__gte=min_start,
         started_at__lt=max_end
-    ).values('started_at', 'duration_seconds', 'outcome'))
+    ).values('started_at', 'duration_seconds', 'outcome', 'direction', 'recording__id', 'recording__transcript_status'))
 
     result_presets = {}
     for p_key, cfg in presets.items():
@@ -341,6 +456,10 @@ def build_individual_caller_chart_data(caller, custom_window=None):
 
         total_calls_data = [0] * bucket_count
         connected_calls_data = [0] * bucket_count
+        outbound_data = [0] * bucket_count
+        inbound_data = [0] * bucket_count
+        recordings_data = [0] * bucket_count
+        ai_analyzed_count = 0
         talk_time_sec = 0
 
         for call in calls:
@@ -348,6 +467,14 @@ def build_individual_caller_chart_data(caller, custom_window=None):
             if p_start <= s_at < p_end:
                 idx = idx_fn(s_at)
                 total_calls_data[idx] += 1
+                if call.get('direction') == Call.Direction.INBOUND:
+                    inbound_data[idx] += 1
+                else:
+                    outbound_data[idx] += 1
+                if call.get('recording__id'):
+                    recordings_data[idx] += 1
+                    if call.get('recording__transcript_status') == CallRecording.TranscriptStatus.COMPLETED:
+                        ai_analyzed_count += 1
                 dur = call.get('duration_seconds') or 0
                 outcome = call.get('outcome') or ''
                 is_connected = dur > 0 or outcome in ('INTERESTED', 'NOT_INTERESTED', 'CALL_BACK', 'ADMISSION_DONE', 'CONNECTED')
@@ -357,6 +484,9 @@ def build_individual_caller_chart_data(caller, custom_window=None):
 
         total_calls = sum(total_calls_data)
         connected_calls = sum(connected_calls_data)
+        outbound_calls = sum(outbound_data)
+        inbound_calls = sum(inbound_data)
+        recordings_count = sum(recordings_data)
         max_val = max(total_calls_data) if total_calls_data else 0
 
         if max_val <= 4:
@@ -389,12 +519,19 @@ def build_individual_caller_chart_data(caller, custom_window=None):
             'ceiling': ceiling,
             'max_val': max_val,
             'total_calls': total_calls,
+            'outbound_calls': outbound_calls,
+            'inbound_calls': inbound_calls,
+            'recordings_count': recordings_count,
+            'ai_analyzed_count': ai_analyzed_count,
             'connected_calls': connected_calls,
             'conn_rate': conn_rate,
             'talk_time_display': talk_time_formatted,
             'avg_talk_time_display': avg_talk_time_formatted,
             'data': total_calls_data,
             'connected_data': connected_calls_data,
+            'outbound_data': outbound_data,
+            'inbound_data': inbound_data,
+            'recordings_data': recordings_data,
         }
 
     return result_presets

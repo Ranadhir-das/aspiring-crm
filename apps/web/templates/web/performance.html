@@ -4,7 +4,7 @@
 {% block breadcrumb %}Performance{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/performance-command.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'web/performance-command.css' %}?v=3">
 
 <div class="performance-page">
   <!-- Hero Heading -->
@@ -12,14 +12,20 @@
     <div>
       <div class="eyebrow"><span class="pulse-dot"></span> TEAM TELEMETRY &amp; CALL PERFORMANCE</div>
       <h1>Performance Command<span class="accent">.</span></h1>
-      <p>Real-time caller leaderboard, call activity trends, conversion analytics, and team lead backlog.</p>
+      <p>Real-time caller leaderboard with outgoing &amp; incoming calls, call recordings &amp; AI insights, messaging, verified attendance, and PC activity.</p>
+    </div>
+    <div class="performance-hero-actions">
+      <a class="perf-quick-link" href="{% url 'web:call-recordings' %}?date_from={{ start_str }}&date_to={{ end_str }}">🎙 Recordings ↗</a>
+      <a class="perf-quick-link" href="{% url 'web:calls' %}?direction=INBOUND&start_date={{ start_str }}&end_date={{ end_str }}">↙ Incoming Calls ↗</a>
+      <a class="perf-quick-link" href="{% url 'web:attendance' %}?view=payroll">📅 Payment Attendance ↗</a>
+      <a class="perf-quick-link" href="{% url 'web:pc-tracking-dashboard' %}">🖥 PC Tracking ↗</a>
     </div>
   </div>
 
   <!-- Top Filter Controls -->
   {% include 'web/performance_filter.html' %}
 
-  <!-- 5 KPI Metrics Grid -->
+  <!-- 6 KPI Metrics Grid -->
   <div class="performance-metrics-grid">
     <div class="performance-metric-card">
       <div class="performance-metric-head">
@@ -36,53 +42,64 @@
 
     <div class="performance-metric-card">
       <div class="performance-metric-head">
-        <span>Calls &amp; Talk Time</span>
+        <span>Calls (Out / In &amp; Talk)</span>
         <span class="performance-metric-icon cyan">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         </span>
       </div>
-      <div class="performance-metric-val">{{ team_calls }} <small>/ {{ team_stats.connected_calls }} connected</small></div>
+      <div class="performance-metric-val">{{ team_calls }} <small>/ {{ team_stats.connected_calls }} conn ({{ team_stats.connection_rate_pct }}%)</small></div>
       <div class="performance-metric-subtext">
-        <span>{{ team_stats.talk_time|duration }} cumulative talk time</span>
+        <span>↗ Out {{ team_stats.outbound_calls }}</span> · <span>↙ In {{ team_stats.inbound_calls }}</span> · <span>Ext {{ team_stats.external_calls }}</span> · <span>{{ team_stats.talk_time|duration }}</span>
       </div>
     </div>
 
+    <a href="{% url 'web:call-recordings' %}?date_from={{ start_str }}&date_to={{ end_str }}" class="performance-metric-card perf-metric-link" title="Open Call Recordings & AI Insights Vault">
+      <div class="performance-metric-head">
+        <span>Call Recordings &amp; AI</span>
+        <span class="performance-metric-icon indigo">🎙</span>
+      </div>
+      <div class="performance-metric-val">{{ team_stats.recordings_count }} <small>({{ team_stats.recording_coverage_pct }}% cov)</small></div>
+      <div class="performance-metric-subtext">
+        <span class="perf-ai-text">✨ {{ team_stats.ai_analyzed_recordings }} AI analyzed</span> · <span>Open vault ↗</span>
+      </div>
+    </a>
+
     <div class="performance-metric-card">
       <div class="performance-metric-head">
-        <span>Admissions &amp; Conversions</span>
+        <span>Admissions &amp; Counselling</span>
         <span class="performance-metric-icon emerald">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
         </span>
       </div>
       <div class="performance-metric-val">{{ team_stats.conversions }} <small>admissions</small></div>
       <div class="performance-metric-subtext">
-        <span>{{ team_stats.interested }} interested · {{ team_stats.not_interested }} not interested</span>
+        <span>{{ team_stats.counselling }} counselling</span> · <span>{{ team_stats.interested }} int.</span> · <span>{{ team_stats.apostilles }} apostilles</span>
       </div>
     </div>
 
     <div class="performance-metric-card">
       <div class="performance-metric-head">
-        <span>Calling Backlog</span>
+        <span>Calling Backlog &amp; Hot AI</span>
         <span class="performance-metric-icon amber">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </span>
       </div>
       <div class="performance-metric-val">{{ team_left_to_call }} <small>pending</small></div>
       <div class="performance-metric-subtext">
-        <span>{{ team_stats.assigned_pending }} assigned · {{ team_stats.unassigned_pending }} unassigned</span>
+        <span>{{ team_stats.assigned_pending }} assigned</span> · <span>{{ team_stats.unassigned_pending }} unassigned</span> · <span>🔥 {{ team_stats.hot_leads }} hot</span>
       </div>
     </div>
 
     <div class="performance-metric-card">
       <div class="performance-metric-head">
-        <span>Follow-ups Execution</span>
+        <span>Follow-ups &amp; Messaging</span>
         <span class="performance-metric-icon rose">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
         </span>
       </div>
-      <div class="performance-metric-val">{{ team_stats.completed_followups }} <small>completed</small></div>
+      <div class="performance-metric-val">{{ team_stats.completed_followups }} <small>done</small></div>
       <div class="performance-metric-subtext">
-        <span class="negative">{{ team_stats.missed_followups }} missed follow-ups</span>
+        <span class="negative">{{ team_stats.missed_followups }} missed</span> · <span>💬 {{ team_stats.messages_sent }} msgs (WA {{ team_stats.whatsapp_sent }})</span>
       </div>
     </div>
   </div>
@@ -187,11 +204,11 @@
     <div class="performance-card-header">
       <div>
         <h2>Caller Leaderboard</h2>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">Ranked by net points and call activity. Select callers to compare trends.</p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">Ranked by net points and call activity (including dual-role callers). Select callers to compare trends.</p>
       </div>
       <button class="button primary" form="report-filter">Compare selected</button>
     </div>
-    <div class="performance-table-scroll">
+    <div class="performance-table-scroll" tabindex="0" role="region" aria-label="Caller Performance Leaderboard">
       <table class="performance-table">
         <thead>
           <tr>
@@ -199,14 +216,13 @@
             <th>#</th>
             <th>Caller</th>
             <th>Points (+ / −)</th>
-            <th>Calls / connected</th>
+            <th>Calls (Out / In)</th>
+            <th>Recordings (AI)</th>
             <th>Talk / avg</th>
-            <th>Follow-ups done / missed</th>
-            <th>Interested</th>
-            <th>Not Interested</th>
-            <th>Conversions</th>
-            <th>Assigned leads</th>
-            <th>Left to call</th>
+            <th>Follow-ups / Msgs</th>
+            <th>Int. / Not Int.</th>
+            <th>Couns. / Adm.</th>
+            <th>Leads / Left</th>
           </tr>
         </thead>
         <tbody>
@@ -225,7 +241,7 @@
                 <span class="avatar subtle">{{ row.caller|user_name|first|upper }}</span>
                 <span>
                   <strong>{{ row.caller|user_name }}</strong>
-                  <small>{{ row.caller.email|default:row.caller.username }}{% if not row.caller.is_active %} · inactive{% endif %}</small>
+                  <small>{{ row.caller.email|default:row.caller.username }}{% if row.caller.role != 'CALLER' %} · {{ row.caller.get_role_display }}{% endif %}{% if not row.caller.is_active %} · inactive{% endif %}</small>
                 </span>
               </a>
             </td>
@@ -234,36 +250,52 @@
               <small class="points-split">+{{ row.positive_points }} / {{ row.negative_points }}</small>
             </td>
             <td>
-              <strong>{{ row.calls }}</strong> <small>/ {{ row.connected_calls }}</small>
+              <a href="{% url 'web:calls' %}?caller={{ row.caller.pk }}&start_date={{ start_str }}&end_date={{ end_str }}" style="text-decoration:none;color:inherit">
+                <strong>{{ row.calls }}</strong> <small>({{ row.connection_rate_pct }}%)</small>
+              </a>
+              <small class="points-split">↗{{ row.outbound_calls }} · ↙{{ row.inbound_calls }}{% if row.external_calls %} · Ext {{ row.external_calls }}{% endif %}</small>
+            </td>
+            <td>
+              <a href="{% url 'web:call-recordings' %}?caller={{ row.caller.pk }}&date_from={{ start_str }}&date_to={{ end_str }}" style="text-decoration:none;color:inherit">
+                <strong>{{ row.recordings_count }}</strong> <small>({{ row.recording_coverage_pct }}%)</small>
+              </a>
+              <small class="points-split perf-ai-text">{% if row.ai_analyzed_recordings %}✨ {{ row.ai_analyzed_recordings }} AI{% else %}0 AI{% endif %}</small>
             </td>
             <td>
               {{ row.talk_time|duration }}
               <small class="points-split">Avg {{ row.avg_duration|duration }}</small>
             </td>
             <td>
-              {{ row.completed_followups }} <small>/ {{ row.missed_followups }}</small>
+              {{ row.completed_followups }} <small>/ {{ row.missed_followups }} missed</small>
+              <small class="points-split">💬 {{ row.messages_sent }} msgs</small>
             </td>
             <td>
-              <a href="{% url 'web:calls' %}?outcome=INTERESTED&caller={{ row.caller.pk }}" class="pill mint" style="text-decoration:none" title="View {{ row.interested }} interested calls">{{ row.interested }}</a>
+              <div class="perf-pill-pair">
+                <a href="{% url 'web:calls' %}?outcome=INTERESTED&caller={{ row.caller.pk }}" class="pill mint" style="text-decoration:none" title="View {{ row.interested }} interested calls">{{ row.interested }}</a>
+                <a href="{% url 'web:calls' %}?outcome=NOT_INTERESTED&caller={{ row.caller.pk }}" class="pill rose" style="text-decoration:none" title="View {{ row.not_interested }} not interested calls">{{ row.not_interested }}</a>
+              </div>
             </td>
             <td>
-              <a href="{% url 'web:calls' %}?outcome=NOT_INTERESTED&caller={{ row.caller.pk }}" class="pill rose" style="text-decoration:none" title="View {{ row.not_interested }} not interested calls">{{ row.not_interested }}</a>
+              <div class="perf-pill-pair">
+                <a href="{% url 'web:consultations' %}" class="pill blue" style="text-decoration:none" title="Counselling sessions">{{ row.counselling }}</a>
+                <a href="{% url 'web:admissions' %}?caller={{ row.caller.pk }}" class="pill emerald" style="text-decoration:none" title="View {{ row.conversions }} admissions">{{ row.conversions }}</a>
+              </div>
             </td>
             <td>
-              <a href="{% url 'web:leads' %}?status=ADMISSION_DONE&owner={{ row.caller.pk }}" class="pill emerald" style="text-decoration:none" title="View {{ row.conversions }} admissions">{{ row.conversions }}</a>
-            </td>
-            <td>
-              <a href="{% url 'web:leads' %}?owner={{ row.caller.pk }}" style="text-decoration:none;color:inherit;font-weight:600" title="View assigned leads">{{ row.leads_assigned }}</a>
-            </td>
-            <td>
-              <a href="{% url 'web:leads' %}?status=PENDING&owner={{ row.caller.pk }}" class="left-to-call-pill {% if row.left_to_call > 0 %}has-pending{% else %}zero-pending{% endif %}" style="text-decoration:none" title="View pending leads">
-                <span class="dot"></span>{{ row.left_to_call }}
-              </a>
+              <div class="perf-pill-pair">
+                <a href="{% url 'web:leads' %}?owner={{ row.caller.pk }}" style="text-decoration:none;color:inherit;font-weight:700" title="View assigned leads">{{ row.leads_assigned }}</a>
+                <a href="{% url 'web:leads' %}?status=PENDING&owner={{ row.caller.pk }}" class="left-to-call-pill {% if row.left_to_call > 0 %}has-pending{% else %}zero-pending{% endif %}" style="text-decoration:none" title="View pending leads">
+                  <span class="dot"></span>{{ row.left_to_call }}
+                </a>
+              </div>
+              {% if row.hot_leads %}
+              <small class="points-split">🔥 {{ row.hot_leads }} hot</small>
+              {% endif %}
             </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="12" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">No caller accounts yet.</td>
+            <td colspan="11" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">No caller accounts yet.</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -360,18 +392,21 @@
     <div class="performance-card-header">
       <div>
         <h2>Other Employees Output</h2>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">Attendance and project performance for non-calling team members.</p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">Verified shift attendance, desktop PC active hours, daily/project work reports, and project delivery for non-calling team members.</p>
       </div>
     </div>
-    <div class="performance-table-scroll">
+    <div class="performance-table-scroll" tabindex="0" role="region" aria-label="Other Employees Output">
       <table class="performance-table">
         <thead>
           <tr>
             <th>Employee</th>
             <th>Role</th>
-            <th>Attendance Rate</th>
-            <th>Reports submitted</th>
-            <th>Projects completed</th>
+            <th>Verified Attendance &amp; Net Hrs</th>
+            <th>PC Active Time</th>
+            <th>Work Reports</th>
+            <th>Projects (Done / Open)</th>
+            <th>Points</th>
+            <th style="text-align:right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -389,14 +424,34 @@
             <td>{{ row.employee.get_role_display }}</td>
             <td>
               <div class="progress" style="max-width:140px"><span style="width:{{ row.attendance_rate }}%"></span></div>
-              <small>{{ row.present }}/{{ row.total_days }} days · {{ row.attendance_rate }}%</small>
+              <small>{{ row.present }}/{{ row.total_days }}d ({{ row.attendance_rate }}%) · ⏱ {{ row.net_hours_display }}</small>
             </td>
-            <td>{{ row.reports }}</td>
-            <td>{{ row.completed_projects }}</td>
+            <td>
+              <a href="{% url 'web:pc-tracking-employee-detail' row.employee.pk %}" style="text-decoration:none;color:inherit;font-weight:600" title="View desktop PC activity">
+                🖥 {{ row.pc_active_display }}
+              </a>
+            </td>
+            <td>
+              <strong>{{ row.reports }}</strong>
+              {% if row.project_reports %}
+              <small class="points-split">{{ row.daily_reports }} daily · {{ row.project_reports }} proj</small>
+              {% endif %}
+            </td>
+            <td>
+              <span class="pill emerald">{{ row.completed_projects }} done</span>
+              {% if row.open_projects %}
+              <small class="points-split">{{ row.open_projects }} active</small>
+              {% endif %}
+            </td>
+            <td><strong class="accent">{{ row.points }}</strong></td>
+            <td style="text-align:right; white-space:nowrap">
+              <a class="perf-inline-link" href="{% url 'web:employee-attendance-history' row.employee.pk %}">Attendance ↗</a>
+              <a class="perf-inline-link" href="{% url 'web:caller-detail' row.employee.pk %}">Profile ↗</a>
+            </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="5" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">No other employee accounts yet.</td>
+            <td colspan="8" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">No other employee accounts yet.</td>
           </tr>
           {% endfor %}
         </tbody>

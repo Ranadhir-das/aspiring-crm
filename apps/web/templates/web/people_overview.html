@@ -4,7 +4,7 @@
 {% block breadcrumb %}People overview{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/people-overview.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'web/people-overview.css' %}?v=2">
 
 <div class="people-page">
   <!-- Header -->
@@ -12,11 +12,11 @@
     <div>
       <div class="eyebrow">WORKFORCE PRESENCE &amp; OPERATIONS</div>
       <h1>People overview<span class="accent">.</span></h1>
-      <p>Real-time daily presence, attendance status, and team workload for today ({{ today|date:'l, d F Y' }}).</p>
+      <p>Real-time shifts, verified attendance hours, desktop PC tracking, today's outgoing &amp; incoming calls, call recordings, and work reports ({{ today|date:'l, d F Y' }}).</p>
     </div>
     <div class="people-header-actions">
       {% if pending_approvals %}
-      <a class="people-notice-pill amber" href="{% url 'web:employees' %}" title="View pending account activations">
+      <a class="people-notice-pill amber" href="{% url 'web:employees' %}?status=inactive" title="View pending account activations">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>{{ pending_approvals }} pending account{{ pending_approvals|pluralize }} ↗</span>
       </a>
@@ -27,6 +27,13 @@
         <span>{{ pending_leaves }} leave request{{ pending_leaves|pluralize }} ↗</span>
       </a>
       {% endif %}
+      {% if pending_corrections %}
+      <a class="people-notice-pill amber" href="{% url 'web:attendance-corrections' %}" title="Review pending attendance correction requests">
+        <span>⚠ {{ pending_corrections }} att. correction{{ pending_corrections|pluralize }} ↗</span>
+      </a>
+      {% endif %}
+      <a class="button" href="{% url 'web:attendance' %}?view=payroll">📅 Payment Attendance ↗</a>
+      <a class="button" href="{% url 'web:pc-tracking-dashboard' %}">🖥 PC Tracking ↗</a>
       <a class="button" href="{% url 'web:employees' %}">Manage workforce ↗</a>
     </div>
   </div>
@@ -77,8 +84,8 @@
     </form>
   </section>
 
-  <!-- 4 KPI Metrics Grid -->
-  <div class="people-metrics-grid">
+  <!-- 5 KPI Metrics Grid -->
+  <div class="people-metrics-grid people-metrics-grid-5">
     <div class="people-metric-card">
       <div class="people-metric-header">
         <span>Total Team</span>
@@ -98,29 +105,36 @@
         </span>
       </div>
       <div class="people-metric-value">{{ on_duty }}</div>
-      <div class="people-metric-label">{{ summary.PRESENT }} office · {{ summary.WFH }} remote</div>
+      <div class="people-metric-label">{{ summary.PRESENT }} office/shift · {{ summary.WFH }} WFH</div>
     </div>
 
     <div class="people-metric-card">
       <div class="people-metric-header">
-        <span>On Approved Leave</span>
-        <span class="people-metric-icon amber">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        </span>
+        <span>PCs Online &amp; Reports</span>
+        <span class="people-metric-icon cyan">🖥</span>
       </div>
-      <div class="people-metric-value">{{ on_leave_count }}</div>
-      <div class="people-metric-label">Approved absence today</div>
+      <div class="people-metric-value">{{ pc_online_count|default:0 }} <small class="people-metric-sub">online</small></div>
+      <div class="people-metric-label">{{ work_reports_today_count|default:0 }} work reports submitted today</div>
     </div>
 
     <div class="people-metric-card">
       <div class="people-metric-header">
-        <span>Not Marked Yet</span>
-        <span class="people-metric-icon purple">
+        <span>Today's Calls &amp; Recs</span>
+        <span class="people-metric-icon indigo">🎙</span>
+      </div>
+      <div class="people-metric-value">{{ today_total_calls|default:0 }}</div>
+      <div class="people-metric-label">↙ {{ today_inbound_calls|default:0 }} incoming · 🎙 {{ today_recordings|default:0 }} recordings</div>
+    </div>
+
+    <div class="people-metric-card">
+      <div class="people-metric-header">
+        <span>Leave &amp; Unmarked</span>
+        <span class="people-metric-icon amber">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </span>
       </div>
-      <div class="people-metric-value">{{ not_marked_count }}</div>
-      <div class="people-metric-label">Pending attendance check-in</div>
+      <div class="people-metric-value">{{ not_marked_count }} <small class="people-metric-sub">unmarked</small></div>
+      <div class="people-metric-label">{{ on_leave_count }} on approved leave today</div>
     </div>
   </div>
 
@@ -167,16 +181,17 @@
       <span class="badge">{{ records.paginator.count|default:records|length }} member{{ records.paginator.count|default:records|length|pluralize }}</span>
     </div>
 
-    <div class="people-table-scroll">
+    <div class="people-table-scroll" tabindex="0" role="region" aria-label="Today's Workforce Presence">
       <table class="people-table">
         <thead>
           <tr>
             <th>Employee</th>
-            <th>Role &amp; Designation</th>
-            <th>Today's presence</th>
-            <th>Check-in &amp; Hours</th>
-            <th>Login remark</th>
-            <th style="text-align: right;">Activity</th>
+            <th>Role &amp; Branch</th>
+            <th>Today's Presence</th>
+            <th>Shift Hours &amp; PC</th>
+            <th>Today's Calls / Recs</th>
+            <th>Work Report</th>
+            <th style="text-align: right;">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -194,13 +209,13 @@
             <td>
               <div style="display: flex; flex-direction: column; gap: 2px;">
                 <span style="font-weight: 600; font-size: 0.88rem;">{{ r.designation }}</span>
-                <span class="badge" style="width: fit-content; font-size: 0.72rem; padding: 2px 6px;">{{ r.role_display }}</span>
+                <span class="people-person-sub">{{ r.role_display }}{% if r.branch %} · 📍 {{ r.branch }}{% endif %}</span>
               </div>
             </td>
             <td>
               {% if r.status_code == 'PRESENT' %}
               <span class="presence-badge present">
-                <span class="dot green"></span> Present (Office)
+                <span class="dot green"></span> {{ r.status_label|default:"Present" }}
               </span>
               {% elif r.status_code == 'WFH' %}
               <span class="presence-badge wfh">
@@ -225,22 +240,42 @@
               {% endif %}
             </td>
             <td>
-              {% if r.record and r.checked_in %}
               <div style="display: flex; flex-direction: column; gap: 2px;">
-                <span><strong>{{ r.hours }} hrs</strong> <small style="color: var(--text-muted);">(in at {{ r.checked_in|date:'H:i' }})</small></span>
+                {% if r.net_work_formatted or r.checked_in %}
+                <span>
+                  <strong>{{ r.net_work_formatted|default:"Active" }}</strong>
+                  {% if r.checked_in %}<small style="color: var(--text-muted);">(in {{ r.checked_in|date:'H:i' }})</small>{% endif %}
+                </span>
+                {% else %}
+                <span class="muted" style="font-size: 0.84rem;">No shift yet</span>
+                {% endif %}
+                {% if r.pc_online or r.pc_active_display %}
+                <span class="people-pc-sub">
+                  {% if r.pc_online %}<span class="people-online-dot"></span>PC Online{% else %}🖥 PC{% endif %}{% if r.pc_active_display %} · {{ r.pc_active_display }}{% endif %}
+                </span>
+                {% endif %}
                 {% if r.is_late %}
                 <span class="badge busy" style="font-size: 0.7rem; width: fit-content;">Late arrival</span>
                 {% endif %}
               </div>
-              {% else %}
-              <span class="muted" style="font-size: 0.85rem;">—</span>
-              {% endif %}
             </td>
-            <td class="notes-cell" style="max-width: 220px; font-size: 0.82rem; color: var(--text-muted);">
-              {% if r.remark %}
-              <span title="{{ r.remark }}">{{ r.remark|truncatechars:40 }}</span>
+            <td>
+              {% if r.today_calls or r.is_caller %}
+              <div style="display:flex;flex-direction:column;gap:2px;">
+                <span><strong>{{ r.today_calls }}</strong> <small style="color:var(--text-muted);">(↗{{ r.today_outbound }} · ↙{{ r.today_inbound }})</small></span>
+                {% if r.today_recordings %}
+                <a class="people-rec-sub" href="{% url 'web:call-recordings' %}?caller={{ r.employee.pk }}">🎙 {{ r.today_recordings }} rec{% if r.today_ai_recordings %} · ✨{{ r.today_ai_recordings }} AI{% endif %}</a>
+                {% endif %}
+              </div>
               {% else %}
               <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if r.work_report_done %}
+              <span class="presence-badge present">✓ Submitted</span>
+              {% else %}
+              <span class="muted" style="font-size:0.8rem;">Pending</span>
               {% endif %}
             </td>
             <td style="text-align: right;">
@@ -248,13 +283,14 @@
                 {% if r.is_caller %}
                 <a class="people-action-link" href="{% url 'web:leads' %}?owner={{ r.employee.pk }}">Leads ↗</a>
                 {% endif %}
-                <a class="people-action-link" href="{% url 'web:caller-detail' r.employee.pk %}">Activity ↗</a>
+                <a class="people-action-link" href="{% url 'web:employee-attendance-history' r.employee.pk %}">Attendance ↗</a>
+                <a class="people-action-link" href="{% url 'web:caller-detail' r.employee.pk %}">Profile ↗</a>
               </div>
             </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">
+            <td colspan="7" class="empty" style="text-align: center; padding: 40px; color: var(--text-muted);">
               No team members match the selected filter criteria.
             </td>
           </tr>

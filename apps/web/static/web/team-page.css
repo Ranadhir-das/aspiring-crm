@@ -393,3 +393,55 @@
   text-decoration: underline;
 }
 
+.team-table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.team-metric-subval {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.team-cell-sub {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.team-ai-sub {
+  color: #6366f1;
+  font-weight: 600;
+}
+
+.team-shift-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.team-shift-pill.online {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.team-shift-pill.offline {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+}
+
+.team-shift-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
