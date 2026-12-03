@@ -1,0 +1,165 @@
+{% load static %}
+{% if request.user.is_authenticated %}
+<div class="vaani-ai-root no-print"
+     id="vaani-ai-root"
+     data-bootstrap-url="{% url 'web:assistant-bootstrap' %}"
+     data-query-url="{% url 'web:assistant-query' %}"
+     data-user-id="{{ request.user.pk }}"
+     data-user-name="{{ display_name|default:request.user.username }}">
+
+  <!-- Floating Bottom-Right Launcher Button -->
+  <button type="button"
+          class="vaani-ai-fab"
+          id="vaani-ai-fab"
+          aria-controls="vaani-ai-panel"
+          aria-expanded="false"
+          aria-label="Open Vaani AI Assistant (Alt+A)"
+          title="Vaani AI Assistant (Alt+A)">
+    <span class="vaani-ai-fab-ring" aria-hidden="true"></span>
+    <span class="vaani-ai-fab-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/>
+        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+        <path d="M5 17l.6 1.4L7 19l-1.4.6L5 21l-.6-1.4L3 19l1.4-.6L5 17z"/>
+      </svg>
+    </span>
+    <span class="vaani-ai-fab-label">Vaani AI</span>
+  </button>
+
+  <!-- Non-Modal Floating Assistant Panel (native <dialog popover="manual">) -->
+  <dialog id="vaani-ai-panel"
+          class="vaani-ai-panel"
+          popover="manual"
+          aria-labelledby="vaani-ai-title">
+
+    <!-- Panel Header -->
+    <header class="vaani-ai-header">
+      <div class="vaani-ai-brand">
+        <span class="vaani-ai-avatar" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/>
+            <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+          </svg>
+        </span>
+        <div class="vaani-ai-brand-copy">
+          <h2 id="vaani-ai-title">Vaani AI Assistant</h2>
+          <p class="vaani-ai-subtitle">
+            <span class="vaani-ai-dot" aria-hidden="true"></span>
+            <span id="vaani-ai-mode-label">Search · Excel Reports · Voice</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="vaani-ai-header-actions">
+        <button type="button"
+                class="vaani-ai-icon-btn vaani-ai-lang-btn"
+                id="vaani-ai-lang-toggle"
+                aria-pressed="false"
+                aria-label="Voice recognition language: English (India). Click to switch to Hindi"
+                title="Switch voice language (EN / HI)">EN</button>
+
+        <button type="button"
+                class="vaani-ai-icon-btn"
+                id="vaani-ai-tts-toggle"
+                aria-pressed="false"
+                aria-label="Toggle spoken voice replies"
+                title="Voice replies off (click to enable)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button type="button"
+                class="vaani-ai-icon-btn"
+                id="vaani-ai-clear"
+                aria-label="Start a new conversation"
+                title="New chat">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="1 4 1 10 7 10"/>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+          </svg>
+        </button>
+
+        <button type="button"
+                class="vaani-ai-icon-btn"
+                id="vaani-ai-close"
+                aria-label="Close Vaani AI Assistant"
+                title="Close (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Auto-Forward Banner (shown briefly when user asks to open/go to a page) -->
+    <div class="vaani-ai-nav-banner" id="vaani-ai-nav-banner" hidden>
+      <span id="vaani-ai-nav-text">Opening page…</span>
+      <div class="vaani-ai-nav-banner-btns">
+        <a href="#" id="vaani-ai-nav-now" class="vaani-ai-nav-now">Open now</a>
+        <button type="button" id="vaani-ai-nav-cancel" class="vaani-ai-nav-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Conversation Messages -->
+    <div class="vaani-ai-messages" id="vaani-ai-messages" role="log" aria-relevant="additions" aria-label="Conversation history"></div>
+
+    <!-- Single Polite Screen-Reader Live Region -->
+    <div class="visually-hidden" id="vaani-ai-announcer" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Voice Listening Indicator Bar -->
+    <div class="vaani-ai-voice-bar" id="vaani-ai-voice-bar" hidden>
+      <span class="vaani-ai-voice-waves" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </span>
+      <span id="vaani-ai-voice-status">Listening… speak your command</span>
+      <button type="button" id="vaani-ai-voice-stop" class="vaani-ai-voice-stop">Stop</button>
+    </div>
+
+    <!-- Composer Footer -->
+    <form class="vaani-ai-composer" id="vaani-ai-form" autocomplete="off">
+      <label for="vaani-ai-input" class="visually-hidden">Ask Vaani AI by text or voice</label>
+      <textarea id="vaani-ai-input"
+                class="vaani-ai-input"
+                rows="1"
+                maxlength="600"
+                autofocus
+                placeholder="Ask for Excel reports, leads, calls, attendance, or a page…"
+                aria-describedby="vaani-ai-hint"></textarea>
+
+      <div class="vaani-ai-composer-actions">
+        <button type="button"
+                class="vaani-ai-mic-btn"
+                id="vaani-ai-mic"
+                aria-pressed="false"
+                aria-label="Start voice command"
+                title="Speak command (Voice)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
+
+        <button type="submit"
+                class="vaani-ai-send-btn"
+                id="vaani-ai-send"
+                aria-label="Send message"
+                title="Send (Enter)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+    </form>
+    <p class="vaani-ai-footer-hint" id="vaani-ai-hint">
+      Press <kbd>Enter</kbd> to send · <kbd>Alt+A</kbd> to toggle · Voice supports English &amp; Hindi
+    </p>
+  </dialog>
+</div>
+{% endif %}

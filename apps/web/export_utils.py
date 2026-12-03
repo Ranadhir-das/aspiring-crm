@@ -150,10 +150,11 @@ def export_leads_csv(queryset):
     return response
 
 
-def export_leads_excel(queryset):
+def export_leads_excel(queryset, filename=None):
     """Exports filtered leads as an Excel (.xlsx) file using openpyxl."""
-    timestamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
-    filename = f"lead_directory_{timestamp}.xlsx"
+    if not filename:
+        timestamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
+        filename = f"lead_directory_{timestamp}.xlsx"
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -335,10 +336,11 @@ def export_calls_csv(queryset):
     return response
 
 
-def export_calls_excel(queryset):
+def export_calls_excel(queryset, filename=None):
     """Exports filtered call activity as an Excel (.xlsx) file using openpyxl."""
-    timestamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
-    filename = f"call_activity_{timestamp}.xlsx"
+    if not filename:
+        timestamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
+        filename = f"call_activity_{timestamp}.xlsx"
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -1072,4 +1074,112 @@ def export_payroll_attendance_excel(report, filename=None):
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+def export_assistant_table_excel(
+    title: str,
+    subtitle: str,
+    headers: list[str],
+    rows: list[list],
+    filename: str,
+    sheet_name: str = "Report",
+) -> HttpResponse:
+    """Exports a formatted, formula-injection-safe Excel (.xlsx) report for Vaani AI Assistant."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = (sheet_name or "Report")[:31]
+    ws.views.sheetView[0].showGridLines = True
+
+    total_cols = max(1, len(headers))
+    last_col_letter = get_column_letter(total_cols)
+
+    title_font = Font(name="Segoe UI", size=13, bold=True, color="FFFFFF")
+    subtitle_font = Font(name="Segoe UI", size=9.5, color="E0E7FF")
+    title_fill = PatternFill(start_color="1E1B4B", end_color="1E1B4B", fill_type="solid")
+    sub_fill = PatternFill(start_color="312E81", end_color="312E81", fill_type="solid")
+    header_font = Font(name="Segoe UI", size=10, bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="3730A3", end_color="3730A3", fill_type="solid")
+    regular_font = Font(name="Segoe UI", size=10, color="1E293B")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    thin_border = Border(
+        left=Side(style="thin", color="DCE1EC"),
+        right=Side(style="thin", color="DCE1EC"),
+        top=Side(style="thin", color="DCE1EC"),
+        bottom=Side(style="thin", color="DCE1EC"),
+    )
+
+    ws.merge_cells(f"A1:{last_col_letter}1")
+    ws["A1"] = sanitize_cell(title)
+    ws["A1"].font = title_font
+    ws["A1"].fill = title_fill
+    ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[1].height = 28
+
+    generated_str = timezone.localtime().strftime("%d %b %Y, %I:%M %p")
+    ws.merge_cells(f"A2:{last_col_letter}2")
+    ws["A2"] = sanitize_cell(f"{subtitle}  |  Generated: {generated_str}  |  Records: {len(rows)}")
+    ws["A2"].font = subtitle_font
+    ws["A2"].fill = sub_fill
+    ws["A2"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[2].height = 21
+    ws.row_dimensions[3].height = 7
+
+    header_row = 4
+    for col_idx, col_title in enumerate(headers, start=1):
+        cell = ws.cell(row=header_row, column=col_idx, value=sanitize_cell(col_title))
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=False)
+        cell.border = thin_border
+    ws.row_dimensions[header_row].height = 25
+
+    row_idx = header_row + 1
+    for r_i, raw_row in enumerate(rows):
+        sanitized = [sanitize_cell(v) if isinstance(v, str) else ("" if v is None else v) for v in raw_row]
+        is_zebra = (r_i % 2 == 1)
+        for col_idx, val in enumerate(sanitized, start=1):
+            cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            cell.font = regular_font
+            cell.border = thin_border
+            if is_zebra:
+                cell.fill = zebra_fill
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[row_idx].height = 20
+        row_idx += 1
+
+    ws.freeze_panes = f"A{header_row + 1}"
+    if rows:
+        ws.auto_filter.ref = f"A{header_row}:{last_col_letter}{row_idx - 1}"
+
+    for col_idx in range(1, total_cols + 1):
+        col_letter = get_column_letter(col_idx)
+        max_len = len(str(headers[col_idx - 1])) if col_idx <= len(headers) else 10
+        for r in range(header_row + 1, row_idx):
+            val_str = str(ws.cell(row=r, column=col_idx).value or "")
+            if len(val_str) > max_len:
+                max_len = len(val_str)
+        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 12), 46)
+
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+    bio = io.BytesIO()
+    wb.save(bio)
+    bio.seek(0)
+
+    safe_name = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in (filename or "vaani_report.xlsx"))
+    if not safe_name.lower().endswith(".xlsx"):
+        safe_name += ".xlsx"
+
+    response = HttpResponse(
+        bio.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{safe_name}"'
     return response

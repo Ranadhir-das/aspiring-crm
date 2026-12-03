@@ -24,9 +24,13 @@ from . import workforce_activity_views
 from . import workforce_shift_views as shift_views
 from . import branch_views
 from . import pc_tracking_views as pc_views
+from . import assistant_views
 
 app_name = 'web'
 urlpatterns = [
+    path('assistant/bootstrap/', assistant_views.assistant_bootstrap, name='assistant-bootstrap'),
+    path('assistant/query/', assistant_views.assistant_query, name='assistant-query'),
+    path('assistant/export/', assistant_views.assistant_export, name='assistant-export'),
     path('apostille-leads/', apostille_lead_views.apostille_leads, name='apostille-leads'),
     path('apostille-leads/new/', apostille_lead_views.apostille_lead_edit, name='apostille-lead-new'),
     path('apostille-leads/<int:pk>/', apostille_lead_views.apostille_lead_manage, name='apostille-lead-manage'),
