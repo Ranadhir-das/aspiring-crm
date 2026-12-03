@@ -213,10 +213,10 @@ class VaaniAssistantBotTests(TestCase):
             description="Router replacement",
         )
 
-    def _ask(self, message: str, context: dict | None = None):
+    def _ask(self, message: str, context: dict | None = None, current_path: str = "/dashboard/"):
         return self.client.post(
             reverse("web:assistant-query"),
-            data=json.dumps({"message": message, "context": context or {}, "current_path": "/dashboard/"}),
+            data=json.dumps({"message": message, "context": context or {}, "current_path": current_path}),
             content_type="application/json",
         )
 
@@ -437,4 +437,194 @@ class VaaniAssistantBotTests(TestCase):
         self.assertEqual(emp["intent"], "employee_lookup")
         self.assertIn("Priya Sharma", emp["reply"])
         self.assertTrue(any(a["url"] == reverse("web:caller-detail", args=[self.priya_sharma.pk]) for a in emp["actions"]))
+
+    def _create_putul_fixture(self):
+        putul = User.objects.create_user(
+            username="putul_mondal",
+            password="Password@123",
+            first_name="Putul",
+            last_name="Mondal",
+            role=User.Role.CALLER,
+            is_active=True,
+        )
+        for i in range(3):
+            Lead.objects.create(
+                name=f"Pending Candidate {i + 1}",
+                phone=f"983000010{i}",
+                status=Lead.Status.PENDING,
+                preferred_course=Lead.Course.MBBS if i < 2 else Lead.Course.BDS,
+                assigned_caller=putul,
+            )
+        int_lead = Lead.objects.create(
+            name="Interested Putul Lead",
+            phone="9830000199",
+            status=Lead.Status.INTERESTED,
+            assigned_caller=putul,
+        )
+        cb_lead = Lead.objects.create(
+            name="Callback Putul Lead",
+            phone="9830000198",
+            status=Lead.Status.CALL_BACK,
+            assigned_caller=putul,
+        )
+        # 2 calls today for Putul (should NOT be returned when asking for "total pending calls")
+        for i in range(2):
+            Call.objects.create(
+                lead=int_lead,
+                caller=putul,
+                phone_number=int_lead.phone,
+                direction=Call.Direction.INBOUND,
+                started_at=self.now - timedelta(minutes=10 + i),
+                duration_seconds=45,
+                outcome=Call.Outcome.INTERESTED,
+            )
+        # 1 pending follow-up callback for Putul
+        FollowUp.objects.create(
+            lead=cb_lead,
+            caller=putul,
+            phone_number=cb_lead.phone,
+            scheduled_at=self.now - timedelta(hours=1),
+            status=FollowUp.Status.PENDING,
+            notes="Evening callback",
+        )
+        return putul
+
+    def test_pending_calls_of_employee_routes_to_pending_leads_not_todays_calls(self):
+        """
+        Regression test for exact user screenshot prompt:
+        'total pending calls of putul mondal' must return Pending Leads (3), NOT Today's calls (2),
+        and also surface pending follow-up callbacks & today's calls in the cross-domain summary.
+        """
+        putul = self._create_putul_fixture()
+        self.client.force_login(self.admin)
+
+        for prompt in [
+            "total pending calls of putul mondal",
+            "pending calls of putul",
+            "left to call for putul mondal",
+            "remaining calls of putul mondal",
+            "putul mondal ke baki calls",
+        ]:
+            with self.subTest(prompt=prompt):
+                data = self._ask(prompt, current_path="/leads/").json()
+                self.assertEqual(data["intent"], "leads_search")
+                self.assertFalse(data["needs_clarification"])
+                self.assertIn("3 pending leads", data["reply"])
+                self.assertIn("5", data["reply"])  # out of 5 total assigned leads
+                self.assertIn("1 pending follow-up", data["reply"])
+                self.assertIn("2 calls completed today", data["reply"])
+                pills = {p["label"]: p["value"] for p in data["summary_pills"]}
+                self.assertEqual(pills.get("Pending Leads"), "3")
+                self.assertEqual(pills.get("Total Assigned"), "5")
+                self.assertEqual(pills.get("Pending Callbacks"), "1")
+                self.assertEqual(pills.get("Calls Today"), "2")
+                self.assertTrue(any(f"status=PENDING" in a["url"] and f"owner={putul.pk}" in a["url"] for a in data["actions"]))
+
+        # Verify signed Excel downloads ONLY the 3 pending leads of Putul Mondal!
+        first = self._ask("total pending calls of putul mondal").json()
+        dl_resp = self.client.get(first["downloads"][0]["url"])
+        self.assertEqual(dl_resp.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(dl_resp.content))
+        self.assertEqual(wb.active.max_row, 4)  # 1 header + 3 pending leads
+
+    def test_overdue_and_scheduled_calls_route_to_followups_not_call_logs(self):
+        self._create_putul_fixture()
+        self.client.force_login(self.admin)
+        for prompt in [
+            "overdue calls of priya sharma",
+            "pending callbacks of putul mondal",
+            "scheduled calls",
+            "callbacks due today",
+        ]:
+            with self.subTest(prompt=prompt):
+                data = self._ask(prompt).json()
+                self.assertEqual(data["intent"], "followups_report")
+
+    def test_lead_status_phrases_containing_call_and_compound_course_search(self):
+        putul = self._create_putul_fixture()
+        self.client.force_login(self.admin)
+
+        # "call back leads" must go to leads_search (CALL_BACK), NOT calls_report!
+        cb = self._ask("call back leads of putul mondal").json()
+        self.assertEqual(cb["intent"], "leads_search")
+        self.assertIn("1 call back leads", cb["reply"])
+
+        # Compound filter: pending + MBBS + Putul Mondal -> exactly 2 leads (not 3!)
+        mbbs = self._ask("pending MBBS leads of putul mondal").json()
+        self.assertEqual(mbbs["intent"], "leads_search")
+        self.assertIn("2 pending leads", mbbs["reply"])
+        self.assertIn("mbbs", mbbs["reply"].lower())
+        dl = self.client.get(mbbs["downloads"][0]["url"])
+        wb = openpyxl.load_workbook(io.BytesIO(dl.content))
+        self.assertEqual(wb.active.max_row, 3)  # header + 2 MBBS pending leads
+        self.assertTrue(any(f"owner={putul.pk}" in a["url"] and "q=mbbs" in a["url"].lower() for a in mbbs["actions"]))
+
+    def test_total_calls_uses_all_time_and_zero_today_hints_all_time(self):
+        self.client.force_login(self.admin)
+
+        # Amit has 0 calls today, 1 call yesterday -> "total calls of amit" must return All time (1), not 0 today!
+        tot = self._ask("total calls of amit").json()
+        self.assertEqual(tot["intent"], "calls_report")
+        self.assertIn("1 calls", tot["reply"])
+        self.assertIn("All time", tot["reply"])
+        self.assertIn("0 today", tot["reply"])
+
+        # Without "total", "calls by amit" defaults to Today (0) and hints All time (1)!
+        tod = self._ask("calls by amit").json()
+        self.assertEqual(tod["intent"], "calls_report")
+        self.assertIn("1", tod["reply"])
+        self.assertIn("all time", tod["reply"].lower())
+        self.assertTrue(any(s["prompt"] == "All time" for s in tod["suggestions"]))
+
+    def test_caller_wise_pending_leads_breakdown_and_ranking(self):
+        self._create_putul_fixture()
+        self.client.force_login(self.admin)
+
+        data = self._ask("who has most pending leads").json()
+        self.assertEqual(data["intent"], "leads_search")
+        self.assertIsNotNone(data["table"])
+        self.assertEqual(data["table"]["headers"][0], "Caller")
+        # Putul Mondal has 3 pending leads > Amit (1) -> ranked #1
+        self.assertEqual(data["table"]["rows"][0]["cells"][0]["text"], "Putul Mondal")
+        self.assertEqual(data["table"]["rows"][0]["cells"][1]["text"], "3")
+        self.assertIn("Putul Mondal", data["reply"])
+
+    def test_multiturn_employee_switch_status_refinement_and_intent_carryover(self):
+        self._create_putul_fixture()
+        self.client.force_login(self.admin)
+
+        # Turn 1: Putul Mondal's pending calls (3 pending leads)
+        t1 = self._ask("total pending calls of putul mondal").json()
+        self.assertEqual(t1["intent"], "leads_search")
+        self.assertIn("3 pending leads", t1["reply"])
+
+        # Turn 2: Short employee switch -> "what about amit?" -> 1 pending lead for Amit!
+        t2 = self._ask("what about amit", context=t1["pending_context"]).json()
+        self.assertEqual(t2["intent"], "leads_search")
+        self.assertIn("Amit Verma", t2["reply"])
+        self.assertIn("1 pending leads", t2["reply"])
+
+        # Turn 3: Intent switch with employee carryover -> "what about followups?" (on Putul context)
+        t3 = self._ask("what about followups?", context=t1["pending_context"]).json()
+        self.assertEqual(t3["intent"], "followups_report")
+        self.assertIn("Putul Mondal", t3["reply"])
+        self.assertIn("1 pending follow-up", t3["reply"])
+
+        # Turn 4: Status/temperature refinement -> "only hot" after general leads query
+        l1 = self._ask("show all leads").json()
+        l2 = self._ask("only hot", context=l1["pending_context"]).json()
+        self.assertEqual(l2["intent"], "leads_search")
+        self.assertIn("1 Hot AI", l2["reply"])
+
+    def test_current_path_context_awareness(self):
+        self.client.force_login(self.admin)
+
+        # On /follow-ups/, asking "how many pending for priya sharma" resolves to followups_report
+        fu_ctx = self._ask("how many pending for priya sharma", current_path="/follow-ups/").json()
+        self.assertEqual(fu_ctx["intent"], "followups_report")
+
+        # On /leads/, asking "how many pending for priya sharma" resolves to leads_search
+        ld_ctx = self._ask("how many pending for priya sharma", current_path="/leads/").json()
+        self.assertEqual(ld_ctx["intent"], "leads_search")
+
 

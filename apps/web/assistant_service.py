@@ -119,37 +119,73 @@ OUTCOME_PATTERNS: list[tuple[str, str, list[str]]] = [
 LEAD_STATUS_PATTERNS: list[tuple[str, str, list[str]]] = [
     (Lead.Status.NOT_INTERESTED, "Not Interested", [r"\bnot\s+interested\b", r"\buninterested\b"]),
     (Lead.Status.INTERESTED, "Interested", [r"\binterested\b"]),
-    (Lead.Status.PENDING, "Pending", [r"\bpending\b", r"\buncalled\b", r"\bnew\s+leads?\b"]),
-    (Lead.Status.CALLED, "Called", [r"\bcalled\b"]),
+    (
+        Lead.Status.PENDING,
+        "Pending",
+        [
+            r"\bpending\b",
+            r"\buncalled\b",
+            r"\buncontacted\b",
+            r"\bnot\s+called(?:\s+yet)?\b",
+            r"\byet\s+to\s+(?:be\s+)?called\b",
+            r"\bto\s+be\s+called\b",
+            r"\bleft\s+to\s+call\b",
+            r"\bcalls?\s+left\b",
+            r"\bremaining\s+calls?\b",
+            r"\bcalls?\s+remaining\b",
+            r"\bfresh\s+leads?\b",
+            r"\bnew\s+leads?\b",
+        ],
+    ),
     (Lead.Status.CALL_BACK, "Call Back", [r"\bcall\s*back\b", r"\bcallback\b"]),
     (Lead.Status.ADMISSION_DONE, "Admission Done", [r"\badmission\s+done\b", r"\badmitted\b"]),
     (Lead.Status.CONVERTED, "Converted", [r"\bconverted\b"]),
-    (Lead.Status.NO_ANSWER, "No Answer", [r"\bno\s+answer\b"]),
+    (Lead.Status.NO_ANSWER, "No Answer", [r"\bno\s+answer\b", r"\bunanswered\b", r"\bnot\s+picked\b"]),
     (Lead.Status.BUSY, "Busy", [r"\bbusy\b"]),
+    (Lead.Status.WRONG_NUMBER, "Wrong Number", [r"\bwrong\s+number\b", r"\bwrong\s+no\b"]),
+    (Lead.Status.NOT_REACHABLE, "Not Reachable", [r"\bnot\s+reachable\b", r"\bunreachable\b", r"\bswitched\s+off\b"]),
+    (Lead.Status.DISCONNECTED, "Disconnected", [r"\bdisconnected\b"]),
+    (Lead.Status.RINGING, "Ringing", [r"\bringing\b"]),
+    (Lead.Status.NO_CANDIDATE, "No Candidate", [r"\bno\s+candidate\b"]),
+    (Lead.Status.ALL_WAITING, "Call Waiting", [r"\bcall\s+waiting\b"]),
+    (Lead.Status.FORWARDED_CALLS, "Forwarded Calls", [r"\bforwarded\s+calls?\b"]),
+    (Lead.Status.FOLLOW_UP_REQUIRED, "Follow-up Required", [r"\bfollow[\s-]*up\s+required\b"]),
+    (Lead.Status.B2B, "B2B", [r"\bb2b\b"]),
+    (Lead.Status.CALLED, "Called", [r"\bcalled\s+leads?\b"]),
 ]
 
 STOPWORDS = {
     "a", "an", "the", "of", "for", "to", "in", "on", "at", "by", "from", "with", "about",
     "me", "my", "mine", "our", "us", "i", "please", "plz", "pls", "give", "get", "show",
-    "find", "search", "list", "fetch", "pull", "generate", "create", "make", "export",
+    "tell", "find", "search", "list", "fetch", "pull", "generate", "create", "make", "export",
     "download", "file", "excel", "xlsx", "sheet", "spreadsheet", "csv", "report", "reports",
     "data", "details", "detail", "info", "information", "summary", "status", "stats",
-    "count", "how", "many", "who", "what", "which", "where", "is", "are", "was", "were",
-    "have", "has", "had", "did", "do", "does", "can", "could", "would", "want", "need",
-    "open", "go", "take", "forward", "redirect", "navigate", "visit", "page", "screen",
-    "today", "todays", "yesterday", "tomorrow", "week", "month", "year", "day", "days",
-    "this", "last", "past", "previous", "current", "all", "any", "every", "everyone",
-    "lead", "leads", "call", "calls", "caller", "callers", "employee", "employees", "staff",
-    "team", "member", "members", "user", "users", "interested", "not", "hot", "warm", "cold",
-    "incoming", "inbound", "outgoing", "outbound", "external", "recording", "recordings",
+    "count", "total", "how", "many", "much", "who", "what", "which", "where", "is", "are",
+    "was", "were", "be", "been", "have", "has", "had", "did", "do", "does", "can", "could",
+    "would", "want", "need", "open", "go", "take", "forward", "redirect", "navigate", "visit",
+    "page", "screen", "today", "todays", "yesterday", "tomorrow", "week", "month", "year",
+    "day", "days", "this", "last", "past", "previous", "current", "all", "any", "every",
+    "everyone", "overall", "lifetime", "ever", "time", "lead", "leads", "prospect", "prospects",
+    "student", "students", "call", "calls", "called", "calling", "dialed", "dialled", "caller",
+    "callers", "employee", "employees", "staff", "team", "member", "members", "user", "users",
+    "interested", "uninterested", "not", "no", "hot", "warm", "cold", "incoming", "inbound",
+    "outgoing", "outbound", "external", "unlisted", "direct", "recording", "recordings",
     "transcript", "transcripts", "ai", "insights", "sentiment", "objection", "objections",
     "attendance", "present", "absent", "leave", "leaves", "payroll", "payment", "salary",
     "payable", "followup", "followups", "follow", "up", "ups", "overdue", "pending", "missed",
-    "admission", "admissions", "counselling", "counseling", "pc", "desktop", "tracker",
-    "tracking", "work", "project", "projects", "finance", "revenue", "expense", "expenses",
-    "invoice", "invoices", "ka", "ki", "ke", "ko", "se", "mein", "me", "aaj", "kal",
-    "dikhao", "batao", "bhejo", "chahiye", "kholo", "nikalo", "karo", "wala", "wale", "wali",
-    "file", "check", "see", "view", "only", "just", "also", "and", "or", "now", "right",
+    "scheduled", "due", "upcoming", "completed", "remaining", "left", "uncalled", "uncontacted",
+    "fresh", "new", "yet", "still", "callback", "callbacks", "answer", "unanswered", "busy",
+    "wrong", "number", "reachable", "unreachable", "disconnected", "ringing", "candidate",
+    "waiting", "forwarded", "required", "converted", "admitted", "enrolled", "unassigned",
+    "assigned", "admission", "admissions", "counselling", "counseling", "pc", "desktop",
+    "tracker", "tracking", "work", "project", "projects", "finance", "revenue", "expense",
+    "expenses", "invoice", "invoices", "most", "highest", "maximum", "max", "top", "best",
+    "least", "lowest", "wise", "breakdown", "per", "each", "ranking", "compare", "vs",
+    "instead", "actually", "meant", "mean", "switch", "filter", "more", "less",
+    "ka", "ki", "ke", "ko", "se", "mein", "me", "aaj", "kal", "ab", "tak", "baki", "baaki",
+    "kitne", "kitna", "kitni", "kul", "nahi", "hua", "hue", "hai", "hain", "dikhao", "batao",
+    "bhejo", "chahiye", "kholo", "nikalo", "karo", "wala", "wale", "wali", "check", "see",
+    "view", "only", "just", "also", "and", "or", "now", "right", "their", "his", "her", "same",
 }
 
 
@@ -632,6 +668,15 @@ def get_starter_suggestions(user: User) -> list[dict[str, str]]:
 
 HINGLISH_VOICE_REPLACEMENTS: list[tuple[str, str]] = [
     (r"\b(intarested|intrested|intareste?d)\b", "interested"),
+    (r"\b(panding|pendings|pnding)\b", "pending"),
+    (r"\b(baki|baaki|baqi)\s+(calls?|kols?)\b", "pending calls"),
+    (r"\b(baki|baaki|baqi)\s+(leads?|lids?)\b", "pending leads"),
+    (r"\b(calls?|kols?)\s+(baki|baaki|baqi)\b", "pending calls"),
+    (r"\b(leads?|lids?)\s+(baki|baaki|baqi)\b", "pending leads"),
+    (r"\bcall\s+nahi\s+(?:hua|kiya|kiye|huye)\b", "uncalled"),
+    (r"\bab\s+tak\b", "all time"),
+    (r"\b(kitne|kitna|kitni)\b", "how many"),
+    (r"\b(kul)\b", "total"),
     (r"\b(kols|kaals|kauls)\b", "calls"),
     (r"\b(kol|kaal|kaul)\b", "call"),
     (r"\b(eksel|eksail|exel|excell)\b", "excel"),
@@ -1056,8 +1101,13 @@ def _try_llm_parse(message: str, today: date) -> tuple[dict[str, Any] | None, st
         return None, "smart_nlu"
 
     system_prompt = (
-        "You are an intent and filter parser for Vaani CRM. "
+        "You are an intent and filter parser for Vaani CRM (telecalling & workforce CRM). "
         f"Today is {today.isoformat()}. "
+        "CRITICAL DOMAIN RULES: "
+        "1. 'pending calls', 'calls pending', 'left to call', 'remaining calls', 'uncalled' mean uncalled/pending LEADS -> intent='leads_search', lead_status='PENDING' (NOT calls_report). "
+        "2. 'overdue calls', 'scheduled calls', 'pending callbacks', 'due callbacks' mean Follow-ups -> intent='followups_report'. "
+        "3. 'interested leads calls today' or completed call logs -> intent='calls_report'. "
+        "4. 'total ...' without 'today'/'yesterday'/'this week'/'this month' -> date_preset='all'. "
         "Return ONLY valid JSON with keys: "
         "intent (one of: calls_report, leads_search, recordings_search, employee_lookup, "
         "performance_summary, attendance_report, followups_report, admissions_report, "
@@ -1065,6 +1115,7 @@ def _try_llm_parse(message: str, today: date) -> tuple[dict[str, Any] | None, st
         "export_excel (bool), wants_navigate (bool), employee_name (string or empty), "
         "date_preset (today|yesterday|this_week|last_week|this_month|last_month|all|empty), "
         "outcome (INTERESTED|NOT_INTERESTED|CALL_BACK|NO_ANSWER|BUSY|ADMISSION_DONE|CONVERTED|empty), "
+        "lead_status (PENDING|CALLED|INTERESTED|NOT_INTERESTED|CALL_BACK|NO_ANSWER|BUSY|WRONG_NUMBER|ADMISSION_DONE|CONVERTED|empty), "
         "direction (INBOUND|OUTBOUND|empty), temperature (HOT|WARM|COLD|empty)."
     )
 
@@ -1073,7 +1124,7 @@ def _try_llm_parse(message: str, today: date) -> tuple[dict[str, Any] | None, st
 
         raw_text = ""
         if provider == "gemini":
-            model = getattr(settings, "AI_GEMINI_MODEL", "gemini-2.0-flash") or "gemini-2.0-flash"
+            model = getattr(settings, "AI_GEMINI_MODEL", "gemini-2.5-flash") or "gemini-2.5-flash"
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             resp = requests.post(
                 url,
@@ -1092,7 +1143,11 @@ def _try_llm_parse(message: str, today: date) -> tuple[dict[str, Any] | None, st
                     .get("text", "")
                 )
         elif provider == "groq":
-            model = getattr(settings, "AI_GROQ_CHAT_MODEL", "llama-3.1-8b-instant") or "llama-3.1-8b-instant"
+            model = (
+                getattr(settings, "AI_GROQ_LLM_MODEL", None)
+                or getattr(settings, "AI_GROQ_CHAT_MODEL", None)
+                or "llama-3.3-70b-versatile"
+            )
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
@@ -1110,7 +1165,11 @@ def _try_llm_parse(message: str, today: date) -> tuple[dict[str, Any] | None, st
             if resp.ok:
                 raw_text = resp.json()["choices"][0]["message"]["content"]
         elif provider == "openai":
-            model = getattr(settings, "AI_OPENAI_CHAT_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
+            model = (
+                getattr(settings, "AI_OPENAI_LLM_MODEL", None)
+                or getattr(settings, "AI_OPENAI_CHAT_MODEL", None)
+                or "gpt-4o-mini"
+            )
             resp = requests.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
@@ -1147,6 +1206,7 @@ def _classify_intent(
     user: User,
     today: date,
     llm_hint: dict[str, Any] | None = None,
+    current_path: str = "",
 ) -> dict[str, Any]:
     tl = text_norm.lower()
     date_info = _parse_date_range(tl, today)
@@ -1167,6 +1227,15 @@ def _classify_intent(
     ))
     external_only = bool(re.search(r"\b(external\s+calls?|unlisted\s+calls?|direct\s+calls?)\b", tl))
     has_recording = bool(re.search(r"\b(with\s+recording|recorded|has\s+recording)\b", tl))
+    wants_breakdown = bool(re.search(
+        r"\b(who\s+has\s+(?:the\s+)?(?:most|highest|max|maximum|more)|caller[\s-]*wise|employee[\s-]*wise|"
+        r"by\s+caller|by\s+employee\s+breakdown|breakdown|ranking|per\s+caller|per\s+employee|each\s+caller|each\s+employee)\b",
+        tl,
+    ))
+    wants_total_all_time = bool(
+        not date_info.get("explicit")
+        and re.search(r"\b(total|overall|all\s+(?:calls?|leads?|recordings?|admissions?|followups?)|ever|lifetime)\b", tl)
+    )
 
     # Greeting / Help
     if re.fullmatch(r"(hi|hello|hey|namaste|hii+|help|what\s+can\s+you\s+do|menu|commands|\?)", tl):
@@ -1178,20 +1247,58 @@ def _classify_intent(
             "wants_navigate": False,
         }
 
+    # Semantic detectors for telecalling domain disambiguation
+    is_explicit_followup = bool(re.search(
+        r"\b(followups?|overdue\s+(?:follow|calls?|callbacks?)|due\s+(?:today|callbacks?|calls?)|"
+        r"scheduled\s+(?:calls?|callbacks?)|upcoming\s+(?:calls?|callbacks?)|"
+        r"pending\s+callbacks?|callbacks?\s+pending|callbacks?\s+due|missed\s+callbacks?|reminders?)\b",
+        tl,
+    ))
+    # In telecalling CRMs, "pending calls", "calls pending", "left to call", "remaining calls",
+    # "calls left", "uncalled", "not called yet" ALWAYS refer to uncalled/pending Leads (NOT completed Call logs).
+    is_pending_calls_phrase = bool(
+        not is_explicit_followup
+        and not direction
+        and not external_only
+        and re.search(
+            r"\b(pending\s+calls?|calls?\s+pending|calls?\s+left|left\s+to\s+call|"
+            r"remaining\s+calls?|calls?\s+remaining|pending\s+to\s+call|"
+            r"uncalled|uncontacted|not\s+called(?:\s+yet)?|yet\s+to\s+(?:be\s+)?called|to\s+be\s+called)\b",
+            tl,
+        )
+    )
+    from_pending_calls = False
+
+    # Strip lead-status phrases that happen to contain the word "call"/"called" before testing for Call logs
+    tl_for_call_check = re.sub(
+        r"\b(call\s*backs?|callbacks?|call\s+waiting|forwarded\s+calls?|called\s+leads?|"
+        r"uncalled|not\s+called(?:\s+yet)?|left\s+to\s+call|pending\s+calls?|calls?\s+pending|"
+        r"calls?\s+left|remaining\s+calls?|calls?\s+remaining|to\s+be\s+called|yet\s+to\s+(?:be\s+)?called)\b",
+        " ",
+        tl,
+    )
+    has_lead_noun = bool(re.search(r"\b(leads?|prospects?|students?|unassigned)\b", tl))
+    has_call_log_noun = bool(re.search(r"\b(calls?|calling|dialed|dialled|talk\s+time)\b", tl_for_call_check))
+    if not has_lead_noun and re.search(r"\bcalled\b", tl_for_call_check):
+        has_call_log_noun = True
+
     # Determine core intent with careful priority ordering
     intent = ""
 
     # 1. Explicit navigation without data/export request (e.g. "open recordings", "take me to lead import")
     page_match, page_allowed = _detect_page_match(tl, user)
     if wants_navigate and not export_excel:
-        # If asking for an employee profile specifically ("go to Priya's profile" / "open Priya")
-        if emp_info["mode"] in ("matched", "ambiguous") and re.search(
+        if is_pending_calls_phrase:
+            # "open pending calls of putul" -> navigate directly to filtered Pending Lead Directory!
+            intent = "leads_search"
+            lead_status_code = Lead.Status.PENDING
+            lead_status_label = "Pending"
+            from_pending_calls = True
+        elif emp_info["mode"] in ("matched", "ambiguous") and re.search(
             r"\b(profile|page|details|performance|account)\b", tl
         ) and not re.search(r"\b(attendance|recording|call|lead|pc)\b", tl):
             intent = "employee_lookup"
         elif page_match:
-            # If the user asked to open calls/leads/recordings WITH specific filters (today, interested, incoming, employee),
-            # still navigate cleanly with pre-built filtered URL!
             intent = "navigate"
 
     # 2. Recordings & AI insights
@@ -1199,8 +1306,6 @@ def _classify_intent(
         r"\b(recording|recordings|transcript|transcripts|audio|objection|objections|sentiment|ai\s+summary|ai\s+call)\b",
         tl,
     ):
-        # If user asked "incoming calls and recordings today", recordings or calls both apply;
-        # prefer recordings when recording/transcript/objection/sentiment is explicit
         intent = "recordings_search"
 
     # 3. Attendance & Monthly Payment Attendance
@@ -1220,63 +1325,81 @@ def _classify_intent(
         else:
             intent = "finance_summary"
 
-    # 5. Calls (including "interested leads calls today", "incoming calls", "external calls", "missed calls")
-    if not intent and (
-        re.search(r"\b(call|calls|called|calling|dialed|talk\s+time)\b", tl)
-        or external_only
-        or direction
-    ):
-        intent = "calls_report"
+    # 5. Pending Calls / Uncalled / Left to Call -> Pending Leads (+ live Follow-ups & Calls Today summary!)
+    if not intent and is_pending_calls_phrase:
+        intent = "leads_search"
+        lead_status_code = Lead.Status.PENDING
+        lead_status_label = "Pending"
+        from_pending_calls = True
 
-    # 6. Follow-ups
-    if not intent and re.search(r"\b(followups?|overdue\s+follow|due\s+today|callbacks?\s+due)\b", tl):
+    # 6. Follow-ups & Overdue / Scheduled / Pending Callbacks (checked BEFORE completed Calls!)
+    if not intent and is_explicit_followup:
         intent = "followups_report"
 
-    # 7. Admissions
+    # 7. Calls (completed call logs: "interested leads calls today", "incoming calls", "external calls", "total calls of X")
+    if not intent and (has_call_log_noun or external_only or direction):
+        intent = "calls_report"
+
+    # 8. Admissions
     if not intent and re.search(r"\b(admissions?|enrolled\s+students?|conversions?)\b", tl):
         intent = "admissions_report"
 
-    # 8. PC / Desktop Tracking
+    # 9. PC / Desktop Tracking
     if not intent and re.search(r"\b(pc\s+track|desktop|workstation|tracker|computer\s+active|pc\s+hours|pc\s+online|who\s+is\s+online)\b", tl):
         intent = "pc_tracking"
 
-    # 9. Work Reports
+    # 10. Work Reports
     if not intent and re.search(r"\b(work\s+reports?|daily\s+reports?|submitted\s+report|missing\s+report)\b", tl):
         intent = "work_reports"
 
-    # 10. Projects
+    # 11. Projects
     if not intent and re.search(r"\b(projects?|assigned\s+tasks?|pending\s+review\s+projects?)\b", tl):
         intent = "projects_report"
 
-    # 11. Performance / Leaderboard / Top performers
+    # 12. Performance / Leaderboard / Top performers
     if not intent and re.search(r"\b(performance|leaderboard|top\s+performers?|ranking|points|best\s+caller|caller\s+stats)\b", tl):
         intent = "performance_summary"
 
-    # 12. Leads search (hot leads, interested leads, pending leads, unassigned leads, phone lookup)
-    if not intent and (
-        re.search(r"\b(leads?|prospects?|students?|unassigned)\b", tl)
-        or temperature
-        or lead_status_code
-    ):
-        intent = "leads_search"
+    # 13. Leads search (hot leads, interested leads, pending leads, call back leads, unassigned leads, phone lookup)
+    if not intent and (has_lead_noun or temperature or lead_status_code):
+        # If user is currently on /follow-ups/ and only said "pending" without "lead", prefer followups_report!
+        if (
+            not has_lead_noun
+            and not temperature
+            and lead_status_code == Lead.Status.PENDING
+            and (current_path or "").startswith("/follow-ups")
+        ):
+            intent = "followups_report"
+        else:
+            intent = "leads_search"
 
-    # 13. Salary / Payroll keyword without finance specifics -> payroll attendance or salary overview
+    # 14. Salary / Payroll keyword without finance specifics -> payroll attendance
     if not intent and re.search(r"\b(salary|payroll|payment)\b", tl):
         intent = "attendance_report"
 
-    # 14. Direct Employee lookup (user typed an employee's name or "tell me about Priya")
+    # 15. Page-context (current_path) smart tie-breaker for short entity-less queries (e.g. "how many for Putul?" on /leads/ or /recordings/)
+    if not intent and current_path and (emp_info["mode"] in ("matched", "ambiguous") or date_info.get("explicit") or export_excel):
+        cp = current_path.lower()
+        if cp.startswith("/follow-ups") and re.search(r"\b(how\s+many|count|total|show|excel|overdue|pending|due)\b", tl):
+            intent = "followups_report"
+        elif cp.startswith("/recordings") and re.search(r"\b(how\s+many|count|total|show|excel|today|yesterday)\b", tl):
+            intent = "recordings_search"
+        elif cp.startswith("/attendance") and re.search(r"\b(how\s+many|count|total|show|excel|month)\b", tl):
+            intent = "attendance_report"
+
+    # 16. Direct Employee lookup (user typed an employee's name or "tell me about Priya")
     if not intent and emp_info["mode"] in ("matched", "ambiguous"):
         intent = "employee_lookup"
 
-    # 15. Vague Excel / Report request -> Clarify!
+    # 17. Vague Excel / Report request -> Clarify!
     if not intent and (export_excel or re.search(r"\b(report|reports|summary|analytics)\b", tl)):
         intent = "clarify_report"
 
-    # 16. Direct CRM page mention (even without "open", e.g., "holiday calendar" or "lead routing")
+    # 18. Direct CRM page mention (even without "open", e.g., "holiday calendar" or "lead routing")
     if not intent and page_match:
         intent = "navigate"
 
-    # 17. Optional LLM tie-breaker when deterministic NLU fell through
+    # 19. Optional LLM tie-breaker when deterministic NLU fell through
     if not intent and llm_hint and llm_hint.get("intent"):
         hint_intent = str(llm_hint["intent"])
         allowed_intents = {
@@ -1291,6 +1414,9 @@ def _classify_intent(
             export_excel = True
         if llm_hint.get("wants_navigate"):
             wants_navigate = True
+        if not lead_status_code and llm_hint.get("lead_status") in Lead.Status.values:
+            lead_status_code = llm_hint["lead_status"]
+            lead_status_label = Lead.Status(lead_status_code).label
 
     if not intent:
         intent = "global_search"
@@ -1313,6 +1439,9 @@ def _classify_intent(
         "interested_leads_calls": interested_leads_calls,
         "lead_status_code": lead_status_code,
         "lead_status_label": lead_status_label,
+        "from_pending_calls": from_pending_calls,
+        "wants_total_all_time": wants_total_all_time,
+        "wants_breakdown": wants_breakdown,
         "direction": direction,
         "temperature": temperature,
         "external_only": external_only,
@@ -1416,24 +1545,55 @@ def _apply_pending_or_followup(
 
     # 3. Short follow-up refinement against last_query (<= 6 words)
     word_count = len(tl.split())
-    if isinstance(last_query, dict) and last_query.get("intent") and word_count <= 6:
+    refinable_intents = {
+        "calls_report", "leads_search", "recordings_search", "attendance_report",
+        "followups_report", "admissions_report", "pc_tracking", "work_reports",
+        "projects_report", "performance_summary",
+    }
+    if isinstance(last_query, dict) and last_query.get("intent") in refinable_intents and word_count <= 6:
         prev_intent = last_query["intent"]
+        has_entity_switch = bool(re.search(
+            r"\b(call|calls|lead|leads|recording|recordings|attendance|followup|followups|admission|admissions|pc|desktop|report|reports|project|projects|finance)\b",
+            tl,
+        ))
         is_short_excel = bool(re.fullmatch(
             r"(?:give\s+me\s+|download\s+|export\s+|send\s+|get\s+)?(?:the\s+|this\s+|an?\s+)?(?:excel|xlsx|sheet|file)(?:\s+(?:file|please|plz|now|too))?",
             tl,
         ))
-        is_short_date_only = (
-            _parse_date_range(tl, today)["explicit"]
-            and not re.search(r"\b(call|lead|recording|attendance|followup|admission|pc|report|project|finance)\b", tl)
-        )
+        short_date = _parse_date_range(tl, today)
+        is_short_date_only = short_date["explicit"] and not has_entity_switch
         is_short_dir_only = bool(re.fullmatch(r"(?:only\s+)?(incoming|inbound|outgoing|outbound)(?:\s+only)?", tl))
         is_short_open = bool(re.fullmatch(r"(?:open|go\s+to|take\s+me\s+there|open\s+(?:this|that)\s+page|open\s+it)", tl))
 
-        if is_short_excel or is_short_date_only or is_short_dir_only or is_short_open:
+        # Short status / temperature refinement ("only pending", "only interested", "only hot", "only unassigned", "only overdue")
+        short_temp = _extract_temperature(tl) if not has_entity_switch else ""
+        short_status_code, short_status_label = _extract_lead_status(tl) if not has_entity_switch else ("", "")
+        short_outcome_code, short_outcome_label = _extract_outcome(tl) if not has_entity_switch else ("", "")
+        short_unassigned = bool(re.fullmatch(r"(?:only\s+)?unassigned(?:\s+only)?", tl))
+        is_short_status_only = bool(
+            not has_entity_switch
+            and word_count <= 4
+            and (short_temp or short_status_code or short_outcome_code or short_unassigned)
+            and prev_intent in ("leads_search", "calls_report", "followups_report")
+        )
+
+        # Short employee switch ("what about Amit", "and Priya Sharma", "for Putul Mondal", "all employees")
+        short_emp = None
+        if not has_entity_switch and not is_short_excel and not is_short_date_only and not is_short_dir_only and not is_short_open and not is_short_status_only:
+            if re.match(r"^(?:what\s+about|how\s+about|and|for|by|of|now|switch\s+to|only|check|show)\b", tl) or re.fullmatch(r"(?:all|any|everyone)(?:\s+employees?|\s+callers?)?", tl):
+                cand_emp = _resolve_employee(text_norm, user)
+                if cand_emp["mode"] in ("matched", "ambiguous", "all"):
+                    short_emp = cand_emp
+
+        if is_short_excel or is_short_date_only or is_short_dir_only or is_short_open or is_short_status_only or short_emp:
             rebuilt = dict(last_query)
             # Rehydrate employee User object if saved
             emp_id = rebuilt.pop("employee_id", None)
-            if emp_id and (is_management_user(user) or emp_id == user.pk):
+            if short_emp is not None:
+                rebuilt["emp"] = short_emp
+                if short_emp["mode"] in ("matched", "all"):
+                    rebuilt["unassigned"] = False
+            elif emp_id and (is_management_user(user) or emp_id == user.pk):
                 emp_obj = User.objects.filter(pk=emp_id, is_active=True).first()
                 rebuilt["emp"] = {"mode": "matched", "user": emp_obj, "candidates": [emp_obj] if emp_obj else [], "raw_mention": _user_display_name(emp_obj) if emp_obj else ""}
             else:
@@ -1442,11 +1602,25 @@ def _apply_pending_or_followup(
             if is_short_excel:
                 rebuilt["export_excel"] = True
             if is_short_date_only:
-                rebuilt["date"] = _parse_date_range(tl, today)
+                rebuilt["date"] = short_date
+                if short_date.get("preset") == "all":
+                    rebuilt["wants_total_all_time"] = True
             if is_short_dir_only:
                 rebuilt["direction"] = _extract_direction(tl)
             if is_short_open:
                 rebuilt["wants_navigate"] = True
+            if is_short_status_only:
+                if prev_intent == "leads_search":
+                    if short_temp:
+                        rebuilt["temperature"] = short_temp
+                    if short_status_code:
+                        rebuilt["lead_status_code"] = short_status_code
+                        rebuilt["lead_status_label"] = short_status_label
+                    if short_unassigned:
+                        rebuilt["unassigned"] = True
+                elif prev_intent == "calls_report" and short_outcome_code:
+                    rebuilt["outcome_code"] = short_outcome_code
+                    rebuilt["outcome_label"] = short_outcome_label
             rebuilt["text_norm"] = text_norm
             rebuilt["text_lower"] = tl
             return rebuilt
@@ -1465,6 +1639,11 @@ def _serialize_last_query(parsed: dict[str, Any]) -> dict[str, Any]:
         "interested_leads_calls": bool(parsed.get("interested_leads_calls")),
         "lead_status_code": parsed.get("lead_status_code", ""),
         "lead_status_label": parsed.get("lead_status_label", ""),
+        "from_pending_calls": bool(parsed.get("from_pending_calls")),
+        "wants_total_all_time": bool(parsed.get("wants_total_all_time")),
+        "wants_breakdown": bool(parsed.get("wants_breakdown")),
+        "unassigned": bool(parsed.get("unassigned")),
+        "search": parsed.get("search", ""),
         "direction": parsed.get("direction", ""),
         "temperature": parsed.get("temperature", ""),
         "external_only": bool(parsed.get("external_only")),
@@ -1874,18 +2053,28 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
         return _restricted_employee_response(user, emp_info["raw_mention"], ai_mode)
 
     emp_user: User | None = emp_info.get("user") if is_management_user(user) else user
+    today = timezone.localdate()
     date_spec = dict(parsed["date"])
-    # Default calls reports to Today if user asked for calls without a date AND without searching a specific phone
     if not date_spec.get("explicit") and not parsed.get("phone"):
-        today = timezone.localdate()
-        date_spec = {
-            "start_date": today.isoformat(),
-            "end_date": today.isoformat(),
-            "label": f"Today ({today.strftime('%d %b')})",
-            "preset": "today",
-            "month_key": f"{today.year:04d}-{today.month:02d}",
-            "explicit": False,
-        }
+        if parsed.get("wants_total_all_time"):
+            # Explicit "total calls" / "all calls" without a specific day -> query All time (and show Today alongside!)
+            date_spec = {
+                "start_date": "",
+                "end_date": "",
+                "label": "All time",
+                "preset": "all",
+                "month_key": f"{today.year:04d}-{today.month:02d}",
+                "explicit": False,
+            }
+        else:
+            date_spec = {
+                "start_date": today.isoformat(),
+                "end_date": today.isoformat(),
+                "label": f"Today ({today.strftime('%d %b')})",
+                "preset": "today",
+                "month_key": f"{today.year:04d}-{today.month:02d}",
+                "explicit": False,
+            }
 
     spec = {
         "start_date": date_spec.get("start_date", ""),
@@ -1914,36 +2103,82 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
     outbound_cnt = stats["outbound"] or 0
     rec_cnt = stats["recordings"] or 0
 
+    # Context helper counts: Today count when viewing All time, or All-time count when Today returned 0
+    today_sub_cnt = None
+    all_time_hint_cnt = None
+    if date_spec.get("preset") == "all":
+        today_sub_cnt = qs.filter(started_at__date=today).count()
+    elif date_spec.get("preset") == "today" and total == 0:
+        all_time_spec = {**spec, "start_date": "", "end_date": "", "label": "All time"}
+        all_time_hint_cnt = _build_calls_queryset(user, all_time_spec).count()
+
     # Per-employee breakdown when management didn't filter to a single caller
     caller_breakdown = []
     if is_management_user(user) and not emp_user and total > 0:
         rows_by_caller = (
             qs.values("caller_id", "caller__first_name", "caller__last_name", "caller__username")
-            .annotate(cnt=Count("id"))
-            .order_by("-cnt")[:5]
+            .annotate(
+                cnt=Count("id"),
+                talk_sec=Sum("duration_seconds"),
+                interested=Count("id", filter=Q(outcome=Call.Outcome.INTERESTED)),
+                recs=Count("id", filter=Q(recording__isnull=False)),
+            )
+            .order_by("-cnt")[:6]
         )
         for row in rows_by_caller:
             if row["caller_id"]:
                 cname = (f"{row['caller__first_name'] or ''} {row['caller__last_name'] or ''}").strip() or row["caller__username"]
-                caller_breakdown.append((row["caller_id"], cname, row["cnt"]))
+                caller_breakdown.append({
+                    "id": row["caller_id"],
+                    "name": cname,
+                    "cnt": row["cnt"],
+                    "talk_sec": row["talk_sec"] or 0,
+                    "interested": row["interested"] or 0,
+                    "recs": row["recs"] or 0,
+                })
 
-    preview_calls = list(qs[:6])
-    table_rows = []
-    for c in preview_calls:
-        lead_name = c.lead.name if c.lead else "External Call"
-        lead_url = reverse("web:lead-detail", args=[c.lead_id]) if c.lead_id else ""
-        caller_name = _user_display_name(c.caller)
-        rec_tag = "Rec" if getattr(c, "recording", None) else "-"
-        table_rows.append({
-            "cells": [
-                {"text": lead_name, "url": lead_url, "sub": c.lead.phone if c.lead else c.phone_number},
-                {"text": caller_name},
-                {"text": c.get_direction_display(), "badge": "blue" if c.direction == Call.Direction.INBOUND else "slate"},
-                {"text": c.get_outcome_display() or "No outcome", "badge": "mint" if c.outcome == Call.Outcome.INTERESTED else "violet"},
-                {"text": _format_duration_short(c.duration_seconds), "sub": timezone.localtime(c.started_at).strftime("%I:%M %p")},
-                {"text": rec_tag},
-            ]
-        })
+    wants_breakdown_table = bool(parsed.get("wants_breakdown") and caller_breakdown)
+    if wants_breakdown_table:
+        table_headers = ["Caller", "Calls", "Interested", "Talk Time", "Rec"]
+        table_rows = []
+        for cb in caller_breakdown:
+            cb_params = {
+                "caller": cb["id"],
+                **({"start_date": spec["start_date"]} if spec["start_date"] else {}),
+                **({"end_date": spec["end_date"]} if spec["end_date"] else {}),
+                **({"outcome": spec["outcome_code"]} if spec["outcome_code"] else {}),
+                **({"direction": spec["direction"]} if spec["direction"] else {}),
+            }
+            table_rows.append({
+                "cells": [
+                    {"text": cb["name"], "url": f"{reverse('web:calls')}?{urlencode(cb_params)}"},
+                    {"text": str(cb["cnt"]), "badge": "violet"},
+                    {"text": str(cb["interested"]), "badge": "mint" if cb["interested"] else "slate"},
+                    {"text": _format_duration_short(cb["talk_sec"])},
+                    {"text": str(cb["recs"])},
+                ]
+            })
+        table_caption = f"Caller-wise breakdown ({len(table_rows)} callers · {total} total calls)"
+    else:
+        table_headers = ["Lead / Number", "Caller", "Dir", "Outcome", "Duration", "Rec"]
+        preview_calls = list(qs[:6])
+        table_rows = []
+        for c in preview_calls:
+            lead_name = c.lead.name if c.lead else "External Call"
+            lead_url = reverse("web:lead-detail", args=[c.lead_id]) if c.lead_id else ""
+            caller_name = _user_display_name(c.caller)
+            rec_tag = "Rec" if getattr(c, "recording", None) else "-"
+            table_rows.append({
+                "cells": [
+                    {"text": lead_name, "url": lead_url, "sub": c.lead.phone if c.lead else c.phone_number},
+                    {"text": caller_name},
+                    {"text": c.get_direction_display(), "badge": "blue" if c.direction == Call.Direction.INBOUND else "slate"},
+                    {"text": c.get_outcome_display() or "No outcome", "badge": "mint" if c.outcome == Call.Outcome.INTERESTED else "violet"},
+                    {"text": _format_duration_short(c.duration_seconds), "sub": timezone.localtime(c.started_at).strftime("%d %b, %I:%M %p") if date_spec.get("preset") != "today" else timezone.localtime(c.started_at).strftime("%I:%M %p")},
+                    {"text": rec_tag},
+                ]
+            })
+        table_caption = f"Top {len(table_rows)} of {total} matching calls"
 
     # Descriptor text
     parts = []
@@ -1963,15 +2198,24 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
     when_txt = f" ({date_spec['label']})" if date_spec.get("label") else ""
 
     if total > 0:
+        today_extra = f" · **{today_sub_cnt} today**" if today_sub_cnt is not None else ""
         reply = (
-            f"Found **{total} {call_noun}**{who_txt}{when_txt} — "
+            f"Found **{total} {call_noun}**{who_txt}{when_txt}{today_extra} — "
             f"total talk time **{_format_duration_short(talk_sec)}** "
             f"({outbound_cnt} Out · {inbound_cnt} In · {rec_cnt} recordings)."
         )
+        if wants_breakdown_table and caller_breakdown:
+            reply += f"\nHighest: **{caller_breakdown[0]['name']}** ({caller_breakdown[0]['cnt']} calls)."
         if parsed.get("export_excel"):
             reply += "\nYour **Excel (.xlsx)** file is ready below — click to download immediately."
     else:
-        reply = f"No **{call_noun}** found{who_txt}{when_txt}. You can widen the date range or switch employee below."
+        if all_time_hint_cnt:
+            reply = (
+                f"No **{call_noun}** found{who_txt}{when_txt} "
+                f"(**{all_time_hint_cnt}** found across all time). Tap **All time** below to view them."
+            )
+        else:
+            reply = f"No **{call_noun}** found{who_txt}{when_txt}. You can widen the date range or switch employee below."
 
     # Build filename & signed export URL
     slug_parts = [
@@ -1979,7 +2223,7 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
             f"{_slug_part(parsed.get('outcome_label') or 'all')}_calls"
         ),
         _slug_part(_user_display_name(emp_user)) if emp_user else "all_employees",
-        spec["start_date"] or timezone.localdate().isoformat(),
+        spec["start_date"] or ("all_time" if date_spec.get("preset") == "all" else today.isoformat()),
     ]
     filename = "_".join(slug_parts) + ".xlsx"
     downloads = []
@@ -2018,23 +2262,28 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
         {"label": "Matching Calls", "value": str(total), "tone": "mint" if total else "slate"},
         {"label": "Talk Time", "value": _format_duration_short(talk_sec), "tone": "violet"},
         {"label": "Out / In", "value": f"{outbound_cnt} / {inbound_cnt}", "tone": "blue"},
-        {"label": "Recordings", "value": str(rec_cnt), "tone": "amber"},
+        {"label": "Today" if today_sub_cnt is not None else "Recordings", "value": str(today_sub_cnt if today_sub_cnt is not None else rec_cnt), "tone": "amber"},
     ]
 
     # Follow-up chips (including 1-tap per-employee filter when showing all employees!)
     suggestions = []
-    for cid, cname, cnt in caller_breakdown[:3]:
+    for cb in caller_breakdown[:3]:
+        date_tok = date_spec.get("preset") or "today"
+        if date_tok == "all":
+            date_tok = "all time"
         suggestions.append({
-            "label": f"Only {cname} ({cnt}) · Excel",
-            "prompt": f"Excel of {call_noun} {date_spec.get('preset') or 'today'} by {cname}",
+            "label": f"Only {cb['name']} ({cb['cnt']}) · Excel",
+            "prompt": f"Excel of {call_noun} {date_tok} by {cb['name']}",
         })
     if not parsed.get("export_excel") and total > 0:
         suggestions.append({"label": "Download Excel", "prompt": "Download excel"})
     if date_spec.get("preset") == "today":
+        if all_time_hint_cnt:
+            suggestions.append({"label": f"All time ({all_time_hint_cnt})", "prompt": "All time"})
         suggestions.append({"label": "Try Yesterday", "prompt": "Yesterday"})
         suggestions.append({"label": "This Week", "prompt": "This week"})
     else:
-        suggestions.append({"label": "Today", "prompt": "Today"})
+        suggestions.append({"label": "Today only", "prompt": "Today"})
     if spec["direction"] != Call.Direction.INBOUND:
         suggestions.append({"label": "Only Incoming", "prompt": "Only incoming"})
 
@@ -2047,8 +2296,8 @@ def _handle_calls_report(parsed: dict[str, Any], user: User, ai_mode: str) -> di
         "needs_clarification": False,
         "summary_pills": pills,
         "table": {
-            "caption": f"Top {len(table_rows)} of {total} matching calls",
-            "headers": ["Lead / Number", "Caller", "Dir", "Outcome", "Duration", "Rec"],
+            "caption": table_caption,
+            "headers": table_headers,
             "rows": table_rows,
         } if table_rows else None,
         "items": [],
@@ -2087,8 +2336,11 @@ def _handle_leads_search(parsed: dict[str, Any], user: User, ai_mode: str) -> di
         return _restricted_employee_response(user, emp_info["raw_mention"], ai_mode)
 
     emp_user = emp_info.get("user") if is_management_user(user) else user
-    unassigned = bool(re.search(r"\bunassigned\b", parsed["text_lower"]))
-    free_q = parsed.get("phone") or _extract_free_search_terms(parsed["text_norm"], emp_user)
+    unassigned = bool(parsed.get("unassigned") or re.search(r"\bunassigned\b", parsed["text_lower"]))
+    if parsed.get("search"):
+        free_q = str(parsed["search"]).strip()
+    else:
+        free_q = parsed.get("phone") or _extract_free_search_terms(parsed["text_norm"], emp_user)
 
     spec = {
         "start_date": parsed["date"].get("start_date", ""),
@@ -2098,30 +2350,138 @@ def _handle_leads_search(parsed: dict[str, Any], user: User, ai_mode: str) -> di
         "unassigned": unassigned,
         "lead_status_code": parsed.get("lead_status_code", ""),
         "temperature": parsed.get("temperature", ""),
-        "search": free_q if not (parsed.get("lead_status_code") or parsed.get("temperature") or unassigned) else (parsed.get("phone") or ""),
+        "search": free_q,
     }
+    parsed["unassigned"] = unassigned
+    parsed["search"] = free_q
 
     qs = _build_leads_queryset(user, spec)
-    total = qs.count()
-    hot_cnt = qs.filter(Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80)).count()
-    interested_cnt = qs.filter(status=Lead.Status.INTERESTED).count()
-    pending_cnt = qs.filter(status=Lead.Status.PENDING).count()
+    agg = qs.aggregate(
+        total=Count("id"),
+        hot=Count("id", filter=Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80)),
+        interested=Count("id", filter=Q(status=Lead.Status.INTERESTED)),
+        pending=Count("id", filter=Q(status=Lead.Status.PENDING)),
+    )
+    total = agg["total"] or 0
+    hot_cnt = agg["hot"] or 0
+    interested_cnt = agg["interested"] or 0
+    pending_cnt = agg["pending"] or 0
 
-    preview = list(qs[:6])
-    table_rows = []
-    for lead in preview:
-        temp_tone = "rose" if lead.ai_temperature == Lead.Temperature.HOT or (lead.ai_score or 0) >= 80 else (
-            "amber" if lead.ai_temperature == Lead.Temperature.WARM else "slate"
+    # Cross-domain intelligence for Pending Leads / "pending calls" queries:
+    # also fetch total assigned queue, pending/overdue follow-up callbacks, and today's completed calls!
+    is_pending_focus = bool(spec["lead_status_code"] == Lead.Status.PENDING or parsed.get("from_pending_calls"))
+    owner_total_leads_cnt = None
+    fu_pending_cnt = None
+    fu_overdue_cnt = None
+    calls_today_cnt = None
+    if is_pending_focus:
+        now = timezone.now()
+        today = timezone.localdate()
+        if emp_user and not unassigned:
+            owner_total_leads_cnt = visible_leads(user).filter(assigned_caller=emp_user).count()
+        fu_qs = visible_followups(user).filter(status=FollowUp.Status.PENDING)
+        if emp_user and not unassigned and is_management_user(user):
+            fu_qs = fu_qs.filter(caller=emp_user)
+        fu_agg = fu_qs.aggregate(
+            pending=Count("id"),
+            overdue=Count("id", filter=Q(scheduled_at__lt=now)),
         )
-        table_rows.append({
-            "cells": [
-                {"text": lead.name, "url": reverse("web:lead-detail", args=[lead.pk]), "sub": lead.phone},
-                {"text": lead.get_status_display(), "badge": "mint" if lead.status == Lead.Status.INTERESTED else "violet"},
-                {"text": f"{int(lead.ai_score or 0)} ({lead.get_ai_temperature_display()})", "badge": temp_tone},
-                {"text": _user_display_name(lead.assigned_caller)},
-                {"text": lead.preferred_course_label or lead.source or "-"},
-            ]
-        })
+        fu_pending_cnt = fu_agg["pending"] or 0
+        fu_overdue_cnt = fu_agg["overdue"] or 0
+
+        calls_qs = visible_calls(user).filter(started_at__date=today)
+        if emp_user and not unassigned and is_management_user(user):
+            calls_qs = calls_qs.filter(caller=emp_user)
+        calls_today_cnt = calls_qs.count()
+
+    # Caller-wise breakdown when management queries across all employees
+    caller_breakdown = []
+    unassigned_in_qs = 0
+    if is_management_user(user) and not emp_user and not unassigned and total > 0:
+        unassigned_in_qs = qs.filter(assigned_caller__isnull=True).count()
+        rows_by_owner = (
+            qs.filter(assigned_caller__isnull=False)
+            .values(
+                "assigned_caller_id",
+                "assigned_caller__first_name",
+                "assigned_caller__last_name",
+                "assigned_caller__username",
+            )
+            .annotate(
+                cnt=Count("id"),
+                pending=Count("id", filter=Q(status=Lead.Status.PENDING)),
+                interested=Count("id", filter=Q(status=Lead.Status.INTERESTED)),
+                hot=Count("id", filter=Q(ai_temperature=Lead.Temperature.HOT) | Q(ai_score__gte=80)),
+            )
+            .order_by("-cnt")[:6]
+        )
+        for row in rows_by_owner:
+            cname = (
+                f"{row['assigned_caller__first_name'] or ''} {row['assigned_caller__last_name'] or ''}"
+            ).strip() or row["assigned_caller__username"]
+            caller_breakdown.append({
+                "id": row["assigned_caller_id"],
+                "name": cname,
+                "cnt": row["cnt"],
+                "pending": row["pending"] or 0,
+                "interested": row["interested"] or 0,
+                "hot": row["hot"] or 0,
+            })
+
+    wants_breakdown_table = bool(parsed.get("wants_breakdown") and caller_breakdown)
+    if wants_breakdown_table:
+        table_headers = ["Caller", "Matching", "Pending", "Interested", "Hot AI"]
+        table_rows = []
+        for cb in caller_breakdown:
+            cb_params = {
+                "owner": cb["id"],
+                **({"status": spec["lead_status_code"]} if spec["lead_status_code"] else {}),
+                **({"temperature": spec["temperature"]} if spec["temperature"] else {}),
+                **({"q": spec["search"]} if spec["search"] else {}),
+            }
+            table_rows.append({
+                "cells": [
+                    {"text": cb["name"], "url": f"{reverse('web:leads')}?{urlencode(cb_params)}"},
+                    {"text": str(cb["cnt"]), "badge": "violet"},
+                    {"text": str(cb["pending"]), "badge": "amber" if cb["pending"] else "slate"},
+                    {"text": str(cb["interested"]), "badge": "mint" if cb["interested"] else "slate"},
+                    {"text": str(cb["hot"]), "badge": "rose" if cb["hot"] else "slate"},
+                ]
+            })
+        if unassigned_in_qs:
+            un_params = {
+                "owner": "unassigned",
+                **({"status": spec["lead_status_code"]} if spec["lead_status_code"] else {}),
+                **({"temperature": spec["temperature"]} if spec["temperature"] else {}),
+            }
+            table_rows.append({
+                "cells": [
+                    {"text": "Unassigned", "url": f"{reverse('web:leads')}?{urlencode(un_params)}"},
+                    {"text": str(unassigned_in_qs), "badge": "slate"},
+                    {"text": "-", "badge": "slate"},
+                    {"text": "-", "badge": "slate"},
+                    {"text": "-", "badge": "slate"},
+                ]
+            })
+        table_caption = f"Caller-wise breakdown ({len(caller_breakdown)} callers · {total} total leads)"
+    else:
+        table_headers = ["Lead", "Status", "AI Score", "Assigned To", "Course / Source"]
+        preview = list(qs[:6])
+        table_rows = []
+        for lead in preview:
+            temp_tone = "rose" if lead.ai_temperature == Lead.Temperature.HOT or (lead.ai_score or 0) >= 80 else (
+                "amber" if lead.ai_temperature == Lead.Temperature.WARM else "slate"
+            )
+            table_rows.append({
+                "cells": [
+                    {"text": lead.name, "url": reverse("web:lead-detail", args=[lead.pk]), "sub": lead.phone},
+                    {"text": lead.get_status_display(), "badge": "mint" if lead.status == Lead.Status.INTERESTED else ("amber" if lead.status == Lead.Status.PENDING else "violet")},
+                    {"text": f"{int(lead.ai_score or 0)} ({lead.get_ai_temperature_display()})", "badge": temp_tone},
+                    {"text": _user_display_name(lead.assigned_caller)},
+                    {"text": lead.preferred_course_label or lead.source or "-"},
+                ]
+            })
+        table_caption = f"Top {len(table_rows)} of {total} matching leads"
 
     desc_bits = []
     if spec["temperature"]:
@@ -2131,22 +2491,40 @@ def _handle_leads_search(parsed: dict[str, Any], user: User, ai_mode: str) -> di
     if unassigned:
         desc_bits.append("unassigned")
     lead_desc = (" ".join(desc_bits) + " leads").strip()
+    search_txt = f" matching **\"{spec['search']}\"**" if spec["search"] else ""
     who_txt = f" assigned to **{_user_display_name(emp_user)}**" if (emp_user and not unassigned) else ""
     when_txt = f" ({parsed['date']['label']})" if parsed["date"].get("label") else ""
 
-    reply = (
-        f"Found **{total} {lead_desc}**{who_txt}{when_txt} "
-        f"({hot_cnt} Hot AI · {interested_cnt} Interested · {pending_cnt} Pending)."
-        if total else f"No **{lead_desc}** matched{who_txt}{when_txt}."
-    )
+    if is_pending_focus:
+        uncalled_note = " (uncalled / to be called)" if parsed.get("from_pending_calls") else ""
+        out_of_txt = f" out of **{owner_total_leads_cnt:,}** assigned leads" if owner_total_leads_cnt is not None else ""
+        if total > 0:
+            reply = f"Found **{total:,} {lead_desc}**{uncalled_note}{search_txt}{who_txt}{when_txt}{out_of_txt}."
+        else:
+            reply = f"No **{lead_desc}**{uncalled_note}{search_txt} found{who_txt}{when_txt}."
+        if wants_breakdown_table and caller_breakdown:
+            reply += f"\nHighest: **{caller_breakdown[0]['name']}** (**{caller_breakdown[0]['cnt']:,}** pending)."
+        if fu_pending_cnt is not None and calls_today_cnt is not None:
+            overdue_txt = f" ({fu_overdue_cnt} overdue)" if fu_overdue_cnt else ""
+            reply += f"\nAlso **{fu_pending_cnt} pending follow-up callback(s)**{overdue_txt} and **{calls_today_cnt} calls completed today**."
+    else:
+        reply = (
+            f"Found **{total:,} {lead_desc}**{search_txt}{who_txt}{when_txt} "
+            f"({hot_cnt} Hot AI · {interested_cnt} Interested · {pending_cnt} Pending)."
+            if total else f"No **{lead_desc}**{search_txt} matched{who_txt}{when_txt}."
+        )
+        if wants_breakdown_table and caller_breakdown:
+            reply += f"\nHighest: **{caller_breakdown[0]['name']}** ({caller_breakdown[0]['cnt']:,} leads)."
+
     if total and parsed.get("export_excel"):
         reply += "\nYour **Leads Excel (.xlsx)** file is ready below."
 
-    filename = f"leads_{_slug_part(lead_desc)}_{timezone.localdate().isoformat()}.xlsx"
+    owner_slug = _slug_part(_user_display_name(emp_user)) if (emp_user and not unassigned) else ("unassigned" if unassigned else "all")
+    filename = f"leads_{_slug_part(lead_desc)}_{owner_slug}_{timezone.localdate().isoformat()}.xlsx"
     downloads = []
     if total > 0 or parsed.get("export_excel"):
         downloads.append({
-            "label": f"Download Leads Excel ({total} rows)",
+            "label": f"Download Leads Excel ({total:,} rows)",
             "filename": filename,
             "url": build_export_url(user, "leads", {**spec, "filename": filename}),
         })
@@ -2170,33 +2548,74 @@ def _handle_leads_search(parsed: dict[str, Any], user: User, ai_mode: str) -> di
     leads_url = f"{reverse('web:leads')}?{urlencode(url_params)}" if url_params else reverse("web:leads")
     auto_nav = {"url": leads_url, "title": "Lead Directory"} if parsed.get("wants_navigate") and not parsed.get("export_excel") else None
 
+    actions = [{
+        "label": f"Open Pending Leads ({total:,})" if is_pending_focus else "Open Lead Directory",
+        "url": leads_url,
+    }]
+    if is_pending_focus:
+        fu_params: dict[str, Any] = {"status": "PENDING"}
+        if emp_user and not unassigned and is_management_user(user):
+            fu_params["caller"] = emp_user.pk
+        actions.append({"label": f"Pending Follow-ups ({fu_pending_cnt or 0})", "url": f"{reverse('web:followups')}?{urlencode(fu_params)}"})
+    if emp_user and not unassigned and can_view_employee(user, emp_user):
+        actions.append({"label": f"{_user_display_name(emp_user)}'s Profile", "url": reverse("web:caller-detail", args=[emp_user.pk])})
+
+    if is_pending_focus:
+        summary_pills = [
+            {"label": "Pending Leads", "value": f"{total:,}", "tone": "amber"},
+            *(
+                [{"label": "Total Assigned", "value": f"{owner_total_leads_cnt:,}", "tone": "violet"}]
+                if owner_total_leads_cnt is not None
+                else [{"label": "Unassigned", "value": f"{unassigned_in_qs:,}", "tone": "slate"}]
+            ),
+            {"label": "Pending Callbacks", "value": str(fu_pending_cnt or 0), "tone": "rose" if fu_overdue_cnt else "blue"},
+            {"label": "Calls Today", "value": str(calls_today_cnt or 0), "tone": "mint"},
+        ]
+    else:
+        summary_pills = [
+            {"label": "Total Leads", "value": f"{total:,}", "tone": "violet"},
+            {"label": "Hot AI", "value": str(hot_cnt), "tone": "rose"},
+            {"label": "Interested", "value": str(interested_cnt), "tone": "mint"},
+            {"label": "Pending", "value": str(pending_cnt), "tone": "amber"},
+        ]
+
     suggestions = []
     if total > 0 and not parsed.get("export_excel"):
         suggestions.append({"label": "Download Leads Excel", "prompt": "Download excel"})
-    suggestions.extend([
-        {"label": "Hot AI leads", "prompt": "Show hot AI leads"},
-        {"label": "Interested calls today (Excel)", "prompt": "Excel of interested leads calls today"},
-        {"label": "Unassigned leads", "prompt": "Show unassigned leads"},
-    ])
+    if emp_user and not unassigned:
+        ename = _user_display_name(emp_user)
+        if is_pending_focus:
+            suggestions.append({"label": f"{ename}'s Pending Follow-ups ({fu_pending_cnt or 0})", "prompt": f"Show pending followups for {ename}"})
+            suggestions.append({"label": f"{ename}'s Calls Today ({calls_today_cnt or 0})", "prompt": f"Show calls today by {ename}"})
+            suggestions.append({"label": f"{ename}'s Interested Leads", "prompt": f"Show interested leads of {ename}"})
+        else:
+            suggestions.append({"label": f"{ename}'s Pending Leads", "prompt": f"Show pending leads of {ename}"})
+            suggestions.append({"label": f"{ename}'s Calls Today", "prompt": f"Show calls today by {ename}"})
+    else:
+        for cb in caller_breakdown[:2]:
+            suggestions.append({
+                "label": f"Only {cb['name']} ({cb['cnt']:,})",
+                "prompt": f"Show {lead_desc} of {cb['name']}",
+            })
+        suggestions.extend([
+            {"label": "Caller-wise Pending Breakdown", "prompt": "Who has most pending leads"},
+            {"label": "Hot AI leads", "prompt": "Show hot AI leads"},
+            {"label": "Unassigned leads", "prompt": "Show unassigned leads"},
+        ])
 
     return {
         "reply": reply,
         "intent": "leads_search",
         "needs_clarification": False,
-        "summary_pills": [
-            {"label": "Total Leads", "value": str(total), "tone": "violet"},
-            {"label": "Hot AI", "value": str(hot_cnt), "tone": "rose"},
-            {"label": "Interested", "value": str(interested_cnt), "tone": "mint"},
-            {"label": "Pending", "value": str(pending_cnt), "tone": "amber"},
-        ],
+        "summary_pills": summary_pills,
         "table": {
-            "caption": f"Top {len(table_rows)} of {total} matching leads",
-            "headers": ["Lead", "Status", "AI Score", "Assigned To", "Course / Source"],
+            "caption": table_caption,
+            "headers": table_headers,
             "rows": table_rows,
         } if table_rows else None,
         "items": [],
         "downloads": downloads,
-        "actions": [{"label": "Open Lead Directory", "url": leads_url}],
+        "actions": actions[:3],
         "auto_navigate": auto_nav,
         "suggestions": suggestions[:4],
         "pending_context": {"last_query": _serialize_last_query(parsed)},
@@ -2617,6 +3036,8 @@ def _handle_employee_lookup(parsed: dict[str, Any], user: User, ai_mode: str) ->
         {"label": "Attendance History", "url": att_hist_url},
     ]
     if can_access_calling_workspace(user):
+        pending_leads_url = f"{reverse('web:leads')}?status=PENDING&owner={target.pk}"
+        actions.append({"label": f"Pending Leads ({lead_stats['pending'] or 0})", "url": pending_leads_url})
         actions.append({"label": "Today's Calls", "url": calls_url})
 
     downloads = []
@@ -2651,6 +3072,7 @@ def _handle_employee_lookup(parsed: dict[str, Any], user: User, ai_mode: str) ->
         "actions": actions,
         "auto_navigate": auto_nav,
         "suggestions": [
+            {"label": f"{name}'s pending leads ({lead_stats['pending'] or 0})", "prompt": f"Total pending leads of {name}"},
             {"label": f"{name}'s interested calls Excel", "prompt": f"Excel of interested calls today by {name}"},
             {"label": f"{name}'s recordings", "prompt": f"Show call recordings by {name}"},
             {"label": f"{name}'s monthly attendance", "prompt": f"Monthly payment attendance for {name}"},
@@ -3452,7 +3874,26 @@ def handle_assistant_query(
     ai_mode = "smart_nlu"
     if parsed is None:
         llm_hint, ai_mode = _try_llm_parse(text_norm, today)
-        parsed = _classify_intent(text_norm, user, today, llm_hint=llm_hint)
+        parsed = _classify_intent(text_norm, user, today, llm_hint=llm_hint, current_path=current_path)
+
+        # Carry over previous employee context on natural follow-up / correction phrasing
+        # e.g. after "total pending calls of Putul Mondal", user says "what about followups?" or "their calls today" or "show recordings instead"
+        last_query = context.get("last_query") if isinstance(context, dict) else None
+        if (
+            isinstance(last_query, dict)
+            and last_query.get("employee_id")
+            and parsed.get("emp", {}).get("mode") == "none"
+            and is_management_user(user)
+            and re.search(r"\b(instead|their|his|her|same|what\s+about|how\s+about|and\s+(?:their|his|her|followups?|calls?|recordings?|attendance|leads?))\b", parsed.get("text_lower", ""))
+        ):
+            prev_emp = User.objects.filter(pk=last_query["employee_id"], is_active=True).first()
+            if prev_emp:
+                parsed["emp"] = {
+                    "mode": "matched",
+                    "user": prev_emp,
+                    "candidates": [prev_emp],
+                    "raw_mention": _user_display_name(prev_emp),
+                }
 
     intent = parsed.get("intent", "global_search")
     dispatch = {
