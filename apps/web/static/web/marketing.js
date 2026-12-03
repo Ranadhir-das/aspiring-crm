@@ -114,30 +114,77 @@
   }
 
   /* ========================================================================
-     2. MOBILE NAVIGATION
+     2. STICKY HEADER ELEVATION, INDUSTRIES DROPDOWN & MOBILE NAVIGATION
      ======================================================================== */
   function initMobileNav() {
+    var header = document.getElementById("site-header") || document.querySelector(".tc-header");
+    if (header) {
+      var updateScrollState = function () {
+        header.classList.toggle("is-scrolled", window.scrollY > 12);
+      };
+      updateScrollState();
+      window.addEventListener("scroll", updateScrollState, { passive: true });
+    }
+
+    // Industries click / keyboard toggle (in addition to desktop hover)
+    var dropdownGroup = document.getElementById("nav-industries-group");
+    var dropdownTrigger = document.getElementById("nav-industries-trigger");
+    if (dropdownGroup && dropdownTrigger) {
+      var setDropdownOpen = function (open) {
+        dropdownGroup.classList.toggle("is-open", open);
+        dropdownTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+
+      dropdownTrigger.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDropdownOpen(!dropdownGroup.classList.contains("is-open"));
+      });
+
+      dropdownGroup.querySelectorAll("a").forEach(function (item) {
+        item.addEventListener("click", function () {
+          setDropdownOpen(false);
+        });
+      });
+
+      document.addEventListener("click", function (e) {
+        if (!dropdownGroup.contains(e.target)) {
+          setDropdownOpen(false);
+        }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          setDropdownOpen(false);
+        }
+      });
+    }
+
+    // Mobile drawer toggle
     var toggleBtn = document.getElementById("mobile-toggle");
     var menu = document.getElementById("mobile-menu");
     if (!toggleBtn || !menu) return;
 
+    var setMenuOpen = function (open) {
+      menu.classList.toggle("open", open);
+      toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      toggleBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    };
+
     toggleBtn.addEventListener("click", function () {
-      var isOpen = menu.classList.contains("open");
-      if (isOpen) {
-        menu.classList.remove("open");
-        toggleBtn.setAttribute("aria-expanded", "false");
-      } else {
-        menu.classList.add("open");
-        toggleBtn.setAttribute("aria-expanded", "true");
-      }
+      setMenuOpen(!menu.classList.contains("open"));
     });
 
-    var links = menu.querySelectorAll("a");
-    links.forEach(function (link) {
+    menu.querySelectorAll("a").forEach(function (link) {
       link.addEventListener("click", function () {
-        menu.classList.remove("open");
-        toggleBtn.setAttribute("aria-expanded", "false");
+        setMenuOpen(false);
       });
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && menu.classList.contains("open")) {
+        setMenuOpen(false);
+      }
     });
   }
 

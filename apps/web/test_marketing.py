@@ -150,11 +150,11 @@ class MarketingWebsiteTests(TestCase):
             content,
         )
 
-        # 2. Single H1 & Accessible FAQ summaries
+        # 2. Single H1 & Accessible FAQ summaries (plus mobile nav <summary> without nested headings)
         self.assertEqual(len(re.findall(r'<h1\b', content)), 1)
-        summaries = re.findall(r'<summary\b[^>]*>(.*?)</summary>', content, re.DOTALL | re.IGNORECASE)
-        self.assertEqual(len(summaries), 5)
-        for s in summaries:
+        faq_summaries = re.findall(r'<summary\s+class="tc-faq-summary"[^>]*>(.*?)</summary>', content, re.DOTALL | re.IGNORECASE)
+        self.assertEqual(len(faq_summaries), 5)
+        for s in re.findall(r'<summary\b[^>]*>(.*?)</summary>', content, re.DOTALL | re.IGNORECASE):
             self.assertIsNone(re.search(r'<h[1-6]\b', s, re.IGNORECASE))
 
         # 3. Dual Download Hub (Android APK + Windows Desktop Tracker)

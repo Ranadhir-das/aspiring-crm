@@ -54,7 +54,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Marketing Design System Stylesheet -->
-  <link rel="stylesheet" href="{% static 'web/marketing.css' %}?v=20">
+  <link rel="stylesheet" href="{% static 'web/marketing.css' %}?v=21">
 
   {% block extra_head %}{% endblock %}
 
@@ -115,36 +115,45 @@
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- ====================================================================
-       STICKY ROYAL INDIGO HEADER (Matching demo.vaaniapp.co.in)
+       STICKY GLASSMORPHIC NAVBAR (Light & Dark Mode, Zero-Wrap Layout)
        ==================================================================== -->
-  <header class="tc-header marketing-header">
+  <header class="tc-header marketing-header" id="site-header">
     <nav class="tc-container tc-nav" aria-label="Main Navigation">
       <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-brand" aria-label="Vaani CRM Home">
         <span class="tc-brand-logo-box">
-          <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="" class="tc-brand-mark" width="32" height="32">
+          <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="" class="tc-brand-mark" width="28" height="28">
         </span>
         <span class="tc-brand-text">
-          <span class="tc-brand-name">Vaani</span>
-          <span class="tc-brand-badge">AI Telecalling CRM</span>
+          <span class="tc-brand-name-row">
+            <span class="tc-brand-name">Vaani</span>
+            <span class="tc-brand-pill">AI CRM</span>
+          </span>
+          <span class="tc-brand-badge">Telecalling &amp; Workforce</span>
         </span>
       </a>
 
-      <!-- Desktop Navigation Links -->
+      <!-- Desktop Centered Pill Navigation Track (6 Crisp Single-Line Links) -->
       <div class="tc-nav-links">
-        <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-nav-link {% if current_section == 'landing' %}active{% endif %}">Home</a>
         <a href="{% if current_section == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="tc-nav-link">Features</a>
-        <a href="{% url 'web:app-intro' %}" class="tc-nav-link {% if current_section == 'app' %}active{% endif %}">Apps &amp; Downloads</a>
+        <a href="{% url 'web:app-intro' %}" class="tc-nav-link {% if current_section == 'app' %}active{% endif %}">
+          <span>Apps</span>
+          <span class="tc-nav-dot" aria-hidden="true" title="Android APK &amp; Windows Desktop Tracker available"></span>
+        </a>
 
-        <!-- Hover Dropdown: Industries & Use Cases -->
-        <div class="tc-dropdown-group">
-          <button type="button" class="tc-nav-link tc-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+        <!-- Hover + Click Dropdown: Industries & Use Cases -->
+        <div class="tc-dropdown-group" id="nav-industries-group">
+          <button type="button" class="tc-nav-link tc-dropdown-trigger" id="nav-industries-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="nav-industries-panel">
             <span>Industries</span>
-            <svg class="tc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <svg class="tc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 9l6 6 6-6"></path>
             </svg>
           </button>
-          <div class="tc-dropdown-panel" role="menu" aria-label="Industries and Use Cases">
+          <div class="tc-dropdown-panel" id="nav-industries-panel" role="menu" aria-label="Industries and Use Cases">
             <div class="tc-dropdown-card">
+              <div class="tc-dropdown-header">
+                <span class="tc-dropdown-kicker">Industries &amp; Solutions</span>
+                <span class="tc-dropdown-sub">Built for calling, counselling &amp; hybrid office teams</span>
+              </div>
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Education &amp; Admission CRM</a>
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Medical / NEET Counselling</a>
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Engineering &amp; MBA Intake</a>
@@ -157,18 +166,17 @@
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Recruitment &amp; Staffing</a>
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">B2B Inside Sales Teams</a>
               <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Hybrid Office &amp; Remote Staff</a>
-              <a href="{% url 'web:app-intro' %}" class="tc-dropdown-footer" role="menuitem">Explore All 12 Modules &amp; Downloads →</a>
+              <a href="{% url 'web:app-intro' %}" class="tc-dropdown-footer" role="menuitem">Explore All 12 Modules, Android APK &amp; Windows Tracker →</a>
             </div>
           </div>
         </div>
 
-        <a href="{% if current_section == 'landing' %}#showcase{% else %}{% url 'web:landing' %}#showcase{% endif %}" class="tc-nav-link">Product Tour</a>
         <a href="{% if current_section == 'landing' %}#integrations{% else %}{% url 'web:landing' %}#integrations{% endif %}" class="tc-nav-link">Integrations</a>
-        <a href="{% if current_section == 'landing' %}#compare{% else %}{% url 'web:landing' %}#compare{% endif %}" class="tc-nav-link">Compare Us</a>
+        <a href="{% if current_section == 'landing' %}#compare{% else %}{% url 'web:landing' %}#compare{% endif %}" class="tc-nav-link">Compare</a>
         <a href="{% if current_section == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="tc-nav-link">FAQ</a>
       </div>
 
-      <!-- Desktop Right CTAs + Theme Toggle -->
+      <!-- Desktop Right CTAs + Crisp Icon Theme Toggle -->
       <div class="tc-nav-actions">
         <button
           type="button"
@@ -177,12 +185,12 @@
           aria-label="Switch to dark mode"
           title="Switch between Light and Dark mode">
           <span class="tc-theme-icon tc-theme-icon-moon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           </span>
           <span class="tc-theme-icon tc-theme-icon-sun" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="5"></circle>
               <line x1="12" y1="1" x2="12" y2="3"></line>
               <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -194,7 +202,6 @@
               <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
             </svg>
           </span>
-          <span class="tc-theme-label" id="theme-toggle-label">Dark</span>
         </button>
 
         {% if user_is_authenticated %}
@@ -202,10 +209,15 @@
         {% else %}
           <a href="{% url 'web:login' %}" class="tc-login-link">Sign In</a>
         {% endif %}
-        <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white">Book Free Demo</a>
+        <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white">
+          <span>Book Free Demo</span>
+          <svg class="tc-cta-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 5l7 7-7 7"></path>
+          </svg>
+        </a>
       </div>
 
-      <!-- Mobile Hamburger Controls -->
+      <!-- Mobile Controls -->
       <div class="tc-mobile-controls">
         <button
           type="button"
@@ -213,36 +225,73 @@
           id="mobile-bar-theme-toggle-btn"
           aria-label="Toggle dark or light mode"
           title="Toggle theme">
-          <span class="tc-theme-icon tc-theme-icon-moon" aria-hidden="true">🌙</span>
-          <span class="tc-theme-icon tc-theme-icon-sun" aria-hidden="true">☀️</span>
+          <span class="tc-theme-icon tc-theme-icon-moon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </span>
+          <span class="tc-theme-icon tc-theme-icon-sun" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </span>
         </button>
         <button type="button" class="tc-mobile-toggle mobile-toggle" id="mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M3 12h18M3 6h18M3 18h18"></path>
+          <svg class="tc-burger-open" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+          <svg class="tc-burger-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
     </nav>
 
-    <!-- Mobile Drawer -->
+    <!-- Mobile Frosted Drawer -->
     <div class="mobile-menu" id="mobile-menu">
       <div class="mobile-menu-inner">
         <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="mobile-nav-link">Home</a>
         <a href="{% if current_section == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="mobile-nav-link">Features</a>
-        <a href="{% url 'web:app-intro' %}" class="mobile-nav-link">Android App &amp; Desktop Tracker</a>
-        <a href="{% if current_section == 'landing' %}#showcase{% else %}{% url 'web:landing' %}#showcase{% endif %}" class="mobile-nav-link">Product Tour</a>
+        <a href="{% url 'web:app-intro' %}" class="mobile-nav-link mobile-nav-highlight">
+          <span>Apps &amp; Downloads</span>
+          <span class="mobile-nav-tag">Android + PC</span>
+        </a>
+        <details class="mobile-nav-details">
+          <summary class="mobile-nav-link mobile-nav-summary">
+            <span>Industries</span>
+            <svg class="tc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+          </summary>
+          <div class="mobile-nav-sublist">
+            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Education &amp; NEET Counselling</a>
+            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Overseas Study &amp; Apostille</a>
+            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Call Centers, BPO &amp; Inside Sales</a>
+            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Real Estate, Finance &amp; Hybrid Teams</a>
+          </div>
+        </details>
         <a href="{% if current_section == 'landing' %}#integrations{% else %}{% url 'web:landing' %}#integrations{% endif %}" class="mobile-nav-link">Integrations</a>
         <a href="{% if current_section == 'landing' %}#compare{% else %}{% url 'web:landing' %}#compare{% endif %}" class="mobile-nav-link">Compare Us</a>
         <a href="{% if current_section == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="mobile-nav-link">FAQ</a>
 
         <div class="mobile-menu-actions">
-          <button type="button" class="tc-btn-outline-white" id="mobile-theme-toggle-btn">🌙 Switch to Dark Mode</button>
           {% if user_is_authenticated %}
             <a href="{% url 'web:dashboard' %}" class="tc-btn-outline-white">Open CRM Dashboard ↗</a>
           {% else %}
             <a href="{% url 'web:login' %}" class="tc-btn-outline-white">Sign In to CRM</a>
           {% endif %}
-          <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white" style="text-align:center;justify-content:center;">Book a Free Demo</a>
+          <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white" style="width:100%;justify-content:center;">
+            <span>Book a Free Demo</span>
+            <svg class="tc-cta-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 5l7 7-7 7"></path>
+            </svg>
+          </a>
         </div>
       </div>
     </div>
@@ -365,7 +414,7 @@
   </footer>
 
   <!-- Main Marketing Interactive Script -->
-  <script src="{% static 'web/marketing.js' %}?v=20" defer></script>
+  <script src="{% static 'web/marketing.js' %}?v=21" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
