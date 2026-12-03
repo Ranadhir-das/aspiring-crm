@@ -4,6 +4,7 @@ import re
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
@@ -15,25 +16,44 @@ logger = logging.getLogger(__name__)
 EMAIL_REGEX = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
 
 
+def _canonical_base(request):
+    """Returns clean canonical scheme + host URL without query parameters."""
+    scheme = 'https' if request.is_secure() else request.scheme
+    return f"{scheme}://{request.get_host()}"
+
+
 @ensure_csrf_cookie
 def landing_page(request):
     """
-    Public SaaS Marketing Landing Page for Vaani.
-    When visited by an anonymous user, returns the premium commercial marketing website.
-    If an existing authenticated CRM staff member visits '/' without explicit '?landing=1',
-    seamlessly routes them to their internal CRM dashboard.
+    Public SaaS Marketing Landing Page for Vaani CRM at '/'.
+    When visited by an anonymous user (or with '?landing=1'), serves the SEO-optimized
+    commercial marketing home page showcasing Web CRM, Android Caller App, Windows Desktop
+    Tracker, AI Call Recordings, 100-Point AI Lead Scoring, Floating Voice AI Assistant,
+    and 3-Sheet Monthly Payment Attendance Excel.
     """
     if request.user.is_authenticated and not request.GET.get('landing'):
         from . import analytics_views
         return analytics_views.dashboard_view(request)
 
+    base = _canonical_base(request)
     context = {
-        'page_title': 'Vaani CRM | Lead Management, Calling & Sales CRM',
-        'meta_description': 'Vaani is an all-in-one CRM for lead management, calling, follow-ups, team performance, WhatsApp communication and admissions.',
-        'canonical_url': request.build_absolute_uri('/'),
+        'page_title': 'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite',
+        'meta_description': (
+            'Vaani is India\'s AI-powered Telecalling & Workforce CRM: Android SIM dialer, incoming & outgoing '
+            'AI call recordings, floating voice AI Excel bot, Windows Desktop Tracker & 3-sheet payroll attendance.'
+        ),
+        'meta_keywords': (
+            'telecalling CRM India, AI call recording CRM, Android SIM dialer app, admission CRM, '
+            'education counselling CRM, employee desktop tracker Windows, payroll attendance Excel report, '
+            'AI lead scoring CRM, WhatsApp telecalling software, Vaani CRM'
+        ),
+        'canonical_url': f'{base}/',
+        'og_image_url': f'{base}/static/web/images/product-showcase/crm-dashboard.png',
         'current_section': 'landing',
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
+        'apk': _apk_info(),
+        'desktop_tracker': _desktop_tracker_info(),
     }
     return render(request, 'web/landing.html', context)
 
@@ -41,13 +61,23 @@ def landing_page(request):
 @ensure_csrf_cookie
 def product_app_page(request):
     """
-    Dedicated Vaani Product & Mobile App Marketing Page at /app/.
-    Highlights Vaani CRM + Vaani Caller App with live APK download stats and deep feature tours.
+    Dedicated Vaani Product, Android Caller App & Windows Desktop Tracker Page at '/app/'.
+    Features live APK & Windows Desktop Tracker downloads, SHA-256 metadata, and 12 deep-dive modules.
     """
+    base = _canonical_base(request)
     context = {
-        'page_title': 'Vaani Product & Mobile Caller App | Vaani CRM',
-        'meta_description': 'Explore the Vaani CRM platform and Android Caller App. Seamless lead management, automated dialing, call tracking, and performance analytics.',
-        'canonical_url': request.build_absolute_uri('/app/'),
+        'page_title': 'Download Vaani Caller App (Android) & Desktop Tracker (Windows) | Vaani CRM',
+        'meta_description': (
+            'Download the Vaani Android Caller APK and Windows Desktop Tracker (.exe). Explore all 12 modules: '
+            'SIM dialing, AI call recordings, floating voice AI bot, desktop shift & work reports, and payroll Excel.'
+        ),
+        'meta_keywords': (
+            'Vaani Caller App APK download, Vaani Desktop Tracker Windows download, Android telecalling app, '
+            'Windows employee shift tracker, desktop daily work report app, AI call transcription CRM, '
+            'SIM based auto dialer India, Vaani CRM apps'
+        ),
+        'canonical_url': f'{base}/app/',
+        'og_image_url': f'{base}/static/web/images/app-showcase/android-caller-app.png',
         'current_section': 'app',
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
@@ -64,7 +94,6 @@ def book_demo_view(request):
     Reuses the existing Lead model safely (without triggering student caller distribution),
     providing comprehensive input validation, CSRF verification, and honeypot spam protection.
     """
-    # 1. Parse payload (JSON or Form POST)
     data = {}
     if request.content_type == 'application/json':
         try:
@@ -74,7 +103,6 @@ def book_demo_view(request):
     else:
         data = request.POST.dict()
 
-    # 2. Honeypot check for bots
     if data.get('website_url'):
         logger.warning("Spam bot detected in demo request via honeypot.")
         return JsonResponse({
@@ -82,7 +110,6 @@ def book_demo_view(request):
             'message': 'Thank you! Your demo request has been received. Our team will contact you shortly.'
         }, status=200)
 
-    # 3. Validation
     errors = {}
     name = (data.get('name') or '').strip()
     company = (data.get('company') or '').strip()
@@ -114,7 +141,6 @@ def book_demo_view(request):
             'errors': errors
         }, status=400)
 
-    # 4. Persistence into existing Lead model (without caller availability)
     try:
         notes_content = f"Company: {company}\nTeam Size: {employees}\nMessage: {message}".strip()
         lead = Lead.objects.create(
@@ -126,9 +152,9 @@ def book_demo_view(request):
             notes=notes_content,
             status=Lead.Status.PENDING,
         )
-        logger.info(f"New Vaani demo request received: {name} ({company}) - Lead ID: {lead.pk}")
+        logger.info("New Vaani demo request received: %s (%s) - Lead ID: %s", name, company, lead.pk)
     except Exception as exc:
-        logger.error(f"Failed to record demo request: {exc}", exc_info=True)
+        logger.error("Failed to record demo request: %s", exc, exc_info=True)
         return JsonResponse({
             'success': False,
             'message': 'Unable to process your request at this time. Please try again later.'
@@ -142,53 +168,73 @@ def book_demo_view(request):
 
 def robots_txt_view(request):
     """
-    Standard robots.txt for search engines.
-    Allows crawling public marketing pages, blocks internal CRM workspace paths.
+    Search engine robots.txt allowing public marketing & download pages
+    while blocking all private authenticated CRM workspace endpoints.
     """
+    base = _canonical_base(request)
     lines = [
         "User-agent: *",
         "Allow: /",
         "Allow: /app/",
         "Allow: /login/",
+        "Disallow: /admin/",
         "Disallow: /api/",
+        "Disallow: /assistant/",
+        "Disallow: /dashboard/",
         "Disallow: /leads/",
         "Disallow: /calls/",
+        "Disallow: /recordings/",
+        "Disallow: /external-calls/",
+        "Disallow: /follow-ups/",
         "Disallow: /team/",
+        "Disallow: /performance/",
         "Disallow: /attendance/",
+        "Disallow: /pc-tracking/",
         "Disallow: /payroll/",
+        "Disallow: /finance/",
         "Disallow: /reports/",
+        "Disallow: /projects/",
+        "Disallow: /employees/",
         "Disallow: /expenses/",
-        "Disallow: /admin/",
+        "Disallow: /messaging/",
+        "Disallow: /chat/",
+        "Disallow: /notices/",
+        "Disallow: /branches/",
         "",
-        f"Sitemap: {request.build_absolute_uri('/sitemap.xml')}",
+        f"Sitemap: {base}/sitemap.xml",
     ]
-    return HttpResponse("\n".join(lines), content_type="text/plain")
+    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
 
 def sitemap_xml_view(request):
     """
-    Standard sitemap.xml for search engine indexing.
+    Standards-compliant XML sitemap with <lastmod> dates for search engines.
     """
-    root = request.build_absolute_uri('/')
-    app_url = request.build_absolute_uri('/app/')
-    login_url = request.build_absolute_uri('/login/')
+    base = _canonical_base(request)
+    today_iso = timezone.localdate().isoformat()
+    root = f"{base}/"
+    app_url = f"{base}/app/"
+    login_url = f"{base}/login/"
 
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>{root}</loc>
+    <lastmod>{today_iso}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>{app_url}</loc>
+    <lastmod>{today_iso}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>{login_url}</loc>
+    <lastmod>{today_iso}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
 </urlset>"""
-    return HttpResponse(xml, content_type="application/xml")
+    return HttpResponse(xml, content_type="application/xml; charset=utf-8")

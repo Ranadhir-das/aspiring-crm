@@ -1,8 +1,27 @@
 import json
+import re
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from unittest.mock import patch
+
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
+
 from apps.accounts.models import User
 from apps.leads.models import Lead
+
+
+def _extract_jsonld_blocks(html: str):
+    """Extract and strictly parse every <script type="application/ld+json"> block."""
+    pattern = re.compile(
+        r'<script\s+type="application/ld\+json"\s*>(.*?)</script>',
+        re.DOTALL | re.IGNORECASE,
+    )
+    blocks = []
+    for raw in pattern.findall(html):
+        blocks.append(json.loads(raw))
+    return blocks
 
 
 class MarketingWebsiteTests(TestCase):
@@ -12,127 +31,203 @@ class MarketingWebsiteTests(TestCase):
             username='admin_marketing',
             email='admin@vaani.com',
             password='TestPassword123!',
-            role='ADMIN'
+            role='ADMIN',
         )
 
-    def test_anonymous_landing_page_rendered_html(self):
+    def test_anonymous_landing_page_seo_and_redesign(self):
         """
-        Verify anonymous GET / returns HTTP 200 with complete SaaS marketing HTML:
-        title, meta description, canonical, OG tags, Twitter cards, H1, video container, structured data.
+        Verify anonymous GET / returns HTTP 200 with the Royal Indigo demo-aligned
+        production redesign, all recent Vaani features, accessible HTML, and valid SEO JSON-LD.
         """
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         content = response.content.decode('utf-8')
 
-        # 1. Title & Meta Description
-        self.assertIn('<title>Vaani CRM | Lead Management, Calling &amp; Sales CRM</title>', content)
-        self.assertIn('name="description" content="Vaani is an all-in-one CRM for lead management, calling, follow-ups, team performance, WhatsApp communication and admissions."', content)
+        # 1. Title, Meta Description, Keywords, Theme Color & Clean Canonical
+        self.assertIn(
+            '<title>Vaani CRM | AI Telecalling CRM, Call Recordings &amp; Workforce Suite</title>',
+            content,
+        )
+        self.assertIn('name="description"', content)
+        self.assertIn('name="keywords"', content)
+        self.assertIn('name="theme-color" content="#7165e3"', content)
+        self.assertIn('<link rel="canonical" href="http://testserver/">', content)
 
-        # 2. Canonical URL
-        self.assertIn('rel="canonical"', content)
-
-        # 3. Open Graph & Twitter Cards
-        self.assertIn('property="og:title"', content)
-        self.assertIn('property="og:description"', content)
-        self.assertIn('property="og:image"', content)
+        # 2. Clean Open Graph & Twitter Cards (verify no double-appended URL bug)
+        self.assertIn('property="og:locale" content="en_IN"', content)
+        self.assertIn(
+            'property="og:image" content="http://testserver/static/web/images/product-showcase/crm-dashboard.png"',
+            content,
+        )
+        self.assertIn(
+            'name="twitter:image" content="http://testserver/static/web/images/product-showcase/crm-dashboard.png"',
+            content,
+        )
         self.assertIn('name="twitter:card" content="summary_large_image"', content)
 
-        # 4. Semantic H1 & Hero Copy
-        self.assertIn('Turn Every Lead', content)
-        self.assertIn('Into an Opportunity.', content)
-        self.assertIn('THE SMARTER WAY TO MANAGE LEADS', content)
-        self.assertIn('Vaani brings lead management, calling, follow-ups, team performance and conversion tracking into one powerful platform.', content)
+        # 3. Single H1 & Accessible <summary> (no heading elements nested inside <summary>)
+        self.assertEqual(len(re.findall(r'<h1\b', content)), 1)
+        summaries = re.findall(r'<summary\b[^>]*>(.*?)</summary>', content, re.DOTALL | re.IGNORECASE)
+        self.assertGreaterEqual(len(summaries), 8)
+        for s in summaries:
+            self.assertIsNone(re.search(r'<h[1-6]\b', s, re.IGNORECASE))
 
-        # 5. Calls to Action
+        # 4. Production Guard: No demo-only sandbox banners or auto-login role links
+        self.assertNotIn('demo_admin', content)
+        self.assertNotIn('demo-banner', content)
+        self.assertNotIn('Quick Role Switch', content)
+
+        # 5. Core Redesign & ALL Recently Added Vaani Features
         self.assertIn('Book a Free Demo', content)
-        self.assertIn('Explore Vaani', content)
         self.assertIn('href="/login/"', content)
-
-        # 6. 39-second Video Container
+        self.assertIn('href="/app/"', content)
         self.assertIn('id="vaani-video"', content)
         self.assertIn('vaani-intro.mp4', content)
-        self.assertIn('video-poster.svg', content)
-        self.assertIn('39s Product Overview', content)
-
-        # 7. Problem / Solution Section
-        self.assertIn('Why Conventional Lead Management Breaks Down', content)
-        self.assertIn('Vaani Brings Everything Together', content)
-
-        # 8. All 8 Feature Cards
-        self.assertIn('1. Lead Management', content)
-        self.assertIn('2. Smart Calling', content)
-        self.assertIn('3. Follow-up Management', content)
-        self.assertIn('4. WhatsApp Communication', content)
-        self.assertIn('5. Team Performance', content)
-        self.assertIn('6. Counselling &amp; Admissions', content)
-        self.assertIn('7. Analytics &amp; Reports', content)
-        self.assertIn('8. Notifications &amp; Alerts', content)
-
-        # 9. How Vaani Works Workflow
-        self.assertIn('Capture Leads', content)
-        self.assertIn('Assign to Team', content)
-        self.assertIn('Call &amp; Follow Up', content)
-        self.assertIn('Track Performance', content)
-        self.assertIn('Convert', content)
-
-        # 10. Product Showcase & Performance Metrics
-        self.assertIn('CRM Dashboard', content)
-        self.assertIn('Android Caller App', content)
-        self.assertIn('Illustrative platform workflow capability metrics', content)
-
-        # 11. Who is Vaani for?
-        self.assertIn('Education Consultants', content)
-        self.assertIn('Admission Teams', content)
-        self.assertIn('Counselling Teams', content)
-        self.assertIn('Sales Teams', content)
-        self.assertIn('Lead-Driven Businesses', content)
-
-        # 12. Book Demo Section
-        self.assertIn('Request a Demo', content)
+        self.assertIn('tc-ai-preview-box', content)
+        self.assertIn('data-ai-preset="excel_calls"', content)
+        self.assertIn('data-ai-preset="hindi_voice"', content)
+        self.assertIn('Call Recordings', content)
+        self.assertIn('100-Point', content)
+        self.assertIn('Desktop Tracker', content)
+        self.assertIn('Payment Attendance', content)
+        self.assertIn('3-Sheet', content)
+        self.assertIn('id="marquee-toggle-btn"', content)
         self.assertIn('id="demo-form"', content)
+        self.assertIn('name="website_url" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true"', content)
 
-        # 13. FAQ Accordion (8 questions)
-        self.assertIn('What is Vaani?', content)
-        self.assertIn('Who is Vaani for?', content)
-        self.assertIn('Can Vaani manage callers?', content)
-        self.assertIn('Can Vaani track follow-ups?', content)
-        self.assertIn('Can Vaani track team performance?', content)
-        self.assertIn('Does Vaani support mobile calling?', content)
-        self.assertIn('Can I book a demo?', content)
-        self.assertIn('How do I get started?', content)
+        # 6. All 15 Official WebP Integration Logos Referenced
+        for slug in [
+            'facebook', 'instagram', 'googleads', '99acres', 'housingdotcom',
+            'magicbricks', 'justdial', 'sulekha', 'tradeindia', 'sarv',
+            'wordpress', 'wix', 'googlesheets', 'zapier', 'whatsapp',
+        ]:
+            with self.subTest(integration=slug):
+                self.assertIn(f'images/integrations/{slug}.webp', content)
 
-        # 14. Final CTA & Footer
-        self.assertIn('Ready to turn more leads into conversions?', content)
-        self.assertIn('&copy; 2026 Vaani. All rights reserved.', content)
+        # 7. Strictly Parseable JSON-LD @graph
+        blocks = _extract_jsonld_blocks(content)
+        self.assertEqual(len(blocks), 1)
+        graph = blocks[0].get('@graph', [])
+        types = {node.get('@type') for node in graph}
+        self.assertTrue(
+            {'Organization', 'WebSite', 'SoftwareApplication', 'BreadcrumbList', 'FAQPage'}.issubset(types),
+            f'Missing JSON-LD types in {types}',
+        )
+        faq_nodes = [n for n in graph if n.get('@type') == 'FAQPage']
+        self.assertEqual(len(faq_nodes), 1)
+        self.assertGreaterEqual(len(faq_nodes[0].get('mainEntity', [])), 8)
 
-        # 15. JSON-LD Structured Data
-        self.assertIn('"@type": "Organization"', content)
-        self.assertIn('"@type": "SoftwareApplication"', content)
-        self.assertIn('"@type": "FAQPage"', content)
-
-    def test_anonymous_product_app_page(self):
+    def test_authenticated_landing_preview_and_dashboard(self):
         """
-        Verify GET /app/ returns HTTP 200 with product marketing content and APK information.
+        Authenticated GET /?landing=1 serves the public marketing page,
+        while authenticated GET / serves the CRM dashboard directly.
+        """
+        self.client.force_login(self.admin)
+        landing_resp = self.client.get('/?landing=1')
+        self.assertEqual(landing_resp.status_code, 200)
+        self.assertIn('tc-ai-preview-box', landing_resp.content.decode('utf-8'))
+
+        dash_resp = self.client.get('/')
+        self.assertEqual(dash_resp.status_code, 200)
+
+    def test_anonymous_product_app_page_seo_and_12_modules(self):
+        """
+        Verify GET /app/ returns HTTP 200 with Dual Download Hub, all 12 modules,
+        accessible FAQ, and valid MobileApplication/SoftwareApplication/HowTo/FAQPage JSON-LD.
         """
         response = self.client.get('/app/')
         self.assertEqual(response.status_code, 200)
         content = response.content.decode('utf-8')
 
-        self.assertIn('Your Leads. Your Team.', content)
-        self.assertIn('One Powerful Platform.', content)
-        self.assertIn('Vaani CRM', content)
-        self.assertIn('Vaani Caller App', content)
-        self.assertIn('1. Real-Time CRM Dashboard', content)
-        self.assertIn('2. Intelligent Lead Management', content)
-        self.assertIn('3. Native Android Caller App', content)
-        self.assertIn('4. Automated Calling &amp; Call History', content)
-        self.assertIn('5. Scheduled Follow-ups &amp; Push Alerts', content)
-        self.assertIn('6. 1-Click WhatsApp Communication', content)
-        self.assertIn('7. Points Engine &amp; Peer Appreciation', content)
-        self.assertIn('8. Real-Time Conversion Analytics', content)
-        self.assertIn('9. Counselling &amp; Admissions Pipeline', content)
-        self.assertIn('10. Full Shift On Your Phone', content)
-        self.assertIn('Request a Demo', content)
+        # 1. Title, Canonical & Clean OG Image
+        self.assertIn(
+            '<title>Download Vaani Caller App (Android) &amp; Desktop Tracker (Windows) | Vaani CRM</title>',
+            content,
+        )
+        self.assertIn('<link rel="canonical" href="http://testserver/app/">', content)
+        self.assertIn(
+            'property="og:image" content="http://testserver/static/web/images/app-showcase/android-caller-app.png"',
+            content,
+        )
+
+        # 2. Single H1 & Accessible FAQ summaries
+        self.assertEqual(len(re.findall(r'<h1\b', content)), 1)
+        summaries = re.findall(r'<summary\b[^>]*>(.*?)</summary>', content, re.DOTALL | re.IGNORECASE)
+        self.assertEqual(len(summaries), 5)
+        for s in summaries:
+            self.assertIsNone(re.search(r'<h[1-6]\b', s, re.IGNORECASE))
+
+        # 3. Dual Download Hub (Android APK + Windows Desktop Tracker)
+        self.assertIn('id="download-hub"', content)
+        self.assertIn('Vaani Android Caller App', content)
+        self.assertIn('Vaani Desktop Tracker', content)
+        self.assertIn('no mobile phone required', content.lower())
+
+        # 4. All 12 Deep-Dive Modules & Sticky Nav Pills
+        for i in range(1, 13):
+            mod_id = f'module-{i:02d}'
+            with self.subTest(module=mod_id):
+                self.assertIn(f'id="{mod_id}"', content)
+                self.assertIn(f'data-target="{mod_id}"', content)
+
+        # 5. New Modules 11 & 12 Highlights (Desktop Tracker, AI Bot, 3-Sheet Excel)
+        self.assertIn('Daily Work Report', content)
+        self.assertIn('tc-ai-preview-box', content)
+        self.assertIn('tc-sheet-tabs-row', content)
+        self.assertIn('tc-mini-matrix', content)
+        self.assertIn('Payment Summary', content)
+        self.assertIn('Monthly Matrix', content)
+        self.assertIn('Attendance Records', content)
+        self.assertIn('id="demo-form"', content)
+
+        # 6. Strictly Parseable JSON-LD @graph
+        blocks = _extract_jsonld_blocks(content)
+        self.assertEqual(len(blocks), 1)
+        graph = blocks[0].get('@graph', [])
+        types = {node.get('@type') for node in graph}
+        self.assertTrue(
+            {
+                'Organization',
+                'WebSite',
+                'SoftwareApplication',
+                'MobileApplication',
+                'BreadcrumbList',
+                'HowTo',
+                'FAQPage',
+            }.issubset(types),
+            f'Missing JSON-LD types on /app/: {types}',
+        )
+        faq_nodes = [n for n in graph if n.get('@type') == 'FAQPage']
+        self.assertEqual(len(faq_nodes), 1)
+        self.assertEqual(len(faq_nodes[0].get('mainEntity', [])), 5)
+
+    def test_product_app_page_renders_live_apk_and_desktop_tracker_downloads(self):
+        """
+        When production APK and Windows Desktop Tracker artifacts exist on disk,
+        /app/ renders direct download buttons, file sizes, version, and SHA-256 verification.
+        """
+        built_dt = timezone.make_aware(datetime(2026, 12, 1, 10, 30))
+        mock_apk = {'available': True, 'size_mb': 48.6, 'built_at': built_dt}
+        mock_desktop = {
+            'available': True,
+            'version': '1.2.4',
+            'size_mb': 72.3,
+            'built_at': built_dt,
+            'download_url': '/app/download/VaaniTrackerSetup.exe',
+            'sha256': 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+        }
+        with patch('apps.web.marketing_views._apk_info', return_value=mock_apk), patch(
+            'apps.web.marketing_views._desktop_tracker_info', return_value=mock_desktop
+        ):
+            response = self.client.get('/app/')
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode('utf-8')
+        self.assertIn('Download Caller APK (48.6 MB)', content)
+        self.assertIn('href="/app/download/"', content)
+        self.assertIn('Download Windows Installer (72.3 MB)', content)
+        self.assertIn('href="/app/download/VaaniTrackerSetup.exe"', content)
+        self.assertIn('v1.2.4', content)
+        self.assertIn('SHA-256: a1b2c3d4e5f60718293a4b5c', content)
 
     def test_book_demo_valid_json_submission(self):
         """
@@ -144,19 +239,18 @@ class MarketingWebsiteTests(TestCase):
             'phone': '+91 9876543210',
             'email': 'priya@apexedu.com',
             'employees': '11-50',
-            'message': 'We manage 25 student counsellors and need automated callback alerts.'
+            'message': 'We manage 25 student counsellors and need automated callback alerts.',
         }
         response = self.client.post(
             reverse('web:book-demo'),
             data=json.dumps(payload),
-            content_type='application/json'
+            content_type='application/json',
         )
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertTrue(data['success'])
         self.assertIn('received', data['message'])
 
-        # Verify record in database
         lead = Lead.objects.filter(email='priya@apexedu.com').first()
         self.assertIsNotNone(lead)
         self.assertEqual(lead.name, 'Priya Sharma')
@@ -179,16 +273,13 @@ class MarketingWebsiteTests(TestCase):
         response = self.client.post(
             reverse('web:book-demo'),
             data=json.dumps(payload),
-            content_type='application/json'
+            content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
         data = response.json()
         self.assertFalse(data['success'])
-        self.assertIn('name', data['errors'])
-        self.assertIn('company', data['errors'])
-        self.assertIn('phone', data['errors'])
-        self.assertIn('email', data['errors'])
-        self.assertIn('employees', data['errors'])
+        for field in ('name', 'company', 'phone', 'email', 'employees'):
+            self.assertIn(field, data['errors'])
 
     def test_book_demo_invalid_email_validation(self):
         """
@@ -204,11 +295,10 @@ class MarketingWebsiteTests(TestCase):
         response = self.client.post(
             reverse('web:book-demo'),
             data=json.dumps(payload),
-            content_type='application/json'
+            content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
-        data = response.json()
-        self.assertIn('email', data['errors'])
+        self.assertIn('email', response.json()['errors'])
 
     def test_book_demo_invalid_phone_validation(self):
         """
@@ -224,11 +314,10 @@ class MarketingWebsiteTests(TestCase):
         response = self.client.post(
             reverse('web:book-demo'),
             data=json.dumps(payload),
-            content_type='application/json'
+            content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
-        data = response.json()
-        self.assertIn('phone', data['errors'])
+        self.assertIn('phone', response.json()['errors'])
 
     def test_book_demo_honeypot_spam_trap(self):
         """
@@ -240,40 +329,57 @@ class MarketingWebsiteTests(TestCase):
             'phone': '9999999999',
             'email': 'bot@spam.com',
             'employees': '1-10',
-            'website_url': 'http://buy-viagra-now.com',
+            'website_url': 'http://spam.example.com',
         }
         count_before = Lead.objects.count()
         response = self.client.post(
             reverse('web:book-demo'),
             data=json.dumps(payload),
-            content_type='application/json'
+            content_type='application/json',
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Lead.objects.count(), count_before)
 
     def test_robots_txt_and_sitemap_xml(self):
         """
-        Verify robots.txt and sitemap.xml routes return proper headers and content.
+        Verify robots.txt and sitemap.xml return valid SEO directives and XML structure.
         """
         robots_resp = self.client.get('/robots.txt')
         self.assertEqual(robots_resp.status_code, 200)
-        self.assertEqual(robots_resp['Content-Type'], 'text/plain')
-        self.assertIn('Allow: /', robots_resp.content.decode())
-        self.assertIn('Disallow: /admin/', robots_resp.content.decode())
-        self.assertIn('Sitemap:', robots_resp.content.decode())
+        self.assertTrue(robots_resp['Content-Type'].startswith('text/plain'))
+        robots_body = robots_resp.content.decode('utf-8')
+        self.assertIn('Allow: /', robots_body)
+        self.assertIn('Allow: /app/', robots_body)
+        for path in ('/admin/', '/assistant/', '/dashboard/', '/recordings/', '/performance/', '/pc-tracking/'):
+            self.assertIn(f'Disallow: {path}', robots_body)
+        self.assertIn('Sitemap: http://testserver/sitemap.xml', robots_body)
 
         sitemap_resp = self.client.get('/sitemap.xml')
         self.assertEqual(sitemap_resp.status_code, 200)
-        self.assertEqual(sitemap_resp['Content-Type'], 'application/xml')
-        self.assertIn('<urlset', sitemap_resp.content.decode())
-        self.assertIn('/app/', sitemap_resp.content.decode())
+        self.assertTrue(sitemap_resp['Content-Type'].startswith('application/xml'))
+        xml_body = sitemap_resp.content.decode('utf-8')
+        root = ET.fromstring(xml_body)
+        ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+        locs = [el.text for el in root.findall('sm:url/sm:loc', ns)]
+        lastmods = [el.text for el in root.findall('sm:url/sm:lastmod', ns)]
+        self.assertIn('http://testserver/', locs)
+        self.assertIn('http://testserver/app/', locs)
+        self.assertIn('http://testserver/login/', locs)
+        self.assertEqual(len(lastmods), len(locs))
 
     def test_no_internal_crm_leak_to_anonymous(self):
         """
-        Verify anonymous visitors cannot access internal CRM data or lists.
+        Verify anonymous visitors cannot access internal CRM data or endpoints.
         """
-        for internal_url in ['/leads/', '/calls/', '/team/', '/performance/', '/attendance/', '/payroll/']:
+        for internal_url in [
+            '/leads/',
+            '/calls/',
+            '/recordings/',
+            '/team/',
+            '/performance/',
+            '/attendance/',
+            '/payroll/',
+        ]:
             with self.subTest(url=internal_url):
                 resp = self.client.get(internal_url)
-                # Must either redirect to login (302) or deny (403/401)
                 self.assertIn(resp.status_code, [302, 401, 403])

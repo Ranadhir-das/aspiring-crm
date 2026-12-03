@@ -17,6 +17,13 @@
     initHeroHeadlineAnimation();
     initHeroOutcomeTags();
     initHeroParallax();
+    initTickerControl();
+    initPersonaSwitcher();
+    initRoiCalculator();
+    initIntegrationsFilter();
+    initAppModuleNav();
+    initAiBotPreview();
+    initMarqueePause();
     initScrollReveal();
     initStickyPhoneStory();
     initPointsCounter();
@@ -29,57 +36,81 @@
   }
 
   /* ========================================================================
-     1. THEME SWITCHER
+     1. THEME SWITCHER (Modern Web Guidance: meta color-scheme + cross-tab sync)
      ======================================================================== */
   function initTheme() {
     var themeBtn = document.getElementById("theme-toggle-btn");
+    var themeLabel = document.getElementById("theme-toggle-label");
+    var mobileBarThemeBtn = document.getElementById("mobile-bar-theme-toggle-btn");
     var mobileThemeBtn = document.getElementById("mobile-theme-toggle-btn");
     var html = document.documentElement;
+    var metaColorScheme = document.querySelector('meta[name="color-scheme"]');
 
     function getPreferredTheme() {
-      var saved = localStorage.getItem("vaani-theme") || localStorage.getItem("theme");
-      if (saved) return saved;
-      return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      try {
+        var saved = localStorage.getItem("vaani-theme") || localStorage.getItem("aspiring-crm-theme") || localStorage.getItem("theme");
+        if (saved === "dark" || saved === "light") return saved;
+      } catch (e) {}
+      return "light";
     }
 
-    function applyTheme(theme) {
+    function applyTheme(theme, persist) {
       html.setAttribute("data-theme", theme);
-      if (theme === "light") {
-        document.body.classList.add("theme-light");
-        document.body.classList.remove("theme-dark");
-      } else {
-        document.body.classList.add("theme-dark");
-        document.body.classList.remove("theme-light");
+      html.classList.toggle("theme-light", theme === "light");
+      html.classList.toggle("theme-dark", theme === "dark");
+      document.body.classList.toggle("theme-light", theme === "light");
+      document.body.classList.toggle("theme-dark", theme === "dark");
+      if (metaColorScheme) {
+        metaColorScheme.content = theme;
       }
-      localStorage.setItem("vaani-theme", theme);
-      localStorage.setItem("theme", theme);
+      if (persist !== false) {
+        try {
+          localStorage.setItem("vaani-theme", theme);
+          localStorage.setItem("aspiring-crm-theme", theme);
+          localStorage.setItem("theme", theme);
+        } catch (e) {}
+      }
       updateThemeIcons(theme);
     }
 
     function updateThemeIcons(theme) {
-      var icon = theme === "light" ? "🌙" : "☀️";
       var title = theme === "light" ? "Switch to dark mode" : "Switch to light mode";
       if (themeBtn) {
         themeBtn.setAttribute("data-theme-state", theme);
-        themeBtn.setAttribute("aria-checked", theme === "dark" ? "true" : "false");
         themeBtn.setAttribute("title", title);
         themeBtn.setAttribute("aria-label", title);
       }
+      if (themeLabel) {
+        themeLabel.textContent = theme === "light" ? "Dark" : "Light";
+      }
+      if (mobileBarThemeBtn) {
+        mobileBarThemeBtn.setAttribute("data-theme-state", theme);
+        mobileBarThemeBtn.setAttribute("title", title);
+        mobileBarThemeBtn.setAttribute("aria-label", title);
+      }
       if (mobileThemeBtn) {
-        mobileThemeBtn.textContent = icon + " " + (theme === "light" ? "Dark Mode" : "Light Mode");
+        mobileThemeBtn.textContent = theme === "light" ? "🌙 Switch to Dark Mode" : "☀️ Switch to Light Mode";
       }
     }
 
     var currentTheme = getPreferredTheme();
-    applyTheme(currentTheme);
+    applyTheme(currentTheme, false);
 
     function toggleTheme() {
-      var newTheme = html.getAttribute("data-theme") === "light" ? "dark" : "light";
-      applyTheme(newTheme);
+      var newTheme = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(newTheme, true);
     }
 
     if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
+    if (mobileBarThemeBtn) mobileBarThemeBtn.addEventListener("click", toggleTheme);
     if (mobileThemeBtn) mobileThemeBtn.addEventListener("click", toggleTheme);
+
+    // Sync across tabs when storage changes
+    window.addEventListener("storage", function (e) {
+      if ((e.key === "vaani-theme" || e.key === "aspiring-crm-theme" || e.key === "theme") && (e.newValue === "light" || e.newValue === "dark")) {
+        applyTheme(e.newValue, false);
+      }
+    });
   }
 
   /* ========================================================================
@@ -111,7 +142,7 @@
   }
 
   /* ========================================================================
-     3. PRODUCT VIDEO PLAYER (39-second Intro Video)
+     3. PRODUCT VIDEO PLAYER (39-second Intro Video — Autoplay Enabled)
      Robust Event-Driven Play / Pause with Single Source of Truth
      ======================================================================== */
   function initVideoPlayer() {
@@ -121,6 +152,7 @@
     var playOverlayBtn = document.getElementById("video-play-overlay-btn");
     var playBtn = document.getElementById("v-play-btn");
     var muteBtn = document.getElementById("v-mute-btn");
+    var unmutePill = document.getElementById("v-unmute-pill");
     var progressContainer = document.getElementById("v-progress-container");
     var progressBar = document.getElementById("v-progress-bar");
     var timeDisplay = document.getElementById("v-time-display");
@@ -136,6 +168,20 @@
       var m = Math.floor(s / 60);
       s = s % 60;
       return (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s);
+    }
+
+    function attemptAutoplay() {
+      video.muted = true;
+      updateMuteIcon();
+      var p = video.play();
+      if (p !== undefined) {
+        p.then(function () {
+          if (overlay) overlay.classList.add("hidden");
+        }).catch(function () {
+          // If browser blocks autoplay until interaction, keep overlay visible
+          if (overlay) overlay.classList.remove("hidden");
+        });
+      }
     }
 
     // Toggle Play/Pause smoothly without double-triggers
@@ -174,6 +220,7 @@
     });
 
     video.addEventListener("ended", function () {
+      if (video.loop) return;
       if (overlay) overlay.classList.remove("hidden");
       if (playBtn) {
         playBtn.innerHTML = playIconSvg;
@@ -190,7 +237,7 @@
     }
     if (playOverlayBtn) {
       playOverlayBtn.addEventListener("click", function (e) {
-        e.stopPropagation(); // Prevent duplicate bubbling to overlay
+        e.stopPropagation();
         togglePlay(e);
       });
     }
@@ -211,9 +258,15 @@
       }
       video.muted = !video.muted;
       updateMuteIcon();
+      if (!video.muted && video.paused) {
+        video.play().catch(function () {});
+      }
     }
 
     function updateMuteIcon() {
+      if (unmutePill) {
+        unmutePill.classList.toggle("hidden", !video.muted);
+      }
       if (!muteBtn) return;
       if (video.muted) {
         muteBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"></path></svg>';
@@ -225,6 +278,28 @@
     }
 
     if (muteBtn) muteBtn.addEventListener("click", toggleMute);
+    if (unmutePill) {
+      unmutePill.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        video.muted = false;
+        updateMuteIcon();
+        if (video.paused) video.play().catch(function () {});
+      });
+    }
+
+    // Start autoplay immediately and reinforce via IntersectionObserver
+    attemptAutoplay();
+    if ("IntersectionObserver" in window) {
+      var vidObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && video.paused) {
+            attemptAutoplay();
+          }
+        });
+      }, { threshold: 0.25 });
+      vidObserver.observe(wrapper);
+    }
 
     // Progress bar & time display
     video.addEventListener("timeupdate", function () {
@@ -310,24 +385,60 @@
   }
 
   /* ========================================================================
-     5. PRODUCT SHOWCASE TABS
+     5. PRODUCT SHOWCASE TABS (Accessible per Modern Web Guidance)
      ======================================================================== */
   function initShowcaseTabs() {
     var tabs = document.querySelectorAll(".showcase-tab");
     var panes = document.querySelectorAll(".showcase-pane");
     if (!tabs.length || !panes.length) return;
 
-    tabs.forEach(function (tab) {
+    tabs.forEach(function (tab, idx) {
       tab.addEventListener("click", function () {
-        var targetId = tab.getAttribute("data-tab");
-        tabs.forEach(function (t) { t.classList.remove("active"); });
-        panes.forEach(function (p) { p.classList.remove("active"); });
+        activateTab(tab);
+      });
 
-        tab.classList.add("active");
-        var activePane = document.getElementById(targetId);
-        if (activePane) activePane.classList.add("active");
+      tab.addEventListener("keydown", function (e) {
+        var newIdx = idx;
+        if (e.key === "ArrowRight") {
+          newIdx = (idx + 1) % tabs.length;
+        } else if (e.key === "ArrowLeft") {
+          newIdx = (idx - 1 + tabs.length) % tabs.length;
+        } else if (e.key === "Home") {
+          newIdx = 0;
+        } else if (e.key === "End") {
+          newIdx = tabs.length - 1;
+        } else {
+          return;
+        }
+        e.preventDefault();
+        tabs[newIdx].focus();
+        activateTab(tabs[newIdx]);
       });
     });
+
+    function activateTab(tab) {
+      var targetId = tab.getAttribute("data-tab");
+      tabs.forEach(function (t) {
+        t.classList.remove("active");
+        t.setAttribute("aria-selected", "false");
+        t.setAttribute("tabindex", "-1");
+      });
+      panes.forEach(function (p) {
+        p.classList.remove("active");
+        p.setAttribute("hidden", "true");
+      });
+
+      tab.classList.add("active");
+      tab.setAttribute("aria-selected", "true");
+      tab.setAttribute("tabindex", "0");
+      tab.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+
+      var activePane = document.getElementById(targetId);
+      if (activePane) {
+        activePane.classList.add("active");
+        activePane.removeAttribute("hidden");
+      }
+    }
   }
 
   /* ========================================================================
@@ -880,7 +991,7 @@
   }
 
   /* ========================================================================
-     15. HERO OUTCOME TAGS INTERACTIVITY
+     15. HERO OUTCOME TAGS INTERACTIVITY (SIMULATOR)
      ======================================================================== */
   function initHeroOutcomeTags() {
     var tags = document.querySelectorAll(".hero-outcome-preview .outcome-tag");
@@ -889,25 +1000,53 @@
     var badgePoints = document.querySelector(".badge-points");
     var badgeWa = document.querySelector(".badge-whatsapp");
     var badgeFollowup = document.querySelector(".badge-followup");
+    var statusBadge = document.getElementById("hero-card-status-badge");
+    var toast = document.getElementById("hero-sim-toast");
+
+    var toastTimer = null;
+    var statusTimer = null;
+
+    var feedbackMap = [
+      { text: "+15 Points Queued (MBBS Conversion)!", status: "● INTERESTED: MBBS", badge: badgePoints },
+      { text: "Callback Sentinel Set for 04:30 PM!", status: "● CALLBACK QUEUED", badge: badgeFollowup },
+      { text: "Brochure & Fee PDF Dispatched via WhatsApp!", status: "● WHATSAPP SENT", badge: badgeWa },
+      { text: "Admission Confirmed (+30 Bonus Points)!", status: "● ADMISSION CONVERTED", badge: badgePoints }
+    ];
 
     tags.forEach(function (tag, index) {
       tag.addEventListener("click", function () {
         tags.forEach(function (t) { t.classList.remove("active", "tag-pulsed"); });
         tag.classList.add("active", "tag-pulsed");
 
-        // Provide reactive feedback on floating badges
-        var targetBadge = null;
-        if (index === 0) targetBadge = badgePoints;
-        else if (index === 1) targetBadge = badgeFollowup;
-        else if (index === 2) targetBadge = badgeWa;
+        var meta = feedbackMap[index] || feedbackMap[0];
 
-        if (targetBadge) {
-          targetBadge.classList.remove("badge-highlight");
-          void targetBadge.offsetWidth; // Force reflow
-          targetBadge.classList.add("badge-highlight");
+        // Trigger micro-toast
+        if (toast) {
+          toast.textContent = "⚡ " + meta.text;
+          toast.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            toast.classList.remove("show");
+          }, 3200);
+        }
+
+        // Update status badge
+        if (statusBadge) {
+          statusBadge.textContent = meta.status;
+          clearTimeout(statusTimer);
+          statusTimer = setTimeout(function () {
+            statusBadge.textContent = "● ACTIVE CALL";
+          }, 4000);
+        }
+
+        // Highlight relevant floating badge
+        if (meta.badge) {
+          meta.badge.classList.remove("badge-highlight");
+          void meta.badge.offsetWidth;
+          meta.badge.classList.add("badge-highlight");
           setTimeout(function () {
-            targetBadge.classList.remove("badge-highlight");
-          }, 850);
+            meta.badge.classList.remove("badge-highlight");
+          }, 900);
         }
       });
     });
@@ -926,9 +1065,15 @@
       { selector: ".problem-card, .solution-card", type: "fade", stagger: true },
       { selector: ".bento-card", type: "fade", stagger: true },
       { selector: ".points-hud-card", type: "scale", stagger: true },
-      { selector: ".comp-table-wrap", type: "fade" },
+      { selector: ".comp-table-wrap, .comp-modern-wrap", type: "fade" },
       { selector: ".faq-item", type: "fade", stagger: true },
-      { selector: ".demo-form-card", type: "scale" }
+      { selector: ".demo-form-card", type: "scale" },
+      { selector: ".app-showcase-card", type: "fade", stagger: true },
+      { selector: ".app-ecosystem-card", type: "scale", stagger: true },
+      { selector: ".hero-sandbox-strip", type: "fade" },
+      { selector: ".persona-grid", type: "scale" },
+      { selector: ".roi-card", type: "scale" },
+      { selector: ".cap-col-card", type: "fade", stagger: true }
     ];
 
     var observer = new IntersectionObserver(
@@ -971,6 +1116,293 @@
         }
         observer.observe(el);
       });
+    });
+  }
+
+  /* ========================================================================
+     17. TICKER PLAY / PAUSE CONTROL (WCAG 2.2.2 COMPLIANT)
+     ======================================================================== */
+  function initTickerControl() {
+    var btn = document.getElementById("ticker-toggle-btn");
+    var track = document.getElementById("hero-ticker-track");
+    if (!btn || !track) return;
+
+    var pauseIcon = btn.querySelector(".ticker-pause-icon");
+    var playIcon = btn.querySelector(".ticker-play-icon");
+
+    btn.addEventListener("click", function () {
+      var isPaused = track.classList.toggle("is-paused");
+      if (isPaused) {
+        btn.setAttribute("aria-label", "Play ticker");
+        btn.setAttribute("title", "Play ticker animation");
+        if (pauseIcon) pauseIcon.style.display = "none";
+        if (playIcon) playIcon.style.display = "inline";
+      } else {
+        btn.setAttribute("aria-label", "Pause ticker");
+        btn.setAttribute("title", "Pause ticker animation");
+        if (pauseIcon) pauseIcon.style.display = "inline";
+        if (playIcon) playIcon.style.display = "none";
+      }
+    });
+  }
+
+  /* ========================================================================
+     18. APP PAGE: 10-MODULE QUICK-JUMP NAVIGATION WITH SCROLL-SPY
+     ======================================================================== */
+  function initAppModuleNav() {
+    var nav = document.getElementById("app-modules");
+    if (!nav) return;
+
+    var pills = nav.querySelectorAll(".app-module-pill");
+    var cards = document.querySelectorAll(".app-showcase-card");
+    if (!pills.length || !cards.length) return;
+
+    pills.forEach(function (pill) {
+      pill.addEventListener("click", function (e) {
+        var targetId = pill.getAttribute("data-target");
+        var targetEl = document.getElementById(targetId);
+        if (targetEl) {
+          e.preventDefault();
+          var offset = 140; // sticky header + module nav bar height
+          var pos = targetEl.getBoundingClientRect().top + window.pageYOffset - offset;
+          window.scrollTo({ top: pos, behavior: "smooth" });
+          setActivePill(pill);
+        }
+      });
+    });
+
+    function setActivePill(activePill) {
+      pills.forEach(function (p) {
+        p.classList.remove("active");
+        p.setAttribute("aria-selected", "false");
+      });
+      activePill.classList.add("active");
+      activePill.setAttribute("aria-selected", "true");
+      activePill.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    }
+
+    if ("IntersectionObserver" in window) {
+      var observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var cardId = entry.target.id;
+              var matchingPill = nav.querySelector('.app-module-pill[data-target="' + cardId + '"]');
+              if (matchingPill) {
+                setActivePill(matchingPill);
+              }
+            }
+          });
+        },
+        {
+          threshold: 0.25,
+          rootMargin: "-80px 0px -40% 0px"
+        }
+      );
+
+      cards.forEach(function (card) {
+        observer.observe(card);
+      });
+    }
+  }
+
+  /* ========================================================================
+     19. ROLE-BASED WORKSPACES (PERSONA SWITCHER)
+     ======================================================================== */
+  function initPersonaSwitcher() {
+    var tabs = document.querySelectorAll(".persona-tab-btn");
+    var panels = document.querySelectorAll(".persona-panel");
+    if (!tabs.length || !panels.length) return;
+
+    tabs.forEach(function (tab, idx) {
+      tab.addEventListener("click", function () {
+        activatePersona(tab);
+      });
+
+      tab.addEventListener("keydown", function (e) {
+        var newIdx = idx;
+        if (e.key === "ArrowRight") {
+          newIdx = (idx + 1) % tabs.length;
+        } else if (e.key === "ArrowLeft") {
+          newIdx = (idx - 1 + tabs.length) % tabs.length;
+        } else if (e.key === "Home") {
+          newIdx = 0;
+        } else if (e.key === "End") {
+          newIdx = tabs.length - 1;
+        } else {
+          return;
+        }
+        e.preventDefault();
+        tabs[newIdx].focus();
+        activatePersona(tabs[newIdx]);
+      });
+    });
+
+    function activatePersona(tab) {
+      var personaKey = tab.getAttribute("data-persona");
+      tabs.forEach(function (t) {
+        t.classList.remove("active");
+        t.setAttribute("aria-selected", "false");
+        t.setAttribute("tabindex", "-1");
+      });
+      panels.forEach(function (p) {
+        p.classList.remove("active");
+        p.setAttribute("hidden", "true");
+      });
+
+      tab.classList.add("active");
+      tab.setAttribute("aria-selected", "true");
+      tab.setAttribute("tabindex", "0");
+      tab.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+
+      var targetPanel = document.getElementById("persona-panel-" + personaKey);
+      if (targetPanel) {
+        targetPanel.classList.add("active");
+        targetPanel.removeAttribute("hidden");
+      }
+    }
+  }
+
+  /* ========================================================================
+     20. ROI & CALLING VELOCITY CALCULATOR
+     ======================================================================== */
+  function initRoiCalculator() {
+    var callersSlider = document.getElementById("roi-callers-slider");
+    var callsSlider = document.getElementById("roi-calls-slider");
+    if (!callersSlider || !callsSlider) return;
+
+    var callersDisplay = document.getElementById("roi-callers-display");
+    var callsDisplay = document.getElementById("roi-calls-display");
+    var hoursSavedDisplay = document.getElementById("roi-hours-saved");
+    var upliftDisplay = document.getElementById("roi-conversion-uplift");
+
+    function updateRoi() {
+      var callers = parseInt(callersSlider.value, 10) || 12;
+      var callsPerDay = parseInt(callsSlider.value, 10) || 80;
+
+      if (callersDisplay) callersDisplay.textContent = callers + " Callers";
+      if (callsDisplay) callsDisplay.textContent = callsPerDay + " Calls/Day";
+
+      var hoursSaved = callers * 18;
+      if (hoursSavedDisplay) hoursSavedDisplay.textContent = hoursSaved + " hrs";
+
+      var uplift = Math.min(58, Math.round(30 + (callers * 0.25) + (callsPerDay * 0.08)));
+      if (upliftDisplay) upliftDisplay.textContent = "+" + uplift + "%";
+    }
+
+    callersSlider.addEventListener("input", updateRoi);
+    callsSlider.addEventListener("input", updateRoi);
+    updateRoi();
+  }
+
+  /* ========================================================================
+     21. INTEGRATIONS CATEGORY FILTER (telecallingcrm.com Block 9 pattern)
+     ======================================================================== */
+  function initIntegrationsFilter() {
+    var filterBtns = document.querySelectorAll(".tc-int-tab");
+    var intCards = document.querySelectorAll(".tc-int-card");
+    if (!filterBtns.length || !intCards.length) return;
+
+    filterBtns.forEach(function (btn, idx) {
+      btn.addEventListener("click", function () {
+        applyFilter(btn);
+      });
+
+      btn.addEventListener("keydown", function (e) {
+        var nextIdx = idx;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % filterBtns.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + filterBtns.length) % filterBtns.length;
+        else return;
+        e.preventDefault();
+        filterBtns[nextIdx].focus();
+        applyFilter(filterBtns[nextIdx]);
+      });
+    });
+
+    function applyFilter(activeBtn) {
+      var cat = activeBtn.getAttribute("data-int-filter") || "all";
+      filterBtns.forEach(function (b) {
+        var isCurrent = b === activeBtn;
+        b.classList.toggle("active", isCurrent);
+        b.setAttribute("aria-selected", isCurrent ? "true" : "false");
+      });
+
+      intCards.forEach(function (card) {
+        var cardCat = card.getAttribute("data-int-cat");
+        if (cat === "all" || cardCat === cat) {
+          card.style.display = "flex";
+        } else {
+          card.style.display = "none";
+        }
+      });
+    }
+  }
+
+  /* ========================================================================
+     22. INTERACTIVE VAANI AI ASSISTANT PREVIEW CHIPS (Safe textContent DOM)
+     ======================================================================== */
+  function initAiBotPreview() {
+    var chips = document.querySelectorAll(".tc-ai-prompt-chip");
+    if (!chips.length) return;
+
+    var presets = {
+      excel_calls: {
+        reply: "Found 14 interested lead calls today across 4 callers (38m 15s talk time · 11 recordings). Ready to download as Excel (.xlsx) or open filtered Call Activity.",
+        excel: "⬇ interested_lead_calls_today.xlsx (14 rows)",
+        link: "↗ Open Filtered Calls Page"
+      },
+      absent_today: {
+        reply: "Today's Attendance Pulse: 18 Present (15 active shift), 2 Absent / Not Started, 1 Approved Leave. Click below to pull today's attendance sheet or 3-sheet payroll Excel.",
+        excel: "⬇ attendance_payroll_monthly.xlsx (3 sheets)",
+        link: "↗ Open Attendance & Payment View"
+      },
+      ai_recordings: {
+        reply: "Found 6 AI-analyzed call recordings with flagged objections (Hostel budget, Fee installment, Intake timing). Hindi/Hinglish transcripts & summaries attached.",
+        excel: "⬇ call_recordings_ai_insights.xlsx (6 rows)",
+        link: "↗ Open Recordings AI Vault"
+      },
+      hindi_voice: {
+        reply: "Voice (Hindi): \"आज के इंटरेस्टेड कॉल्स का एक्सेल दो\" → Matched 14 interested calls today (Out: 10 · In: 4). Your styled .xlsx workbook is ready.",
+        excel: "⬇ aaj_interested_calls.xlsx (14 rows)",
+        link: "↗ Filter by Specific Employee"
+      }
+    };
+
+    chips.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var box = btn.closest(".tc-ai-preview-box");
+        if (!box) return;
+        var key = btn.getAttribute("data-ai-preset") || "excel_calls";
+        var data = presets[key] || presets.excel_calls;
+
+        box.querySelectorAll(".tc-ai-prompt-chip").forEach(function (c) {
+          var isCur = c === btn;
+          c.classList.toggle("active", isCur);
+          c.setAttribute("aria-pressed", isCur ? "true" : "false");
+        });
+
+        var replyEl = box.querySelector("[data-ai-reply]");
+        var excelEl = box.querySelector("[data-ai-excel]");
+        var linkEl = box.querySelector("[data-ai-link]");
+        if (replyEl) replyEl.textContent = data.reply;
+        if (excelEl) excelEl.textContent = data.excel;
+        if (linkEl) linkEl.textContent = data.link;
+      });
+    });
+  }
+
+  /* ========================================================================
+     23. WCAG 2.2.2 PAUSE/RESUME CONTROL FOR TESTIMONIALS MARQUEE
+     ======================================================================== */
+  function initMarqueePause() {
+    var btn = document.getElementById("marquee-toggle-btn");
+    var section = document.getElementById("testimonials");
+    if (!btn || !section) return;
+
+    btn.addEventListener("click", function () {
+      var paused = section.classList.toggle("marquee-paused");
+      btn.textContent = paused ? "▶ Resume testimonials scroll" : "⏸ Pause testimonials scroll";
+      btn.setAttribute("aria-label", paused ? "Resume scrolling testimonials" : "Pause scrolling testimonials");
     });
   }
 })();
