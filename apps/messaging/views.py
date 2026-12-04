@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -28,16 +28,23 @@ from .models import (
 )
 from .rendering import TEMPLATE_VARIABLES
 from .services import (
+    get_contact_whatsapp_state,
     get_or_init_channel_config,
     launch_campaign,
+    list_whatsapp_conversations,
     preview_audience_reach,
     send_direct_message,
 )
 
 
-def _hub_url(tab: str = '') -> str:
+def _hub_url(tab: str = '', extra: str = '') -> str:
     base = reverse('messaging:hub')
-    return f'{base}?tab={tab}' if tab else base
+    parts = []
+    if tab:
+        parts.append(f'tab={tab}')
+    if extra:
+        parts.append(extra.lstrip('&'))
+    return f'{base}?{"&".join(parts)}' if parts else base
 
 
 @login_required
@@ -49,13 +56,17 @@ def messaging_hub(request):
     wa_cfg = get_or_init_channel_config(ChannelConfig.Channel.WHATSAPP)
     em_cfg = get_or_init_channel_config(ChannelConfig.Channel.EMAIL)
 
-    # Tabs: compose | campaigns | automations | templates | logs | settings
-    allowed_tabs = ['compose', 'campaigns', 'automations', 'templates', 'logs']
+    # Tabs (AiSensy workflow order): livechat | campaigns | compose | templates | automations | logs | settings
+    allowed_tabs = ['livechat', 'campaigns', 'compose', 'templates', 'automations', 'logs']
     if is_mgr:
         allowed_tabs.append('settings')
-    initial_tab = request.GET.get('tab', 'compose').strip().lower()
-    if initial_tab not in allowed_tabs:
+    raw_tab = request.GET.get('tab', '').strip().lower()
+    if raw_tab in allowed_tabs:
+        initial_tab = raw_tab
+    elif request.GET.get('lead_id'):
         initial_tab = 'compose'
+    else:
+        initial_tab = 'livechat'
 
     # Scoped logs queryset
     logs_qs = MessageLog.objects.select_related('lead', 'campaign', 'template', 'media_asset', 'sent_by')
@@ -70,6 +81,7 @@ def messaging_hub(request):
 
     wa_total = wa_recent.count()
     wa_delivered = wa_recent.filter(status__in=[MessageLog.Status.DELIVERED, MessageLog.Status.READ]).count()
+    wa_read = wa_recent.filter(status=MessageLog.Status.READ).count()
     wa_sent_or_better = wa_recent.filter(status__in=[MessageLog.Status.SENT, MessageLog.Status.DELIVERED, MessageLog.Status.READ]).count()
     wa_delivery_pct = int(round((wa_delivered / wa_sent_or_better) * 100)) if wa_sent_or_better else 0
 
@@ -110,7 +122,7 @@ def messaging_hub(request):
     paginator = Paginator(filtered_logs, 40)
     logs_page = paginator.get_page(request.GET.get('page'))
 
-    # Leads picker for Quick Send (top 120 recent accessible leads)
+    # Leads picker for Quick Send (top 120 recent accessible leads + AJAX live search for all leads)
     leads_qs = Lead.objects.select_related('assigned_caller', 'service_type').order_by('-ai_score', '-updated_at')
     if not is_mgr:
         leads_qs = leads_qs.filter(assigned_caller=request.user)
@@ -118,13 +130,16 @@ def messaging_hub(request):
 
     # Pre-selected lead or bulk filter from /leads/ directory link
     preselected_lead = None
+    preselected_lead_wa_state = None
     pre_lead_id = request.GET.get('lead_id', '').strip()
     if pre_lead_id.isdigit():
         cand = Lead.objects.filter(pk=int(pre_lead_id)).first()
         if cand and user_can_access_lead(request.user, cand):
             preselected_lead = cand
+            preselected_lead_wa_state = get_contact_whatsapp_state(lead=cand)
 
     prefill_campaign_filters = {
+        'audience_mode': request.GET.get('audience_mode', 'crm_segment').strip() or 'crm_segment',
         'temperatures': request.GET.get('temperatures', ''),
         'statuses': request.GET.get('statuses', ''),
         'lead_ids': request.GET.get('lead_ids', ''),
@@ -136,18 +151,26 @@ def messaging_hub(request):
 
     templates_list = list(MessageTemplate.objects.select_related('media_asset').filter(is_active=True).order_by('name'))
     media_assets = list(MediaAsset.objects.filter(is_active=True).order_by('-created_at')[:60])
-    campaigns = list(Campaign.objects.select_related('template', 'media_asset', 'created_by').order_by('-created_at')[:40])
+    campaigns = list(Campaign.objects.select_related('template', 'media_asset', 'created_by', 'source_campaign').order_by('-created_at')[:50])
     automations = list(AutomationRule.objects.select_related('template', 'template__media_asset').order_by('-is_active', 'name'))
 
-    # Serialize templates cleanly for JS template auto-fill
+    # Initial 2-way WhatsApp Live Chat threads
+    initial_conversations = list_whatsapp_conversations(request.user, filter_mode='all', limit=40)
+    active_24h_count = sum(1 for c in initial_conversations if c.get('within_24h'))
+    needs_reply_count = sum(1 for c in initial_conversations if c.get('needs_reply'))
+
+    # Serialize templates cleanly for JS template auto-fill & AiSensy live phone preview
     templates_json = [
         {
             'id': t.pk,
             'name': t.name,
             'channel': t.channel,
             'category': t.category,
+            'header_text': t.header_text,
             'subject': t.subject,
             'body_text': t.body_text,
+            'footer_text': t.footer_text,
+            'buttons': t.buttons or [],
             'media_asset_id': t.media_asset_id or '',
             'image_url': t.image_url,
             'video_url': t.video_url,
@@ -155,12 +178,22 @@ def messaging_hub(request):
             'cta_url': t.cta_url,
             'wa_meta_template_name': t.wa_meta_template_name,
             'wa_meta_language': t.wa_meta_language,
+            'wa_meta_header_type': t.wa_meta_header_type,
+            'wa_meta_body_vars': t.wa_meta_body_vars or [],
+            'wa_meta_status': t.wa_meta_status,
+            'wa_meta_category': t.wa_meta_category,
         }
         for t in templates_list
     ]
 
-    # Webhook callback URL preview for Meta Developers setup
+    # Webhook callback URL & detected live origin
     webhook_url = request.build_absolute_uri(reverse('messaging:webhook-whatsapp'))
+    detected_origin = request.build_absolute_uri('/').rstrip('/')
+    opted_out_contacts = list(
+        ContactPreference.objects.select_related('lead')
+        .filter(Q(whatsapp_opted_out=True) | Q(email_opted_out=True))
+        .order_by('-opted_out_at')[:60]
+    )
     opted_out_count = ContactPreference.objects.filter(Q(whatsapp_opted_out=True) | Q(email_opted_out=True)).count()
 
     from apps.accounts.capabilities import can_access_calling_workspace, is_management_user
@@ -178,9 +211,12 @@ def messaging_hub(request):
         'initial_tab': initial_tab,
         'wa_cfg': wa_cfg,
         'em_cfg': em_cfg,
+        'wa_health': wa_cfg.health_meta,
         'webhook_url': webhook_url,
+        'detected_origin': detected_origin,
         'wa_masked_token': wa_cfg.masked_secret('access_token', 'WHATSAPP_ACCESS_TOKEN'),
         'wa_masked_secret': wa_cfg.masked_secret('app_secret', 'WHATSAPP_APP_SECRET'),
+        'wa_masked_aisensy_key': wa_cfg.masked_secret('aisensy_api_key', 'AISENSY_API_KEY'),
         'wa_masked_bsp_key': wa_cfg.masked_secret('bsp_api_key', 'WHATSAPP_BSP_API_KEY'),
         'em_masked_smtp_pass': em_cfg.masked_secret('smtp_password', 'MESSAGING_SMTP_PASSWORD'),
         'em_masked_resend_key': em_cfg.masked_secret('resend_api_key', 'RESEND_API_KEY'),
@@ -189,6 +225,7 @@ def messaging_hub(request):
             'total_30d': wa_total + em_total,
             'wa_total': wa_total,
             'wa_delivered': wa_delivered,
+            'wa_read': wa_read,
             'wa_delivery_pct': wa_delivery_pct,
             'em_total': em_total,
             'em_opened': em_opened,
@@ -200,14 +237,20 @@ def messaging_hub(request):
             'failed_total': failed_total,
             'inbound_total': inbound_total,
             'opted_out_count': opted_out_count,
+            'active_24h_count': active_24h_count,
+            'needs_reply_count': needs_reply_count,
+            'total_conversations': len(initial_conversations),
         },
+        'initial_conversations': initial_conversations,
         'quick_leads': quick_leads,
         'preselected_lead': preselected_lead,
+        'preselected_lead_wa_state': preselected_lead_wa_state,
         'templates': templates_list,
         'templates_json': templates_json,
         'media_assets': media_assets,
         'campaigns': campaigns,
         'automations': automations,
+        'opted_out_contacts': opted_out_contacts,
         'logs_page': logs_page,
         'log_filters': {
             'channel': log_channel,
@@ -226,6 +269,8 @@ def messaging_hub(request):
         ).order_by('first_name', 'username'),
         'automation_triggers': AutomationRule.Trigger.choices,
         'template_categories': MessageTemplate.Category.choices,
+        'template_header_types': MessageTemplate.MetaHeaderType.choices,
+        'template_meta_statuses': MessageTemplate.MetaStatus.choices,
         'template_variables': TEMPLATE_VARIABLES,
         'asset_types': MediaAsset.AssetType.choices,
         'log_statuses': MessageLog.Status.choices,
@@ -286,6 +331,9 @@ def direct_send_submit(request):
             messages.error(request, f'Attachment error: {exc.messages[0]}')
             return redirect(_hub_url('compose'))
 
+    raw_vars = (request.POST.get('wa_meta_body_vars') or '').strip()
+    body_vars = [v.strip() for v in raw_vars.split(',') if v.strip()] or None
+
     try:
         logs = send_direct_message(
             channel=channel,
@@ -304,6 +352,7 @@ def direct_send_submit(request):
             cta_url=(request.POST.get('cta_url') or '').strip(),
             wa_meta_template_name=(request.POST.get('wa_meta_template_name') or '').strip(),
             wa_meta_language=(request.POST.get('wa_meta_language') or 'en').strip(),
+            wa_meta_body_vars=body_vars,
             dispatch_now=True,
         )
         ok_count = sum(1 for l in logs if l.status in {MessageLog.Status.SENT, MessageLog.Status.DELIVERED})
@@ -315,10 +364,15 @@ def direct_send_submit(request):
             messages.warning(request, f'Partial / failed delivery: {errs}')
     except ValidationError as exc:
         messages.error(request, exc.messages[0] if hasattr(exc, 'messages') else str(exc))
+        return redirect(_hub_url('compose'))
 
     next_url = (request.POST.get('next') or '').strip()
     if next_url.startswith('/'):
         return redirect(next_url)
+    if channel in {'WHATSAPP', 'BOTH'}:
+        if lead:
+            return redirect(_hub_url('livechat', f'lead_id={lead.pk}'))
+        return redirect(_hub_url('livechat'))
     return redirect(_hub_url('logs'))
 
 
@@ -364,7 +418,27 @@ def campaign_create_submit(request):
             messages.error(request, 'Invalid scheduled date/time format.')
             return redirect(_hub_url('campaigns'))
 
+    # Combine pasted extra_recipients + uploaded CSV file (up to 2 MB)
+    extra_text = (request.POST.get('extra_recipients') or '').strip()
+    csv_file = request.FILES.get('csv_file')
+    if csv_file:
+        if csv_file.size > 2 * 1024 * 1024:
+            messages.error(request, 'CSV file must be smaller than 2 MB.')
+            return redirect(_hub_url('campaigns'))
+        try:
+            csv_content = csv_file.read().decode('utf-8-sig', errors='replace').strip()
+            if csv_content:
+                extra_text = f'{csv_content}\n{extra_text}'.strip() if extra_text else csv_content
+        except Exception:
+            messages.error(request, 'Could not read uploaded CSV file. Please upload a valid UTF-8 CSV.')
+            return redirect(_hub_url('campaigns'))
+
+    audience_mode = (request.POST.get('audience_mode') or 'crm_segment').strip().lower()
+    if audience_mode not in {'crm_segment', 'csv_manual', 'retarget'}:
+        audience_mode = 'crm_segment'
+
     filters = {
+        'audience_mode': audience_mode,
         'temperatures': request.POST.getlist('temperatures'),
         'statuses': request.POST.getlist('statuses'),
         'min_score': (request.POST.get('min_score') or '').strip(),
@@ -375,13 +449,24 @@ def campaign_create_submit(request):
         'source': (request.POST.get('source') or '').strip(),
         'q': (request.POST.get('q') or '').strip(),
         'lead_ids': (request.POST.get('lead_ids') or '').strip(),
-        'extra_recipients': (request.POST.get('extra_recipients') or '').strip(),
+        'extra_recipients': extra_text,
+        'respect_quiet_hours': request.POST.get('respect_quiet_hours') == 'on',
     }
 
     try:
         throttle = max(1, min(600, int(request.POST.get('throttle_per_minute') or 45)))
     except ValueError:
         throttle = 45
+
+    raw_vars = (request.POST.get('wa_meta_body_vars') or '').strip()
+    meta_vars = [v.strip() for v in raw_vars.split(',') if v.strip()]
+    if not meta_vars and template:
+        meta_vars = list(template.wa_meta_body_vars or [])
+
+    source_campaign = None
+    src_id = (request.POST.get('source_campaign_id') or '').strip()
+    if src_id.isdigit():
+        source_campaign = Campaign.objects.filter(pk=int(src_id)).first()
 
     campaign = Campaign.objects.create(
         name=name,
@@ -397,7 +482,10 @@ def campaign_create_submit(request):
         cta_url=(request.POST.get('cta_url') or (template.cta_url if template else '')).strip(),
         wa_meta_template_name=(request.POST.get('wa_meta_template_name') or (template.wa_meta_template_name if template else '')).strip(),
         wa_meta_language=(request.POST.get('wa_meta_language') or (template.wa_meta_language if template else 'en')).strip(),
+        wa_meta_body_vars=meta_vars,
         audience_filters=filters,
+        source_campaign=source_campaign,
+        retarget_segment=(request.POST.get('retarget_segment') or '').strip()[:32],
         scheduled_at=scheduled_at,
         throttle_per_minute=throttle,
         created_by=request.user,
@@ -405,7 +493,7 @@ def campaign_create_submit(request):
 
     launch_mode = (request.POST.get('launch_mode') or 'launch').strip()
     if launch_mode == 'draft':
-        messages.success(request, f'Campaign "{campaign.name}" saved as Draft.')
+        messages.success(request, f'Campaign "{campaign.name}" saved as Draft. Click Launch anytime from the Campaigns table.')
     else:
         launch_campaign(campaign, user=request.user, dispatch_inline_limit=30)
         if campaign.total_recipients == 0:
@@ -416,7 +504,7 @@ def campaign_create_submit(request):
             messages.success(
                 request,
                 f'Campaign "{campaign.name}" launched for {campaign.total_recipients} recipients '
-                f'({campaign.sent_count + campaign.delivered_count} dispatched, {campaign.queued_count} queued).',
+                f'({campaign.sent_total} dispatched, {campaign.queued_count} queued).',
             )
     return redirect(_hub_url('campaigns'))
 
@@ -512,6 +600,37 @@ def template_save_submit(request):
     category = (request.POST.get('category') or 'FOLLOWUP').strip().upper()
     if category not in dict(MessageTemplate.Category.choices):
         category = 'FOLLOWUP'
+    header_type = (request.POST.get('wa_meta_header_type') or 'NONE').strip().upper()
+    if header_type not in dict(MessageTemplate.MetaHeaderType.choices):
+        header_type = 'NONE'
+
+    # Parse quick reply / CTA buttons (up to 3)
+    buttons = []
+    raw_buttons_json = (request.POST.get('buttons_json') or '').strip()
+    if raw_buttons_json:
+        try:
+            parsed = json.loads(raw_buttons_json)
+            if isinstance(parsed, list):
+                for b in parsed[:3]:
+                    if isinstance(b, dict) and (b.get('text') or '').strip():
+                        buttons.append({
+                            'type': str(b.get('type') or 'QUICK_REPLY').upper(),
+                            'text': str(b.get('text') or '').strip()[:25],
+                            'url': str(b.get('url') or '').strip()[:300],
+                            'phone': str(b.get('phone') or '').strip()[:25],
+                        })
+        except ValueError:
+            pass
+    else:
+        for idx in (1, 2, 3):
+            b_txt = (request.POST.get(f'btn_text_{idx}') or '').strip()[:25]
+            if b_txt:
+                buttons.append({
+                    'type': (request.POST.get(f'btn_type_{idx}') or 'QUICK_REPLY').strip().upper(),
+                    'text': b_txt,
+                    'url': (request.POST.get(f'btn_url_{idx}') or '').strip()[:300],
+                    'phone': (request.POST.get(f'btn_phone_{idx}') or '').strip()[:25],
+                })
 
     if tpl_id.isdigit():
         tpl = get_object_or_404(MessageTemplate, pk=int(tpl_id))
@@ -527,8 +646,11 @@ def template_save_submit(request):
     tpl.name = name
     tpl.channel = channel
     tpl.category = category
+    tpl.header_text = (request.POST.get('header_text') or '').strip()[:120]
     tpl.subject = (request.POST.get('subject') or '').strip()
     tpl.body_text = body_text
+    tpl.footer_text = (request.POST.get('footer_text') or '').strip()[:120]
+    tpl.buttons = buttons
     tpl.media_asset = asset
     tpl.image_url = (request.POST.get('image_url') or '').strip()
     tpl.video_url = (request.POST.get('video_url') or '').strip()
@@ -536,6 +658,8 @@ def template_save_submit(request):
     tpl.cta_url = (request.POST.get('cta_url') or '').strip()
     tpl.wa_meta_template_name = (request.POST.get('wa_meta_template_name') or '').strip()
     tpl.wa_meta_language = (request.POST.get('wa_meta_language') or 'en').strip()
+    tpl.wa_meta_header_type = header_type
+    tpl.wa_meta_category = (request.POST.get('wa_meta_category') or '').strip().upper()[:32]
     tpl.wa_meta_body_vars = meta_vars
     tpl.updated_by = request.user
     tpl.save()
@@ -650,7 +774,11 @@ def provider_settings_save(request):
         cfg.whatsapp_phone_number_id = (request.POST.get('whatsapp_phone_number_id') or '').strip()[:80]
         cfg.whatsapp_business_account_id = (request.POST.get('whatsapp_business_account_id') or '').strip()[:80]
         cfg.webhook_verify_token = (request.POST.get('webhook_verify_token') or cfg.webhook_verify_token).strip()[:128]
-        for field_key in ('access_token', 'app_secret', 'api_version', 'bsp_webhook_url', 'bsp_api_key'):
+        for field_key in (
+            'access_token', 'app_secret', 'api_version',
+            'aisensy_api_key', 'aisensy_api_url', 'aisensy_default_campaign',
+            'bsp_webhook_url', 'bsp_api_key',
+        ):
             val = (request.POST.get(field_key) or '').strip()
             if val:
                 creds[field_key] = val
@@ -667,5 +795,5 @@ def provider_settings_save(request):
     cfg.credentials = creds
     cfg.updated_by = request.user
     cfg.save()
-    messages.success(request, f'{cfg.get_channel_display()} provider settings saved ({cfg.provider}).')
+    messages.success(request, f'{cfg.get_channel_display()} provider settings saved ({cfg.get_provider_display()}).')
     return redirect(_hub_url('settings'))

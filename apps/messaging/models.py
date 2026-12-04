@@ -54,7 +54,8 @@ class ChannelConfig(models.Model):
         # WhatsApp providers
         WA_SANDBOX = 'sandbox', 'Sandbox (Local Test Simulator)'
         WA_META_CLOUD = 'meta_cloud', 'Meta WhatsApp Cloud API (Official v21.0)'
-        WA_WEBHOOK_BSP = 'webhook_bsp', 'Custom BSP Webhook (AiSensy / Interakt / WATI / Gupshup)'
+        WA_AISENSY = 'aisensy', 'AiSensy Official Campaign API (v2)'
+        WA_WEBHOOK_BSP = 'webhook_bsp', 'Custom BSP Webhook (Interakt / WATI / Gupshup / n8n)'
         WA_MANUAL = 'manual_handoff', 'Manual Handoff (wa.me Link Fallback)'
         # Email providers
         EMAIL_SMTP = 'smtp', 'SMTP (Gmail / Zoho / Hostinger / Amazon SES)'
@@ -136,6 +137,12 @@ class ChannelConfig(models.Model):
 
     def is_live_provider(self) -> bool:
         return self.provider not in {self.Provider.WA_SANDBOX, self.Provider.WA_MANUAL}
+
+    @property
+    def health_meta(self) -> dict:
+        creds = self.credentials if isinstance(self.credentials, dict) else {}
+        info = creds.get('_health_meta')
+        return info if isinstance(info, dict) else {}
 
 
 class MediaAsset(models.Model):
@@ -235,6 +242,14 @@ class MessageTemplate(models.Model):
         VIDEO = 'VIDEO', 'Video Header'
         DOCUMENT = 'DOCUMENT', 'Document Header'
 
+    class MetaStatus(models.TextChoices):
+        LOCAL = 'LOCAL', 'Local / Draft'
+        APPROVED = 'APPROVED', 'Approved (Meta)'
+        PENDING = 'PENDING', 'Pending Review'
+        REJECTED = 'REJECTED', 'Rejected'
+        PAUSED = 'PAUSED', 'Paused'
+        DISABLED = 'DISABLED', 'Disabled'
+
     name = models.CharField(max_length=150)
     slug = models.SlugField(max_length=160, unique=True)
     channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.BOTH, db_index=True)
@@ -242,8 +257,14 @@ class MessageTemplate(models.Model):
 
     # Content
     subject = models.CharField(max_length=220, blank=True, help_text='Email subject line (supports {{student_name}}, {{course}}, etc.)')
+    header_text = models.CharField(max_length=120, blank=True, help_text='Optional WhatsApp bold header line (for TEXT header templates).')
     body_text = models.TextField(max_length=4000, help_text='Plain text body used for WhatsApp and Email fallback.')
     body_html = models.TextField(blank=True, help_text='Optional custom HTML body for Email; leave blank for auto-branded layout.')
+    footer_text = models.CharField(max_length=120, blank=True, help_text='Optional WhatsApp muted footer, e.g. Reply STOP to opt out.')
+    buttons = models.JSONField(
+        default=list, blank=True,
+        help_text='Optional WhatsApp interactive buttons, e.g. [{"type":"QUICK_REPLY","text":"Yes, Interested"},{"type":"URL","text":"Fee Guide","url":"https://..."}]',
+    )
 
     # Rich Media & CTA
     media_asset = models.ForeignKey(
@@ -257,8 +278,9 @@ class MessageTemplate(models.Model):
     # Official Meta WhatsApp Cloud API approved template mapping
     wa_meta_template_name = models.CharField(
         max_length=120, blank=True,
-        help_text='Exact Meta WhatsApp Manager template name (required for bulk / cold outreach outside 24h window).',
+        help_text='Exact Meta WhatsApp Manager / AiSensy campaign name (required for bulk / cold outreach outside 24h window).',
     )
+    wa_meta_template_id = models.CharField(max_length=120, blank=True)
     wa_meta_language = models.CharField(max_length=20, blank=True, default='en')
     wa_meta_header_type = models.CharField(
         max_length=20, choices=MetaHeaderType.choices, default=MetaHeaderType.NONE,
@@ -267,6 +289,12 @@ class MessageTemplate(models.Model):
         default=list, blank=True,
         help_text='Ordered placeholder names mapped to Meta {{1}}, {{2}}... e.g. ["student_name", "course"]',
     )
+    wa_meta_status = models.CharField(
+        max_length=20, choices=MetaStatus.choices, default=MetaStatus.LOCAL, db_index=True,
+    )
+    wa_meta_category = models.CharField(max_length=32, blank=True, default='')
+    wa_meta_rejection_reason = models.CharField(max_length=300, blank=True)
+    wa_meta_synced_at = models.DateTimeField(null=True, blank=True)
 
     is_active = models.BooleanField(default=True, db_index=True)
     created_by = models.ForeignKey(
@@ -322,9 +350,14 @@ class Campaign(models.Model):
     cta_url = models.URLField(max_length=500, blank=True)
     wa_meta_template_name = models.CharField(max_length=120, blank=True)
     wa_meta_language = models.CharField(max_length=20, blank=True, default='en')
+    wa_meta_body_vars = models.JSONField(default=list, blank=True)
 
-    # Audience segment definition
+    # Audience segment definition & AiSensy retargeting lineage
     audience_filters = models.JSONField(default=dict, blank=True)
+    source_campaign = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='retarget_campaigns',
+    )
+    retarget_segment = models.CharField(max_length=32, blank=True)
 
     # Lifecycle & throttling
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
@@ -341,6 +374,7 @@ class Campaign(models.Model):
     sent_count = models.PositiveIntegerField(default=0)
     delivered_count = models.PositiveIntegerField(default=0)
     read_count = models.PositiveIntegerField(default=0)
+    replied_count = models.PositiveIntegerField(default=0)
     opened_count = models.PositiveIntegerField(default=0)
     clicked_count = models.PositiveIntegerField(default=0)
     failed_count = models.PositiveIntegerField(default=0)
@@ -359,10 +393,20 @@ class Campaign(models.Model):
         return f'{self.name} ({self.get_status_display()})'
 
     @property
+    def sent_total(self) -> int:
+        """Cumulative count of messages successfully handed off to provider (sent + delivered + read + opened + clicked)."""
+        return self.sent_count + self.delivered_count + self.read_count + self.opened_count + self.clicked_count
+
+    @property
+    def delivered_total(self) -> int:
+        """Cumulative count of messages delivered or progressed beyond delivered (delivered + read + opened + clicked)."""
+        return self.delivered_count + self.read_count + self.opened_count + self.clicked_count
+
+    @property
     def progress_pct(self) -> int:
         if not self.total_recipients:
             return 0
-        done = self.sent_count + self.delivered_count + self.read_count + self.opened_count + self.clicked_count + self.failed_count + self.skipped_count
+        done = self.sent_total + self.failed_count + self.skipped_count
         return min(100, int(round((done / self.total_recipients) * 100)))
 
 
@@ -446,9 +490,14 @@ class ContactPreference(models.Model):
 
     @property
     def within_24h_whatsapp_window(self) -> bool:
+        return self.window_24h_seconds_left > 0
+
+    @property
+    def window_24h_seconds_left(self) -> int:
         if not self.last_inbound_whatsapp_at:
-            return False
-        return (timezone.now() - self.last_inbound_whatsapp_at).total_seconds() < 86400
+            return 0
+        elapsed = (timezone.now() - self.last_inbound_whatsapp_at).total_seconds()
+        return max(0, int(86400 - elapsed))
 
 
 class MessageLog(models.Model):

@@ -1,4 +1,4 @@
-"""Idempotently seeds starter ChannelConfigs, WhatsApp/Email templates, and safe default AutomationRules."""
+"""Idempotently seeds starter ChannelConfigs, AiSensy-grade WhatsApp/Email templates, and safe default AutomationRules."""
 from django.core.management.base import BaseCommand
 
 from apps.messaging.models import AutomationRule, ChannelConfig, MessageTemplate
@@ -11,6 +11,7 @@ STARTER_TEMPLATES = [
         'name': 'Welcome New Lead + Intro Video',
         'channel': MessageTemplate.Channel.BOTH,
         'category': MessageTemplate.Category.ONBOARDING,
+        'header_text': 'Welcome to Vaani Admissions!',
         'subject': 'Welcome {{student_name}} — Your {{course}} Admission Guide',
         'body_text': (
             'Hello {{student_name}},\n\n'
@@ -18,8 +19,15 @@ STARTER_TEMPLATES = [
             'Our senior counsellor {{caller_name}} will connect with you shortly to guide you on eligibility, fees, and scholarships.\n\n'
             'Meanwhile, watch our short campus & admissions walkthrough video below.'
         ),
+        'footer_text': 'Vaani Admissions Desk · Reply STOP to opt out',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Send Fee Structure'},
+            {'type': 'QUICK_REPLY', 'text': 'Call Me Now'},
+        ],
         'cta_label': 'Book Free Counselling',
         'wa_meta_template_name': 'vaani_welcome_guide',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'UTILITY',
         'wa_meta_body_vars': ['student_name', 'course', 'caller_name'],
     },
     {
@@ -27,14 +35,22 @@ STARTER_TEMPLATES = [
         'name': 'Hot Lead Priority Seat & Fee Brochure',
         'channel': MessageTemplate.Channel.BOTH,
         'category': MessageTemplate.Category.MARKETING,
+        'header_text': 'Priority Admission Seat Update',
         'subject': 'Priority Counselling & Fee Structure for {{course}} — {{student_name}}',
         'body_text': (
             'Hi {{student_name}},\n\n'
             'Great speaking with you about {{course}}! As discussed, admissions for the upcoming {{intake}} batch are filling fast. '
-            'Reply to this message or click below to lock your priority counselling slot and receive the complete fee breakdown.'
+            'Reply to this message or tap below to lock your priority counselling slot and receive the complete fee breakdown.'
         ),
+        'footer_text': 'Limited seats · Reply STOP to unsubscribe',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Book Priority Slot'},
+            {'type': 'QUICK_REPLY', 'text': 'Share Brochure PDF'},
+        ],
         'cta_label': 'View Fee Structure & Seats',
         'wa_meta_template_name': 'vaani_hot_lead_priority',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'MARKETING',
         'wa_meta_body_vars': ['student_name', 'course'],
     },
     {
@@ -42,12 +58,20 @@ STARTER_TEMPLATES = [
         'name': 'Missed Call / No Answer Instant Follow-up',
         'channel': MessageTemplate.Channel.WHATSAPP,
         'category': MessageTemplate.Category.FOLLOWUP,
+        'header_text': 'We Tried Calling You',
         'subject': 'We tried reaching you regarding {{course}}',
         'body_text': (
             'Hi {{student_name}}, {{caller_name}} from Vaani Admissions just tried calling you regarding {{course}}.\n\n'
             'Please reply with a convenient time for a quick 2-minute call, or ask any question right here on WhatsApp!'
         ),
+        'footer_text': 'Vaani Support · Reply STOP to opt out',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Call Today Evening'},
+            {'type': 'QUICK_REPLY', 'text': 'Chat on WhatsApp'},
+        ],
         'wa_meta_template_name': 'vaani_missed_call_followup',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'UTILITY',
         'wa_meta_body_vars': ['student_name', 'caller_name', 'course'],
     },
     {
@@ -55,14 +79,22 @@ STARTER_TEMPLATES = [
         'name': 'Counselling / Demo Session Confirmation',
         'channel': MessageTemplate.Channel.BOTH,
         'category': MessageTemplate.Category.COUNSELLING,
+        'header_text': '1-on-1 Counselling Confirmed',
         'subject': 'Confirmed: Your 1-on-1 {{course}} Counselling Session',
         'body_text': (
             'Hello {{student_name}},\n\n'
             'Your 1-on-1 counselling session for {{course}} with {{caller_name}} is confirmed! '
             'Please keep your academic marksheets/NEET details handy so we can shortlist the best colleges within your budget.'
         ),
+        'footer_text': 'Vaani Counselling Desk',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Confirmed, I will join'},
+            {'type': 'QUICK_REPLY', 'text': 'Reschedule Slot'},
+        ],
         'cta_label': 'Join Counselling Session',
         'wa_meta_template_name': 'vaani_counselling_confirmed',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'UTILITY',
         'wa_meta_body_vars': ['student_name', 'course', 'caller_name'],
     },
     {
@@ -70,14 +102,43 @@ STARTER_TEMPLATES = [
         'name': 'Admission Confirmed Congratulations',
         'channel': MessageTemplate.Channel.BOTH,
         'category': MessageTemplate.Category.UTILITY,
+        'header_text': 'Admission Confirmed!',
         'subject': 'Congratulations {{student_name}}! Your {{course}} Admission is Confirmed',
         'body_text': (
             'Congratulations {{student_name}}!\n\n'
             'We are thrilled to confirm your {{course}} admission milestone with Vaani Admissions. '
             'Our onboarding desk will guide you through document verification, apostille/visa formalities, and travel briefings.'
         ),
+        'footer_text': 'Welcome to the Vaani Family',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Document Checklist'},
+        ],
         'wa_meta_template_name': 'vaani_admission_congrats',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'UTILITY',
         'wa_meta_body_vars': ['student_name', 'course'],
+    },
+    {
+        'slug': 'retarget-interested-followup',
+        'name': 'Broadcast Follow-up (Re-engage Read / Unread)',
+        'channel': MessageTemplate.Channel.WHATSAPP,
+        'category': MessageTemplate.Category.MARKETING,
+        'header_text': 'Quick Check-in on {{course}}',
+        'subject': 'Any questions on {{course}}, {{student_name}}?',
+        'body_text': (
+            'Hi {{student_name}},\n\n'
+            'Just checking in regarding our {{course}} brochure for {{intake}}. '
+            'Would you like our counsellor {{caller_name}} to share scholarship options or a quick fee comparison PDF?'
+        ),
+        'footer_text': 'Reply STOP anytime to opt out',
+        'buttons': [
+            {'type': 'QUICK_REPLY', 'text': 'Yes, Share Fee PDF'},
+            {'type': 'QUICK_REPLY', 'text': 'Speak to Counsellor'},
+        ],
+        'wa_meta_template_name': 'vaani_retarget_checkin',
+        'wa_meta_header_type': MessageTemplate.MetaHeaderType.TEXT,
+        'wa_meta_category': 'MARKETING',
+        'wa_meta_body_vars': ['student_name', 'course', 'caller_name'],
     },
 ]
 
@@ -144,14 +205,29 @@ class Command(BaseCommand):
 
         tpl_map = {}
         created_tpls = 0
+        updated_tpls = 0
         for item in STARTER_TEMPLATES:
+            defaults = {k: v for k, v in item.items() if k != 'slug'}
             tpl, created = MessageTemplate.objects.get_or_create(
                 slug=item['slug'],
-                defaults={k: v for k, v in item.items() if k != 'slug'},
+                defaults=defaults,
             )
-            tpl_map[item['slug']] = tpl
             if created:
                 created_tpls += 1
+            else:
+                # Backfill newly added AiSensy header/footer/buttons on existing starter templates if blank
+                changed = False
+                for fld in ('header_text', 'footer_text', 'buttons', 'wa_meta_category'):
+                    if not getattr(tpl, fld) and defaults.get(fld):
+                        setattr(tpl, fld, defaults[fld])
+                        changed = True
+                if tpl.wa_meta_header_type == MessageTemplate.MetaHeaderType.NONE and defaults.get('wa_meta_header_type'):
+                    tpl.wa_meta_header_type = defaults['wa_meta_header_type']
+                    changed = True
+                if changed:
+                    tpl.save()
+                    updated_tpls += 1
+            tpl_map[item['slug']] = tpl
 
         created_rules = 0
         for r in STARTER_RULES:
@@ -174,6 +250,6 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f'Messaging defaults ready: 2 channels initialized, {created_tpls} new templates, {created_rules} new auto-rules.'
+                f'Messaging defaults ready: 2 channels initialized, {created_tpls} new templates ({updated_tpls} enriched), {created_rules} new auto-rules.'
             )
         )
