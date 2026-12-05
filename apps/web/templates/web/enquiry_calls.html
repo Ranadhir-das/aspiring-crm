@@ -1,0 +1,529 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% load web_tags %}
+{% block title %}Incoming &amp; Missed Enquiry Calls{% endblock %}
+{% block breadcrumb %}Enquiry Calls{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'web/external-calls.css' %}?v=2">
+<style>
+  /* Responsive Enquiry Calls Styles — Light & Dark mode parity + Container Query Responsive Table */
+  .enq-quick-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .enq-tab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .enq-tab-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .enq-tab-pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .enq-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .enq-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .enq-type-badge.received {
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+  }
+  .enq-type-badge.missed {
+    background: rgba(239, 68, 68, 0.14);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+  [data-theme="dark"] .enq-type-badge.received { color: #34d399; }
+  [data-theme="dark"] .enq-type-badge.missed { color: #f87171; }
+
+  .enq-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .enq-status-badge.pending {
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+  }
+  .enq-status-badge.called_back {
+    background: rgba(59, 130, 246, 0.14);
+    color: #1d4ed8;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+  }
+  .enq-status-badge.resolved {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+  }
+  .enq-status-badge.ignored {
+    background: rgba(100, 116, 139, 0.16);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  [data-theme="dark"] .enq-status-badge.pending { color: #fbbf24; }
+  [data-theme="dark"] .enq-status-badge.called_back { color: #60a5fa; }
+  [data-theme="dark"] .enq-status-badge.resolved { color: #34d399; }
+
+  .enq-table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(680px, 76vh);
+    container-type: inline-size;
+    border-radius: 0 0 14px 14px;
+  }
+  .enq-table-wrapper:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .enq-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    --label-2: "Type & Status";
+    --label-3: "Caller";
+    --label-4: "Date & Time";
+    --label-5: "Duration";
+    --label-6: "Outcome & Lead";
+    --label-7: "Recording";
+    --label-8: "Notes";
+    --label-9: "Action";
+  }
+  .enq-table caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .enq-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+  .enq-table thead th {
+    background: var(--surface-2, var(--surface));
+    border-bottom: 1px solid var(--border);
+    padding: 11px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .enq-table tbody th,
+  .enq-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    font-size: 13px;
+    background: var(--surface);
+  }
+  .enq-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    font-weight: 600;
+    text-align: left;
+  }
+  .enq-table tbody tr:hover th,
+  .enq-table tbody tr:hover td {
+    background: var(--surface-hover, rgba(99, 102, 241, 0.04));
+  }
+  .enq-attempts-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    background: rgba(99, 102, 241, 0.12);
+    padding: 2px 7px;
+    border-radius: 6px;
+    margin-top: 4px;
+  }
+
+  @container (width < 760px) {
+    .enq-table,
+    .enq-table thead,
+    .enq-table tbody,
+    .enq-table tr,
+    .enq-table th,
+    .enq-table td {
+      display: block;
+    }
+    .enq-table thead {
+      display: none;
+    }
+    .enq-table tbody tr {
+      margin: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .enq-table tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--surface-2, var(--surface));
+      border-bottom: 1px solid var(--border);
+    }
+    .enq-table tbody td {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 9px 14px;
+      text-align: right;
+    }
+    .enq-table tbody td::before {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: left;
+      flex-shrink: 0;
+    }
+    .enq-table tbody td:nth-child(2)::before { content: var(--label-2); }
+    .enq-table tbody td:nth-child(3)::before { content: var(--label-3); }
+    .enq-table tbody td:nth-child(4)::before { content: var(--label-4); }
+    .enq-table tbody td:nth-child(5)::before { content: var(--label-5); }
+    .enq-table tbody td:nth-child(6)::before { content: var(--label-6); }
+    .enq-table tbody td:nth-child(7)::before { content: var(--label-7); }
+    .enq-table tbody td:nth-child(8)::before { content: var(--label-8); }
+    .enq-table tbody td:nth-child(9)::before { content: var(--label-9); }
+  }
+</style>
+
+<!-- Page Heading -->
+<div class="page-heading external-header">
+  <div>
+    <div class="eyebrow">INCOMING &amp; MISSED ENQUIRY CALLS</div>
+    <h1>Enquiry Calls<span class="accent">.</span></h1>
+    <p class="heading-subtitle">New incoming &amp; missed numbers scanned from callers' phones (existing CRM leads stay in Call Activity). Times in {{ workspace_timezone }}.</p>
+  </div>
+  <div class="actions header-actions">
+    <a class="button action-btn" href="?{{ export_query_string }}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Export Excel</span>
+    </a>
+    <a class="button action-btn" href="{% url 'web:calls' %}">
+      <span>All CRM Calls ↗</span>
+    </a>
+    <a class="button action-btn" href="{% url 'web:leads' %}">
+      <span>Lead Directory ↗</span>
+    </a>
+  </div>
+</div>
+
+<!-- Quick Filter Chips -->
+<nav class="enq-quick-tabs" aria-label="Quick enquiry views">
+  <a href="{% url 'web:enquiry-calls' %}" class="enq-tab-pill {% if not request.GET.call_type and not request.GET.status %}active{% endif %}">All Enquiries</a>
+  <a href="{% url 'web:enquiry-calls' %}?call_type=RECEIVED" class="enq-tab-pill {% if request.GET.call_type == 'RECEIVED' and not request.GET.status %}active{% endif %}">📥 Received</a>
+  <a href="{% url 'web:enquiry-calls' %}?call_type=MISSED" class="enq-tab-pill {% if request.GET.call_type == 'MISSED' and not request.GET.status %}active{% endif %}">📵 Missed</a>
+  <a href="{% url 'web:enquiry-calls' %}?status=OPEN" class="enq-tab-pill {% if request.GET.status == 'OPEN' %}active{% endif %}">⏳ Pending Action</a>
+  <a href="{% url 'web:enquiry-calls' %}?status=RESOLVED" class="enq-tab-pill {% if request.GET.status == 'RESOLVED' %}active{% endif %}">✅ Saved</a>
+  <a href="{% url 'web:enquiry-calls' %}?status=IGNORED" class="enq-tab-pill {% if request.GET.status == 'IGNORED' %}active{% endif %}">🚫 Ignored</a>
+</nav>
+
+<!-- Filter Panel -->
+<section class="external-filter-card">
+  <div class="external-filter-head">
+    <div class="external-filter-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+      <span>Filter &amp; Search Enquiry Calls</span>
+    </div>
+    {% if active_filters_count > 0 %}
+    <span class="external-active-pill">
+      <span class="dot"></span>
+      {{ active_filters_count }} filter{% if active_filters_count > 1 %}s{% endif %} active
+    </span>
+    {% endif %}
+  </div>
+
+  <form method="get" class="external-filter-form" action="{% url 'web:enquiry-calls' %}">
+    <div class="external-search-box">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" name="q" value="{{ form.q.value|default:'' }}" placeholder="Search phone, student name, caller, notes…" aria-label="Search enquiry calls">
+    </div>
+
+    <div class="external-select-field">
+      <select name="call_type" aria-label="Call type" onchange="this.form.submit()">
+        {% for val, label in form.fields.call_type.choices %}
+        <option value="{{ val }}" {% if form.call_type.value == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="external-select-field">
+      <select name="status" aria-label="Status" onchange="this.form.submit()">
+        {% for val, label in form.fields.status.choices %}
+        <option value="{{ val }}" {% if form.status.value == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="external-select-field">
+      <select name="caller" aria-label="Caller" onchange="this.form.submit()">
+        <option value="">All callers</option>
+        {% for choice in form.fields.caller.queryset %}
+        <option value="{{ choice.pk }}" {% if form.caller.value == choice.pk|stringformat:'s' %}selected{% endif %}>{{ choice|user_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="external-select-field">
+      <select name="outcome" aria-label="Outcome" onchange="this.form.submit()">
+        {% for val, label in form.fields.outcome.choices %}
+        <option value="{{ val }}" {% if form.outcome.value == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="external-select-field">
+      <select name="has_recording" aria-label="Recording availability" onchange="this.form.submit()">
+        {% for val, label in form.fields.has_recording.choices %}
+        <option value="{{ val }}" {% if form.has_recording.value == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="external-date-field">
+      <input type="date" name="start_date" value="{{ form.start_date.value|default:'' }}" title="Start date" aria-label="Start date">
+      <span class="date-sep">to</span>
+      <input type="date" name="end_date" value="{{ form.end_date.value|default:'' }}" title="End date" aria-label="End date">
+    </div>
+
+    <div class="external-filter-actions">
+      <button class="btn-filter-submit" type="submit">
+        <span>Apply Filter</span>
+      </button>
+      {% if active_filters_count > 0 %}
+      <a class="btn-filter-clear" href="{% url 'web:enquiry-calls' %}">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+  {% if form.non_field_errors %}
+  <div style="margin-top: 10px; color: #f43f5e; font-size: 12px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+</section>
+
+<!-- KPI Cards -->
+<div class="enq-metrics-grid">
+  <div class="external-metric-card card-total">
+    <div class="metric-top-bar">
+      <span class="metric-label">Total Enquiries</span>
+      <span class="metric-icon-circle">📥</span>
+    </div>
+    <div class="metric-number">{{ total_enquiries }}</div>
+    <div class="metric-bottom-bar">Talk time: {{ total_talk_time_display }}</div>
+  </div>
+
+  <div class="external-metric-card card-connected">
+    <div class="metric-top-bar">
+      <span class="metric-label">Received Calls</span>
+      <span class="metric-icon-circle mint">↙</span>
+    </div>
+    <div class="metric-number">{{ received_count }}</div>
+    <div class="metric-bottom-bar"><span class="pill mint">{{ with_recording_count }} with audio</span></div>
+  </div>
+
+  <div class="external-metric-card" style="border-top: 3px solid #ef4444;">
+    <div class="metric-top-bar">
+      <span class="metric-label">Missed Calls</span>
+      <span class="metric-icon-circle" style="background: rgba(239,68,68,0.12); color: #ef4444;">📵</span>
+    </div>
+    <div class="metric-number">{{ missed_count }}</div>
+    <div class="metric-bottom-bar">Need caller follow-up</div>
+  </div>
+
+  <div class="external-metric-card card-followup">
+    <div class="metric-top-bar">
+      <span class="metric-label">Pending Action</span>
+      <span class="metric-icon-circle blue">⏳</span>
+    </div>
+    <div class="metric-number">{{ pending_count }}</div>
+    <div class="metric-bottom-bar">{{ resolved_count }} saved</div>
+  </div>
+
+  <div class="external-metric-card card-duration">
+    <div class="metric-top-bar">
+      <span class="metric-label">Leads Created</span>
+      <span class="metric-icon-circle purple">★</span>
+    </div>
+    <div class="metric-number">{{ converted_leads_count }}</div>
+    <div class="metric-bottom-bar">Converted to CRM Leads</div>
+  </div>
+</div>
+
+<!-- Responsive Table -->
+<section class="external-panel">
+  <div class="external-panel-head">
+    <div>
+      <h2 id="enquiry-table-caption">Incoming &amp; Missed Enquiry Log</h2>
+      <p>Listen to recordings, audit missed callbacks, and inspect outcomes saved by your calling team.</p>
+    </div>
+    <span class="count-pill">{{ records.paginator.count }} Enquiry Call{% if records.paginator.count != 1 %}s{% endif %}</span>
+  </div>
+
+  <div tabindex="0" role="region" aria-labelledby="enquiry-table-caption" class="enq-table-wrapper">
+    <table class="enq-table">
+      <caption>Incoming and missed enquiry calls</caption>
+      <thead>
+        <tr>
+          <th style="min-width: 175px;">Phone &amp; Name</th>
+          <th style="min-width: 145px;">Type &amp; Status</th>
+          <th style="min-width: 135px;">Caller</th>
+          <th style="min-width: 125px;">Date &amp; Time</th>
+          <th style="min-width: 100px;">Duration</th>
+          <th style="min-width: 155px;">Outcome &amp; Lead</th>
+          <th style="min-width: 195px;">Recording</th>
+          <th style="min-width: 175px;">Notes</th>
+          <th style="min-width: 85px; text-align: right;">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in records %}
+        <tr>
+          <th scope="row">
+            <div class="call-phone-cell">
+              <a href="{% url 'web:enquiry-call-detail' item.pk %}">
+                <strong>{{ item.display_name }}</strong>
+              </a>
+              {% if item.display_name != item.phone_number %}
+              <small>{{ item.phone_number }}</small>
+              {% else %}
+              <small>Enquiry #{{ item.pk }}</small>
+              {% endif %}
+              {% if item.callback_attempts > 0 %}
+              <span class="enq-attempts-chip">📞 Called back {{ item.callback_attempts }}x</span>
+              {% endif %}
+            </div>
+          </th>
+          <td>
+            <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;">
+              {% if item.call_type == 'RECEIVED' %}
+              <span class="enq-type-badge received">📥 Received</span>
+              {% else %}
+              <span class="enq-type-badge missed">📵 Missed</span>
+              {% endif %}
+              <span class="enq-status-badge {{ item.status|lower }}">{{ item.get_status_display }}</span>
+            </div>
+          </td>
+          <td>{% employee_link item.caller %}</td>
+          <td>
+            <span style="font-size: 12.5px; font-weight: 600;">{{ item.started_at|date:'d M Y' }}</span>
+            <small style="display: block; color: var(--muted); font-size: 11px;">{{ item.started_at|date:'h:i A' }}</small>
+          </td>
+          <td>
+            <span class="duration-pill">{{ item.duration_display }}</span>
+          </td>
+          <td>
+            <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+              {% if item.outcome %}
+              <span class="badge {{ item.outcome|lower }}">{{ item.get_outcome_display }}</span>
+              {% else %}
+              <span class="muted">Awaiting outcome</span>
+              {% endif %}
+              {% if item.created_lead %}
+              <a href="{% url 'web:lead-detail' item.created_lead_id %}" style="font-size:11.5px;color:var(--accent);font-weight:600;">
+                Lead #{{ item.created_lead_id }} ↗
+              </a>
+              {% endif %}
+              {% if item.selected_course_label %}
+              <small style="color:var(--muted);font-size:11px;">{{ item.selected_course_label }}{% if item.expected_admission_year %} · {{ item.expected_admission_year }}{% endif %}</small>
+              {% endif %}
+            </div>
+          </td>
+          <td>
+            {% if item.has_recording %}
+            <div class="vaani-audio-player vaani-player-compact">
+              <audio preload="none" src="{% url 'web:enquiry-call-recording' item.pk %}"></audio>
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
+                <strong style="color:var(--text);">{{ item.recording_duration_display }}</strong>
+                <a href="{% url 'web:enquiry-call-recording' item.pk %}" download="enquiry-{{ item.pk }}{{ item.download_extension }}" class="btn-download-audio" title="Download audio" style="padding:2px 6px;font-size:10px;">⭳</a>
+              </div>
+              <div class="visualizer-box">
+                <canvas class="visualizer-canvas" height="32"></canvas>
+              </div>
+              <div class="player-controls-row" style="gap:8px;">
+                <button type="button" class="btn-play" aria-label="Play enquiry recording" style="width:28px;height:28px;font-size:11px;">
+                  <span class="play-icon">▶</span>
+                </button>
+                <div class="timeline-container">
+                  <div class="timeline-track"><div class="timeline-fill"></div></div>
+                  <div class="time-stamps" style="font-size:9px;">
+                    <span class="time-current">00:00</span>
+                    <span class="time-duration">{{ item.recording_duration_display }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            {% else %}
+            <span class="muted" style="font-size:12px;">No recording</span>
+            {% endif %}
+          </td>
+          <td style="max-width: 240px; font-size: 12px;">
+            {{ item.notes|truncatechars:120|default:'—' }}
+          </td>
+          <td style="text-align: right;">
+            <a class="action-detail-btn" href="{% url 'web:enquiry-call-detail' item.pk %}">
+              <span>Details</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="9" style="padding: 44px 20px; text-align: center;">
+            <span style="font-size: 28px; display: block; margin-bottom: 8px;">📥</span>
+            <strong style="font-size: 14px; display: block; margin-bottom: 4px;">No enquiry calls found</strong>
+            <p style="font-size: 12.5px; color: var(--muted); margin: 0;">When callers scan incoming &amp; missed numbers on the Vaani Caller App, new non-CRM enquiries appear here.</p>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'web/pagination.html' %}
+</section>
+{% endblock %}

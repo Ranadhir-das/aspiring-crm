@@ -1,0 +1,260 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% load web_tags %}
+{% block title %}Enquiry Call #{{ enquiry.pk }} — {{ enquiry.display_name }}{% endblock %}
+{% block breadcrumb %}Enquiry Calls{% endblock %}
+
+{% block content %}
+<style>
+  .enq-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .enq-detail-grid { grid-template-columns: 1fr; }
+  }
+  .enq-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .enq-card h2 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .enq-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .enq-meta-tile {
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-2, rgba(148,163,184,0.06));
+  }
+  .enq-meta-tile small {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .enq-meta-tile strong {
+    font-size: 14px;
+    color: var(--text);
+  }
+  .enq-field-group {
+    margin-bottom: 14px;
+  }
+  .enq-field-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .enq-field-group input[type="text"],
+  .enq-field-group input[type="number"],
+  .enq-field-group select,
+  .enq-field-group textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+  }
+  .enq-timeline-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+</style>
+
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">ENQUIRY CALL #{{ enquiry.pk }}</div>
+    <h1>{{ enquiry.display_name }} <span style="font-weight:500;font-size:18px;color:var(--muted);">{{ enquiry.phone_number }}</span></h1>
+    <p class="heading-subtitle">
+      {% if enquiry.call_type == 'RECEIVED' %}📥 Received Incoming Call{% else %}📵 Missed Call{% endif %}
+      &middot; Caller: {% employee_link enquiry.caller %}
+      &middot; Status: <strong>{{ enquiry.get_status_display }}</strong>
+    </p>
+  </div>
+  <div class="actions">
+    {% if enquiry.created_lead %}
+    <a class="button primary" href="{% url 'web:lead-detail' enquiry.created_lead_id %}">Open CRM Lead #{{ enquiry.created_lead_id }} ↗</a>
+    {% endif %}
+    <a class="button" href="{% url 'web:enquiry-calls' %}">← All Enquiry Calls</a>
+  </div>
+</div>
+
+<div class="enq-detail-grid">
+  <div>
+    <!-- Timing & Metadata -->
+    <section class="enq-card">
+      <h2>Call Details &amp; Timing</h2>
+      <div class="enq-meta-grid">
+        <div class="enq-meta-tile">
+          <small>Call Type</small>
+          <strong>{% if enquiry.call_type == 'RECEIVED' %}📥 Received{% else %}📵 Missed{% endif %}</strong>
+        </div>
+        <div class="enq-meta-tile">
+          <small>Started At</small>
+          <strong>{{ enquiry.started_at|date:'d M Y, h:i A' }}</strong>
+        </div>
+        <div class="enq-meta-tile">
+          <small>Duration</small>
+          <strong>{{ enquiry.duration_display }} ({{ enquiry.duration_seconds }}s)</strong>
+        </div>
+        <div class="enq-meta-tile">
+          <small>Callback Attempts</small>
+          <strong>{{ enquiry.callback_attempts }} time{% if enquiry.callback_attempts != 1 %}s{% endif %}</strong>
+        </div>
+        <div class="enq-meta-tile">
+          <small>Current Outcome</small>
+          <strong>{{ enquiry.get_outcome_display|default:'Pending' }}</strong>
+        </div>
+        <div class="enq-meta-tile">
+          <small>Saved / Resolved</small>
+          <strong>{{ enquiry.resolved_at|date:'d M Y, h:i A'|default:'Not yet' }}</strong>
+        </div>
+      </div>
+
+      {% if enquiry.notes %}
+      <div style="margin-top:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2,rgba(148,163,184,0.06));">
+        <small style="display:block;font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Caller Notes</small>
+        <div style="font-size:13.5px;white-space:pre-wrap;">{{ enquiry.notes }}</div>
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Audio Recording -->
+    <section class="enq-card">
+      <h2>Call Recording</h2>
+      {% if enquiry.has_recording %}
+      <div class="vaani-audio-player">
+        <audio preload="metadata" src="{% url 'web:enquiry-call-recording' enquiry.pk %}"></audio>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <strong>Duration: {{ enquiry.recording_duration_display }}</strong>
+          <a href="{% url 'web:enquiry-call-recording' enquiry.pk %}" download="enquiry-{{ enquiry.pk }}{{ enquiry.download_extension }}" class="button" style="padding:5px 10px;font-size:12px;">⭳ Download Audio</a>
+        </div>
+        <div class="visualizer-box">
+          <canvas class="visualizer-canvas" height="56"></canvas>
+        </div>
+        <div class="player-controls-row">
+          <button type="button" class="btn-play" aria-label="Play recording">
+            <span class="play-icon">▶</span>
+          </button>
+          <div class="timeline-container">
+            <div class="timeline-track"><div class="timeline-fill"></div></div>
+            <div class="time-stamps">
+              <span class="time-current">00:00</span>
+              <span class="time-duration">{{ enquiry.recording_duration_display }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <p class="muted" style="margin:0;">No audio recording uploaded for this enquiry call yet.</p>
+      {% endif %}
+    </section>
+
+    <!-- Related Call Attempts for Same Phone Number -->
+    <section class="enq-card">
+      <h2>Other Enquiry Attempts from {{ enquiry.phone_number }}</h2>
+      {% if related_enquiries %}
+        {% for item in related_enquiries %}
+        <div class="enq-timeline-item">
+          <div>
+            <strong>{% if item.call_type == 'RECEIVED' %}📥 Received{% else %}📵 Missed{% endif %}</strong>
+            <span class="muted"> &middot; {{ item.started_at|date:'d M Y, h:i A' }} &middot; {{ item.duration_display }}</span>
+            {% if item.outcome %}<span class="badge {{ item.outcome|lower }}" style="margin-left:6px;">{{ item.get_outcome_display }}</span>{% endif %}
+          </div>
+          <a class="button" style="padding:4px 10px;font-size:12px;" href="{% url 'web:enquiry-call-detail' item.pk %}">Open</a>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted" style="margin:0;">No other enquiry calls recorded from this phone number.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Admin Action Card -->
+  <div>
+    <section class="enq-card">
+      <h2>Admin Update / Convert to Lead</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_outcome">
+        <div class="enq-field-group">
+          <label for="id_student_name">Student / Contact Name</label>
+          <input id="id_student_name" type="text" name="student_name" value="{{ enquiry.student_name|default:enquiry.caller_contact_name }}" placeholder="Enter student name">
+        </div>
+        <div class="enq-field-group">
+          <label for="id_outcome">Call Outcome</label>
+          <select id="id_outcome" name="outcome" required>
+            <option value="">— Select Outcome —</option>
+            {% for code, label in outcome_choices %}
+            <option value="{{ code }}" {% if enquiry.outcome == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="enq-field-group">
+          <label for="id_course">Preferred Course (required for Interested)</label>
+          <select id="id_course" name="selected_course">
+            <option value="">— Select Course —</option>
+            {% for code, label in course_choices %}
+            <option value="{{ code }}" {% if enquiry.selected_course == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="enq-field-group">
+          <label for="id_year">Expected Admission Year</label>
+          <input id="id_year" type="number" name="expected_admission_year" value="{{ enquiry.expected_admission_year|default:current_year }}" min="2024" max="2035">
+        </div>
+        <div class="enq-field-group">
+          <label for="id_notes">Notes</label>
+          <textarea id="id_notes" name="notes" rows="4" placeholder="Enter enquiry discussion notes…">{{ enquiry.notes }}</textarea>
+        </div>
+        {% if not enquiry.created_lead %}
+        <div class="enq-field-group" style="display:flex;align-items:center;gap:8px;">
+          <input id="id_create_lead" type="checkbox" name="create_lead" style="width:auto;">
+          <label for="id_create_lead" style="margin:0;cursor:pointer;">Save / Convert into CRM Lead (auto-enabled for Interested)</label>
+        </div>
+        {% endif %}
+        <button type="submit" class="button primary" style="width:100%;">Save Outcome</button>
+      </form>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:8px;">
+        {% if enquiry.status != 'IGNORED' %}
+        <form method="post" style="flex:1;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="ignore">
+          <button type="submit" class="button" style="width:100%;">🚫 Mark as Ignored (Personal)</button>
+        </form>
+        {% else %}
+        <form method="post" style="flex:1;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="restore">
+          <button type="submit" class="button" style="width:100%;">↩ Restore to Active Queue</button>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -5,7 +5,7 @@ from django.http import FileResponse, Http404, HttpResponse, StreamingHttpRespon
 from django.shortcuts import get_object_or_404
 
 from .audio_processing import infer_content_type
-from .models import Call, CallRecording
+from .models import Call, CallRecording, IncomingEnquiryCall
 
 _RANGE_RE = re.compile(r'^bytes=(\d*)-(\d*)$')
 
@@ -27,6 +27,22 @@ def permitted_call(user, call_id, lock=False):
     raise PermissionDenied('You cannot access this call recording.')
 
 
+def permitted_enquiry_call(user, enquiry_id, lock=False):
+    from apps.accounts.capabilities import is_caller_capable, is_management_user
+    query = (
+        IncomingEnquiryCall.objects.select_related('caller', 'created_lead', 'linked_call', 'followup')
+        .select_for_update(of=('self',))
+        if lock
+        else IncomingEnquiryCall.objects.select_related('caller', 'created_lead', 'linked_call', 'followup')
+    )
+    enquiry = get_object_or_404(query, pk=enquiry_id)
+    if is_management_user(user):
+        return enquiry
+    if is_caller_capable(user) and enquiry.caller_id == user.pk:
+        return enquiry
+    raise PermissionDenied('You cannot access this enquiry call.')
+
+
 def _iter_file_slice(file_obj, start: int, length: int, chunk_size: int = 64 * 1024):
     try:
         file_obj.seek(start)
@@ -41,19 +57,18 @@ def _iter_file_slice(file_obj, start: int, length: int, chunk_size: int = 64 * 1
         file_obj.close()
 
 
-def playback(call, request=None):
-    recording = get_object_or_404(CallRecording, call=call)
-    content_type = recording.content_type or infer_content_type(recording.file.name)
+def stream_audio_file(file_field, content_type='', file_size=0, request=None):
+    resolved_content_type = content_type or infer_content_type(file_field.name)
     try:
-        file_obj = recording.file.open('rb')
+        file_obj = file_field.open('rb')
     except FileNotFoundError:
         raise Http404('Recording file is unavailable.')
 
     # Determine total byte length safely across disk & InMemoryStorage
-    total_size = recording.file_size
+    total_size = file_size
     if not total_size:
         try:
-            total_size = recording.file.size
+            total_size = file_field.size
         except Exception:
             file_obj.seek(0, 2)
             total_size = file_obj.tell()
@@ -92,7 +107,7 @@ def playback(call, request=None):
             response = StreamingHttpResponse(
                 _iter_file_slice(file_obj, start, length),
                 status=206,
-                content_type=content_type,
+                content_type=resolved_content_type,
             )
             response['Content-Length'] = str(length)
             response['Content-Range'] = f'bytes {start}-{end}/{total_size}'
@@ -102,7 +117,7 @@ def playback(call, request=None):
             response['Content-Disposition'] = 'inline'
             return response
 
-    response = FileResponse(file_obj, content_type=content_type)
+    response = FileResponse(file_obj, content_type=resolved_content_type)
     if total_size:
         response['Content-Length'] = str(total_size)
     response['Accept-Ranges'] = 'bytes'
@@ -110,3 +125,26 @@ def playback(call, request=None):
     response['X-Content-Type-Options'] = 'nosniff'
     response['Content-Disposition'] = 'inline'
     return response
+
+
+def playback(call, request=None):
+    recording = get_object_or_404(CallRecording, call=call)
+    return stream_audio_file(
+        recording.file,
+        content_type=recording.content_type,
+        file_size=recording.file_size,
+        request=request,
+    )
+
+
+def enquiry_playback(enquiry, request=None):
+    if enquiry.has_own_recording:
+        return stream_audio_file(
+            enquiry.recording_file,
+            content_type=enquiry.recording_content_type,
+            file_size=enquiry.recording_file_size,
+            request=request,
+        )
+    if enquiry.linked_call_id:
+        return playback(enquiry.linked_call, request=request)
+    raise Http404('Recording file is unavailable.')

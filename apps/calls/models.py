@@ -185,3 +185,202 @@ class CallRecording(models.Model):
     @property
     def objections_count(self):
         return len(self.ai_objections) if isinstance(self.ai_objections, list) else 0
+
+
+class IncomingEnquiryCall(models.Model):
+    """Unmatched incoming or missed device calls captured as caller enquiries.
+
+    Numbers already present as CRM Leads continue to sync directly into `Call`
+    under the existing lead workflow. New incoming/missed numbers land here so
+    callers can listen to recordings, call back (once or multiple times), record
+    an outcome & notes, and optionally convert them into CRM leads — with full
+    admin visibility.
+    """
+    from apps.leads.courses import Course
+
+    class CallType(models.TextChoices):
+        RECEIVED = 'RECEIVED', 'Received'
+        MISSED = 'MISSED', 'Missed'
+
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        CALLED_BACK = 'CALLED_BACK', 'Called Back'
+        RESOLVED = 'RESOLVED', 'Saved'
+        IGNORED = 'IGNORED', 'Ignored'
+
+    caller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='enquiry_calls',
+    )
+    phone_number = models.CharField(max_length=30, db_index=True)
+    phone_identity = models.CharField(max_length=20, db_index=True)
+    caller_contact_name = models.CharField(max_length=200, blank=True, default='')
+    student_name = models.CharField(max_length=200, blank=True, default='')
+
+    call_type = models.CharField(
+        max_length=12,
+        choices=CallType.choices,
+        default=CallType.RECEIVED,
+        db_index=True,
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+
+    started_at = models.DateTimeField(db_index=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    duration_seconds = models.PositiveIntegerField(default=0)
+    device_call_log_id = models.CharField(max_length=64, blank=True, default='')
+    client_event_id = models.UUIDField(null=True, blank=True)
+    source = models.CharField(max_length=24, default='CALL_LOG')
+
+    # Audio recording attached directly to this incoming enquiry call
+    recording_file = models.FileField(
+        storage=recording_storage,
+        upload_to='enquiry-recordings/%Y/%m/%d/',
+        blank=True,
+        null=True,
+    )
+    recording_duration_seconds = models.PositiveIntegerField(default=0)
+    recording_file_size = models.PositiveBigIntegerField(default=0)
+    recording_sha256 = models.CharField(max_length=64, blank=True, default='', editable=False)
+    recording_source_sha256 = models.CharField(max_length=64, blank=True, default='', db_index=True, editable=False)
+    recording_source_type = models.CharField(
+        max_length=24,
+        choices=CallRecording.SourceType.choices,
+        default=CallRecording.SourceType.OEM_AUTO_SYNC,
+    )
+    recording_original_filename = models.CharField(max_length=255, blank=True, default='')
+    recording_original_format = models.CharField(max_length=16, blank=True, default='')
+    recording_content_type = models.CharField(max_length=64, blank=True, default='audio/mp4')
+    recording_uploaded_at = models.DateTimeField(null=True, blank=True)
+
+    # Callback & Outcome fields
+    outcome = models.CharField(max_length=50, choices=Call.Outcome.choices, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    selected_course = models.CharField(max_length=20, choices=Course.choices, null=True, blank=True)
+    selected_course_custom = models.CharField(max_length=150, blank=True, default='')
+    expected_admission_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    callback_at = models.DateTimeField(null=True, blank=True)
+    callback_attempts = models.PositiveSmallIntegerField(default=0)
+    last_called_back_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    ignored_reason = models.CharField(max_length=120, blank=True, default='')
+
+    # Links to CRM entities once saved/converted
+    created_lead = models.ForeignKey(
+        'leads.Lead',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='origin_enquiry_calls',
+    )
+    linked_call = models.ForeignKey(
+        Call,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='enquiry_origins',
+    )
+    followup = models.ForeignKey(
+        'followups.FollowUp',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='origin_enquiry_calls',
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-started_at', '-pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['caller', 'client_event_id'],
+                condition=models.Q(client_event_id__isnull=False),
+                name='unique_caller_enquiry_call_event',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['caller', 'status', 'started_at']),
+            models.Index(fields=['caller', 'call_type', 'started_at']),
+            models.Index(fields=['phone_identity', 'started_at']),
+        ]
+
+    @property
+    def display_name(self):
+        if self.student_name:
+            return self.student_name
+        if self.created_lead_id:
+            try:
+                if self.created_lead and self.created_lead.name:
+                    return self.created_lead.name
+            except Exception:
+                pass
+        if self.caller_contact_name:
+            return self.caller_contact_name
+        return self.phone_number
+
+    @property
+    def selected_course_label(self):
+        from apps.leads.courses import course_label
+        return course_label(self.selected_course, self.selected_course_custom)
+
+    @property
+    def has_own_recording(self):
+        return bool(self.recording_file and self.recording_file.name)
+
+    @property
+    def has_recording(self):
+        if self.has_own_recording:
+            return True
+        if self.linked_call_id:
+            try:
+                return getattr(self.linked_call, 'recording', None) is not None
+            except Exception:
+                return False
+        return False
+
+    @property
+    def effective_recording_duration(self):
+        if self.has_own_recording:
+            return self.recording_duration_seconds or self.duration_seconds
+        if self.linked_call_id:
+            try:
+                rec = getattr(self.linked_call, 'recording', None)
+                if rec is not None:
+                    return rec.duration_seconds
+            except Exception:
+                pass
+        return 0
+
+    @property
+    def duration_display(self):
+        return f'{self.duration_seconds // 60:02d}:{self.duration_seconds % 60:02d}'
+
+    @property
+    def recording_duration_display(self):
+        sec = self.effective_recording_duration
+        return f'{sec // 60:02d}:{sec % 60:02d}'
+
+    @property
+    def download_extension(self):
+        from pathlib import Path
+        if self.recording_file and self.recording_file.name:
+            return Path(self.recording_file.name).suffix.lower() or '.m4a'
+        if self.linked_call_id:
+            try:
+                rec = getattr(self.linked_call, 'recording', None)
+                if rec is not None:
+                    return rec.download_extension
+            except Exception:
+                pass
+        return '.m4a'
+
+    def __str__(self):
+        return f"{self.display_name} ({self.get_call_type_display()}) - {self.get_status_display()}"

@@ -275,6 +275,14 @@ CRM_PAGES: list[dict[str, Any]] = [
         "perm": _perm_call,
     },
     {
+        "key": "enquiry-calls",
+        "title": "Enquiry Calls (Incoming & Missed)",
+        "url_name": "web:enquiry-calls",
+        "desc": "New incoming and missed enquiry calls scanned from callers' devices with recordings, callback tracking, and lead conversion.",
+        "keywords": ["enquiry call", "enquiry calls", "inquiry call", "inquiry calls", "missed calls", "missed enquiries", "incoming enquiries"],
+        "perm": _perm_manage,
+    },
+    {
         "key": "external-calls",
         "title": "External Calls / Feedback",
         "url_name": "web:external-calls",

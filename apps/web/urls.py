@@ -2,6 +2,7 @@ from . import service_management_views as service_views
 from . import lead_routing_views as routing_views
 from . import website_integration_views as website_views
 from . import external_call_views
+from . import enquiry_call_views
 from . import recording_views
 from . import photo_views
 from . import chat_views
@@ -54,6 +55,9 @@ urlpatterns = [
     path('calls/<int:call_id>/recording/', recording_views.recording_playback, name='call-recording'),
     path('external-calls/', external_call_views.external_call_list, name='external-calls'),
     path('external-calls/<int:pk>/', external_call_views.external_call_detail, name='external-call-detail'),
+    path('enquiry-calls/', enquiry_call_views.enquiry_calls_list, name='enquiry-calls'),
+    path('enquiry-calls/<int:pk>/', enquiry_call_views.enquiry_call_detail, name='enquiry-call-detail'),
+    path('enquiry-calls/<int:pk>/recording/', enquiry_call_views.enquiry_call_recording, name='enquiry-call-recording'),
     path('notices/', notice_views.notices, name='notices'),
     path('notices/new/', notice_views.notice_new, name='notice-new'),
     path('notices/<int:pk>/delete/', notice_views.notice_delete, name='notice-delete'),
