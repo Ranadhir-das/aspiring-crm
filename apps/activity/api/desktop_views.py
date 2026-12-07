@@ -1,6 +1,6 @@
 """DRF API views for Windows Desktop PC Activity Tracker."""
 
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 import logging
 from typing import Dict, Any, Optional
 
@@ -26,6 +26,8 @@ from apps.activity.services import (
     ActivityError,
     ActiveSessionAlreadyExistsError,
     NoDefaultCategoryConfiguredError,
+    calculate_local_midnight_cutoff,
+    recover_overdue_sessions_for_user,
     start_work_session,
     pause_work_session,
     resume_work_session,
@@ -37,7 +39,7 @@ from apps.activity.policy_services import (
     calculate_persisted_net_work_seconds,
     evaluate_protected_action,
 )
-from apps.web.models import Attendance, AuditEvent, WorkReport
+from apps.web.models import Attendance, AuditEvent, LeaveRequest, WorkReport
 from apps.activity.desktop_services import (
     DesktopTrackingError,
     IneligibleEmployeeError,
@@ -176,6 +178,9 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
     """Serializes the authoritative attendance and work session shift state for desktop clients."""
     if server_now is None:
         server_now = timezone.now()
+
+    # Enforce authoritative 12:00 AM IST auto-end before reading shift state
+    recover_overdue_sessions_for_user(user, now=server_now)
     today = timezone.localdate(server_now)
 
     # 1. Fetch active or paused WorkSession
@@ -240,6 +245,7 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
             "status": session.status,
             "status_display": session.get_status_display(),
             "started_at": session.started_at.isoformat(),
+            "midnight_cutoff_at": calculate_local_midnight_cutoff(session.date).isoformat(),
             "elapsed_gross_seconds": gross_sec,
             "total_break_seconds": break_sec,
             "elapsed_net_seconds": net_sec,
@@ -311,6 +317,33 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
             "net_seconds": c_net,
         }
 
+    # Recent midnight auto-closed session (Missing Checkout notice)
+    last_auto_closed_data = None
+    last_auto_closed = (
+        WorkSession.objects.filter(
+            user=user,
+            date__gte=today - timedelta(days=1),
+            status=WorkSession.Status.AUTO_CLOSED,
+            closure_reason=WorkSession.ClosureReason.MIDNIGHT_CUTOFF,
+        )
+        .order_by("-ended_at", "-id")
+        .first()
+    )
+    if last_auto_closed:
+        last_auto_closed_data = {
+            "id": last_auto_closed.id,
+            "date": last_auto_closed.date.isoformat(),
+            "status": last_auto_closed.status,
+            "closure_reason": last_auto_closed.closure_reason,
+            "started_at": last_auto_closed.started_at.isoformat(),
+            "ended_at": last_auto_closed.ended_at.isoformat() if last_auto_closed.ended_at else None,
+            "attendance_status": "MISSING_CHECKOUT",
+            "message": (
+                f"Shift on {last_auto_closed.date.strftime('%d %b %Y')} was automatically ended "
+                f"at 12:00 AM and counted as Missing Checkout."
+            ),
+        }
+
     today_report = WorkReport.objects.filter(employee=user, date=today).only("id", "updated_at", "project_reports").first()
     today_work_report = {
         "submitted": today_report is not None,
@@ -327,6 +360,7 @@ def serialize_desktop_shift_state(user: User, server_now: Optional[datetime] = N
         "current_segment": segment_data,
         "current_break": break_data,
         "last_completed_session": completed_data,
+        "last_auto_closed_session": last_auto_closed_data,
         "attendance": att_data,
         "min_net_work_seconds": MIN_NET_WORK_SECONDS,
         "employee_role": user.role,
@@ -434,6 +468,25 @@ class DesktopShiftStartView(APIView):
         data = request.data or {}
         note = (data.get("note") or "").strip()[:255]
         category_id = data.get("category_id")
+
+        # Auto-close any forgotten session from a previous day at 12:00 AM IST first
+        recover_overdue_sessions_for_user(user, now=now)
+
+        # Match mobile APK parity: block shift start when employee has approved leave today
+        today_local = timezone.localdate(now)
+        if LeaveRequest.objects.filter(
+            employee=user,
+            status="APPROVED",
+            start_date__lte=today_local,
+            end_date__gte=today_local,
+        ).exists():
+            return Response(
+                {
+                    "error": "APPROVED_LEAVE_TODAY",
+                    "message": "You have approved leave today. Contact your administrator before starting your shift.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         try:
             with transaction.atomic():
@@ -543,6 +596,7 @@ class DesktopShiftPauseView(APIView):
             )
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(user, now=now)
         data = request.data or {}
         break_reason_id = data.get("break_reason_id")
         note = (data.get("note") or "").strip()[:255]
@@ -637,6 +691,7 @@ class DesktopShiftResumeView(APIView):
             )
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(user, now=now)
         data = request.data or {}
         category_id = data.get("category_id")
         note = (data.get("note") or "").strip()[:255]
@@ -722,6 +777,7 @@ class DesktopShiftEndView(APIView):
             )
 
         now = timezone.now()
+        recovery_summary = recover_overdue_sessions_for_user(user, now=now)
         data = request.data or {}
         note = (data.get("note") or "").strip()[:255]
 
@@ -733,6 +789,16 @@ class DesktopShiftEndView(APIView):
                     .first()
                 )
                 if not session:
+                    if recovery_summary.get("closed", 0) > 0:
+                        shift_state = serialize_desktop_shift_state(user, now)
+                        return Response(
+                            {
+                                "status": "SHIFT_AUTO_CLOSED_MIDNIGHT",
+                                "message": "Your previous shift was automatically ended at 12:00 AM and counted as Missing Checkout.",
+                                **shift_state,
+                            },
+                            status=status.HTTP_200_OK,
+                        )
                     # Idempotency check: if session was already completed today, return completed session
                     last_completed = (
                         WorkSession.objects.filter(
@@ -852,6 +918,7 @@ class DesktopStartSessionView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        recover_overdue_sessions_for_user(user)
         work_session = get_active_work_session_for_user(user)
         if not work_session:
             return Response(
@@ -905,6 +972,7 @@ class DesktopSyncView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        recover_overdue_sessions_for_user(user)
         try:
             result = ingest_activity_buckets(device, user, buckets)
             return Response(result, status=status.HTTP_200_OK)
@@ -949,6 +1017,64 @@ class DesktopDeviceDetailView(APIView):
             "last_seen_at": device.last_seen_at.isoformat() if device.last_seen_at else None,
             "created_at": device.created_at.isoformat(),
         })
+
+
+class DesktopLogoutView(APIView):
+    """Logs out an employee from the Windows Desktop Tracker (matching Vaani mobile APK).
+
+    POST /api/v1/desktop-tracker/logout/
+    - Closes any open DesktopTrackingSession for this device.
+    - Revokes the current device auth token so stale credentials cannot be reused.
+    - Does NOT silently close an active WorkSession (shift start/end are explicit actions;
+      forgetting to end shift triggers automatic 12:00 AM closure as Missing Checkout).
+    - Records an ATTENDANCE AuditEvent for desktop logout.
+    """
+    authentication_classes = [DesktopDeviceAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        device = getattr(request, "device", None)
+        if not user or not user.is_authenticated or not device:
+            return Response({"error": "UNAUTHORIZED"}, status=status.HTTP_401_UNAUTHORIZED)
+
+        now = timezone.now()
+        recover_overdue_sessions_for_user(user, now=now)
+
+        reason = str((request.data or {}).get("reason") or "Employee logged out from desktop tracker")[:255]
+
+        with transaction.atomic():
+            # Close open desktop tracking telemetry session for this device
+            DesktopTrackingSession.objects.filter(
+                device=device,
+                ended_at__isnull=True,
+            ).update(ended_at=now, last_heartbeat_at=now)
+
+            active_ws = WorkSession.objects.filter(
+                user=user,
+                status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
+            ).first()
+
+            revoke_desktop_device(device, user, reason=reason)
+            AuditEvent.objects.create(
+                actor=user,
+                category="ATTENDANCE",
+                description=(
+                    f"Desktop logout for {user.username} (Device: {device.machine_name})"
+                    + (f" [Active shift {active_ws.id} left running]" if active_ws else "")
+                )[:500],
+            )
+
+        return Response(
+            {
+                "status": "LOGGED_OUT",
+                "device_uuid": device.device_uuid,
+                "logged_out_at": now.isoformat(),
+                "has_active_shift": active_ws is not None,
+                "active_session_id": active_ws.id if active_ws else None,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class DesktopDeviceRevokeView(APIView):

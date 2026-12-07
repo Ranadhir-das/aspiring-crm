@@ -697,17 +697,21 @@ def calculate_local_midnight_cutoff(session_date: datetime.date) -> datetime:
     return boundary_local.astimezone(UTC_TZ)
 
 
-def recover_overdue_sessions(now=None) -> dict:
+def recover_overdue_sessions(now=None, user: User | None = None) -> dict:
     """
-    Recovers and idempotently closes all overdue active and paused sessions at their
+    Recovers and idempotently closes overdue active and paused sessions at their
     respective local midnight boundaries in Asia/Kolkata.
+
+    When `user` is provided, scopes recovery strictly to that user's open sessions
+    for fast per-request lazy recovery.
 
     For every candidate session, under a transaction and parent-row lock:
     1. Re-check status, session date, and whether its own local midnight cutoff has passed.
     2. Validate that started_at matches the session's Kolkata calendar date and is before the cutoff.
     3. Validate all child intervals (ordering, session boundaries, overlaps, active/paused invariants).
     4. If invalid, report the session ID and exact reason without modifying the session or its children.
-    5. If valid, close the appropriate open child record at cutoff and finalize session as AUTO_CLOSED.
+    5. If valid, close the appropriate open child record at cutoff and finalize session as AUTO_CLOSED
+       with MIDNIGHT_CUTOFF (counted as MISSING_CHECKOUT in attendance).
     6. Ensures every write for a session commits or rolls back together.
 
     Returns summary: {"checked": int, "overdue": int, "closed": int, "skipped": int, "errors": list}
@@ -715,11 +719,13 @@ def recover_overdue_sessions(now=None) -> dict:
     now = now or timezone.now()
 
     # Step 1: Identify candidate session IDs (active or paused)
-    candidates = list(
-        WorkSession.objects.filter(
-            status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
-        ).values_list("id", "date")
+    qs = WorkSession.objects.filter(
+        status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
     )
+    if user is not None:
+        qs = qs.filter(user=user)
+
+    candidates = list(qs.values_list("id", "date"))
 
     summary = {
         "checked": len(candidates),
@@ -919,9 +925,47 @@ def recover_overdue_sessions(now=None) -> dict:
                 except Exception:
                     pass
 
+                # Record audit trail for automatic 12:00 AM midnight closure (Missing Checkout)
+                try:
+                    AuditEvent.objects.create(
+                        actor=session.user,
+                        category="ATTENDANCE",
+                        description=(
+                            f"Work session {session.id} ({session.date.isoformat()}) auto-ended at "
+                            f"12:00 AM IST midnight cutoff (Missing Checkout)."
+                        )[:500],
+                    )
+                except Exception:
+                    pass
+
                 summary["closed"] += 1
 
         except Exception as exc:
             summary["errors"].append(f"Session {sid}: unexpected error during recovery: {exc}")
 
     return summary
+
+
+def recover_overdue_sessions_for_user(user: User, now=None) -> dict:
+    """
+    Fast per-user midnight recovery hook for live desktop & mobile API endpoints.
+    Checks only this user's open sessions from dates prior to today's Asia/Kolkata date
+    and idempotently auto-closes any overdue session at its 12:00 AM IST cutoff
+    (counted as MISSING_CHECKOUT in attendance).
+    """
+    if not user or not getattr(user, "pk", None):
+        return {"checked": 0, "overdue": 0, "closed": 0, "skipped": 0, "errors": []}
+
+    now = now or timezone.now()
+    today_kolkata = timezone.localtime(now, KOLKATA_TZ).date()
+
+    # Fast-path indexed check: avoid extra work when no session from an earlier Kolkata day is open
+    has_overdue_candidate = WorkSession.objects.filter(
+        user=user,
+        status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
+        date__lt=today_kolkata,
+    ).exists()
+    if not has_overdue_candidate:
+        return {"checked": 0, "overdue": 0, "closed": 0, "skipped": 0, "errors": []}
+
+    return recover_overdue_sessions(now=now, user=user)

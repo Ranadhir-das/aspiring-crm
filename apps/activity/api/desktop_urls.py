@@ -7,6 +7,7 @@ app_name = "desktop_tracker"
 
 urlpatterns = [
     path("register/", desktop_views.DesktopRegisterView.as_view(), name="register"),
+    path("logout/", desktop_views.DesktopLogoutView.as_view(), name="logout"),
     path("status/", desktop_views.DesktopStatusView.as_view(), name="status"),
     path("session/start/", desktop_views.DesktopStartSessionView.as_view(), name="session-start"),
     path("shift/meta/", desktop_views.DesktopShiftMetaView.as_view(), name="shift-meta"),

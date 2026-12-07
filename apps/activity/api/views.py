@@ -32,6 +32,7 @@ from apps.activity.services import (
     UnauthorizedActivityActionError,
     end_work_session,
     pause_work_session,
+    recover_overdue_sessions_for_user,
     resume_work_session,
     start_work_session,
     switch_activity_category,
@@ -157,6 +158,7 @@ class CurrentActivityView(BaseActivityView):
     """
     def get(self, request):
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
         session = WorkSession.objects.filter(
             user=request.user,
             status__in=[WorkSession.Status.ACTIVE, WorkSession.Status.PAUSED],
@@ -208,6 +210,7 @@ class StartActivityView(BaseActivityView):
         data = serializer.validated_data
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
 
         # Check if an active or paused session already exists
         existing = WorkSession.objects.filter(
@@ -317,6 +320,7 @@ class PauseActivityView(BaseActivityView):
         data = serializer.validated_data
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
 
         # Find active session
         session = WorkSession.objects.filter(
@@ -357,6 +361,7 @@ class ResumeActivityView(BaseActivityView):
         data = serializer.validated_data
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
 
         session = WorkSession.objects.filter(
             user=request.user,
@@ -453,6 +458,7 @@ class SwitchActivityView(BaseActivityView):
         data = serializer.validated_data
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
 
         session = WorkSession.objects.filter(
             user=request.user,
@@ -491,6 +497,7 @@ class EndActivityView(BaseActivityView):
         data = serializer.validated_data
 
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
 
         session = WorkSession.objects.filter(
             user=request.user,
@@ -641,6 +648,7 @@ class ActivityHistoryView(BaseActivityView):
     """
     def get(self, request):
         now = timezone.now()
+        recover_overdue_sessions_for_user(request.user, now=now)
         today = timezone.localdate(now)
 
         preset = request.query_params.get("preset", "").strip().lower()
