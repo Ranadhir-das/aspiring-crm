@@ -20,6 +20,7 @@ from rest_framework.utils.urls import replace_query_param
 from apps.accounts.models import CallerSession, EmployeeLocationPoint, User
 from apps.accounts.location_service import (MAX_BATCH, FUTURE_TOLERANCE_SECONDS, freshness,
                                           notify_location_change, retention_cutoff, session_active, route_quality)
+from apps.web.models import AuditEvent
 from .authentication import VerifiedSessionAuthentication
 
 
@@ -82,6 +83,12 @@ class MobileLocationView(APIView):
         data = LocationBatch(data=request.data)
         data.is_valid(raise_exception=True)
         current_session(request.user)
+        if not getattr(request.user, 'location_tracking_enabled', False):
+            raise PermissionDenied({
+                'detail': 'Continuous location tracking is not enabled for your account.',
+                'code': 'LOCATION_TRACKING_DISABLED',
+                'location_tracking_enabled': False,
+            })
         # Offline samples from an earlier session may be replayed only by the same
         # employee after authenticating again, and only within that session's lifetime.
         session = CallerSession.objects.select_for_update().filter(caller=request.user, pk=data.validated_data['session_id']).first()
@@ -109,8 +116,11 @@ class MobileLocationStatusView(MobileLocationView):
     @transaction.atomic
     def get(self, request):
         session = current_session(request.user)
+        enabled = bool(getattr(request.user, 'location_tracking_enabled', False))
         return Response({'session_id': str(session.pk), 'started_at': session.logged_in_at,
-                         'expires_at': session.expires_at, 'active': True, 'location_state': session.location_state,
+                         'expires_at': session.expires_at, 'active': enabled,
+                         'location_tracking_enabled': enabled,
+                         'location_state': session.location_state if enabled else 'STOPPED',
                          'supports_location_diagnostics': True,
                          'max_batch': MAX_BATCH})
 
@@ -123,11 +133,22 @@ class MobileLocationStatusView(MobileLocationView):
         data = Input(data=request.data)
         data.is_valid(raise_exception=True)
         session = current_session(request.user, data.validated_data['session_id'])
+        enabled = bool(getattr(request.user, 'location_tracking_enabled', False))
+        if not enabled and data.validated_data['state'] != 'STOPPED':
+            CallerSession.objects.filter(pk=session.pk).update(
+                location_state='STOPPED', location_reason='PAUSED', location_state_at=timezone.now()
+            )
+            transaction.on_commit(notify_location_change)
+            raise PermissionDenied({
+                'detail': 'Continuous location tracking is not enabled for your account.',
+                'code': 'LOCATION_TRACKING_DISABLED',
+                'location_tracking_enabled': False,
+            })
         # Do not touch attendance heartbeat/active time or the initial login coordinates.
         CallerSession.objects.filter(pk=session.pk).update(location_state=data.validated_data['state'],
             location_reason=data.validated_data['reason'], location_state_at=timezone.now())
         transaction.on_commit(notify_location_change)
-        return Response({'status': 'ok'})
+        return Response({'status': 'ok', 'location_tracking_enabled': enabled})
 
 
 class LocationAdminPermission(BasePermission):
@@ -157,16 +178,27 @@ class LiveEmployeeLocations(AdminLocationView):
             recorded_at__lte=timezone.now(), accuracy__lte=settings.EMPLOYEE_LOCATION_MAX_ACCURACY_METERS).exclude(mocked=True).order_by('-recorded_at', '-pk')
         sessions = CallerSession.objects.filter(caller_id=OuterRef('pk')).order_by('-logged_in_at')
         received = EmployeeLocationPoint.objects.filter(employee_id=OuterRef('pk'), recorded_at__gte=retention_cutoff()).order_by('-received_at')
-        users = User.objects.order_by('first_name', 'username', 'pk').annotate(
+        users = User.objects.all()
+        if request.query_params.get('include_inactive', '') not in {'1', 'true'}:
+            users = users.filter(is_active=True)
+        users = users.order_by('-location_tracking_enabled', 'first_name', 'username', 'pk').annotate(
             point_id=Subquery(latest.values('pk')[:1]), session_id=Subquery(sessions.values('pk')[:1]),
             latest_state=Subquery(sessions.values('location_state')[:1]),
             latest_ended=Subquery(sessions.values('logged_out_at')[:1]),
             latest_expiry=Subquery(sessions.values('expires_at')[:1]),
             latest_verified=Subquery(sessions.values('verified_at')[:1]),
             synced_at=Subquery(received.values('received_at')[:1]))
+        enabled_param = request.query_params.get('enabled', '').strip().lower()
+        if enabled_param in {'1', 'true', 'yes'}:
+            users = users.filter(location_tracking_enabled=True)
+        elif enabled_param in {'0', 'false', 'no'}:
+            users = users.filter(location_tracking_enabled=False)
+        role_param = request.query_params.get('role', '').strip().upper()
+        if role_param:
+            users = users.filter(role=role_param)
         search = request.query_params.get('search', '').strip()[:100]
         if search:
-            users = users.filter(Q(first_name__icontains=search) | Q(last_name__icontains=search) | Q(username__icontains=search))
+            users = users.filter(Q(first_name__icontains=search) | Q(last_name__icontains=search) | Q(username__icontains=search) | Q(designation__icontains=search))
         tracking = request.query_params.get('tracking', '')
         active_filter = Q(is_active=True, latest_ended__isnull=True, latest_expiry__gt=timezone.now(), latest_verified__isnull=False)
         if tracking in {'ACTIVE', 'UNAVAILABLE', 'STOPPED', 'UNKNOWN'}:
@@ -190,25 +222,152 @@ class LiveEmployeeLocations(AdminLocationView):
         page = pager.paginate_queryset(users, request)
         points = {p.pk: p for p in EmployeeLocationPoint.objects.filter(pk__in=[u.point_id for u in page if u.point_id])}
         session_map = {s.pk: s for s in CallerSession.objects.filter(pk__in=[u.session_id for u in page if u.session_id])}
+        now_ts = timezone.now()
         rows = []
         for user in page:
             point, session = points.get(user.point_id), session_map.get(user.session_id)
-            active = user.is_active and session_active(session)
+            active = user.is_active and session_active(session, now=now_ts)
             current_point = bool(active and point and point.session_id == session.pk)
-            status = freshness(point) if current_point else 'STALE' if active and point else 'OFFLINE'
-            rows.append({'employee': user.pk, 'name': user.get_full_name() or user.username, 'role': user.role,
+            status = freshness(point, now=now_ts) if current_point else 'STALE' if active and point else 'OFFLINE'
+            loc_enabled = bool(getattr(user, 'location_tracking_enabled', False))
+            has_login_coords = bool(active and session and session.has_location)
+            rows.append({'employee': user.pk, 'name': user.get_full_name() or user.username,
+                         'username': user.username, 'role': user.role, 'role_display': user.get_role_display(),
+                         'designation': user.designation or '',
+                         'location_tracking_enabled': loc_enabled,
                          'activity_url': reverse('web:caller-detail', args=[user.pk]),
+                         'attendance_url': reverse('web:employee-attendance-history', args=[user.pk]),
                          **{key: getattr(point, key, None) for key in ('latitude', 'longitude', 'accuracy', 'speed', 'heading')},
+                         'login_latitude': session.latitude if has_login_coords else None,
+                         'login_longitude': session.longitude if has_login_coords else None,
+                         'login_at': session.logged_in_at if (active and session) else None,
                          'last_seen_at': point.recorded_at if point else None, 'received_at': point.received_at if point else None,
-                         'tracking_active': bool(active and session.location_state == 'ACTIVE'),
+                         'tracking_active': bool(active and loc_enabled and session.location_state == 'ACTIVE'),
                          'location_state': session.location_state if active else 'STOPPED',
                          'tracking_reason': session.location_reason if active else 'PAUSED',
                          'state_reported_at': session.location_state_at if session else None,
                          'session_active': bool(active), 'employee_online': bool(active and session.online),
                          'current_session_point': current_point, 'last_sync_at': user.synced_at,
-                         'age_seconds': max(0, (timezone.now() - point.recorded_at).total_seconds()) if point else None,
+                         'age_seconds': max(0, (now_ts - point.recorded_at).total_seconds()) if point else None,
                          'status': status})
         return pager.get_paginated_response(rows)
+
+
+class EmployeeLocationTrackingSettingsView(AdminLocationView):
+    """Admin API to view and select which employees have continuous GPS location tracking enabled."""
+
+    def get(self, request):
+        employees = list(
+            User.objects.filter(is_active=True)
+            .order_by('-location_tracking_enabled', 'first_name', 'last_name', 'username')
+            .values('id', 'username', 'first_name', 'last_name', 'role', 'designation', 'location_tracking_enabled')
+        )
+        role_labels = dict(User.Role.choices)
+        results = []
+        enabled_count = 0
+        for emp in employees:
+            full_name = f"{emp['first_name']} {emp['last_name']}".strip() or emp['username']
+            is_enabled = bool(emp['location_tracking_enabled'])
+            if is_enabled:
+                enabled_count += 1
+            results.append({
+                'employee': emp['id'],
+                'name': full_name,
+                'username': emp['username'],
+                'role': emp['role'],
+                'role_display': role_labels.get(emp['role'], emp['role']),
+                'designation': emp['designation'] or '',
+                'location_tracking_enabled': is_enabled,
+            })
+        return Response({
+            'count': len(results),
+            'enabled_count': enabled_count,
+            'results': results,
+        })
+
+    @transaction.atomic
+    def post(self, request):
+        payload = request.data if isinstance(request.data, dict) else {}
+        now_ts = timezone.now()
+
+        # Mode 1: Single employee toggle {employee: id, enabled: bool}
+        if 'employee' in payload:
+            class SingleToggleSerializer(serializers.Serializer):
+                employee = serializers.IntegerField(min_value=1)
+                enabled = serializers.BooleanField()
+            ser = SingleToggleSerializer(data=payload)
+            ser.is_valid(raise_exception=True)
+            emp = User.objects.select_for_update().filter(pk=ser.validated_data['employee'], is_active=True).first()
+            if not emp:
+                raise serializers.ValidationError({'employee': 'Active employee not found.'})
+            new_val = ser.validated_data['enabled']
+            old_val = bool(emp.location_tracking_enabled)
+            if old_val != new_val:
+                emp.location_tracking_enabled = new_val
+                emp.save(update_fields=['location_tracking_enabled'])
+                if not new_val:
+                    CallerSession.objects.filter(caller=emp, logged_out_at__isnull=True).update(
+                        location_state='STOPPED', location_reason='PAUSED', location_state_at=now_ts
+                    )
+                AuditEvent.objects.create(
+                    actor=request.user,
+                    category='EMPLOYEE_LOCATION',
+                    description=(
+                        f"Admin {request.user.username} {'enabled' if new_val else 'disabled'} "
+                        f"continuous location tracking for {emp.username} (id={emp.pk})."
+                    ),
+                )
+                transaction.on_commit(notify_location_change)
+            return Response({
+                'employee': emp.pk,
+                'location_tracking_enabled': bool(emp.location_tracking_enabled),
+                'enabled_count': User.objects.filter(is_active=True, location_tracking_enabled=True).count(),
+            })
+
+        # Mode 2: Bulk selection {enabled_employee_ids: [id, ...]}
+        if 'enabled_employee_ids' in payload:
+            class BulkSelectionSerializer(serializers.Serializer):
+                enabled_employee_ids = serializers.ListField(
+                    child=serializers.IntegerField(min_value=1),
+                    allow_empty=True,
+                )
+            ser = BulkSelectionSerializer(data=payload)
+            ser.is_valid(raise_exception=True)
+            target_ids = set(ser.validated_data['enabled_employee_ids'])
+            active_users = list(User.objects.select_for_update().filter(is_active=True))
+            previously_enabled = {u.pk for u in active_users if u.location_tracking_enabled}
+            valid_active_ids = {u.pk for u in active_users}
+            next_enabled = target_ids & valid_active_ids
+
+            to_enable = next_enabled - previously_enabled
+            to_disable = previously_enabled - next_enabled
+
+            if to_enable:
+                User.objects.filter(pk__in=to_enable).update(location_tracking_enabled=True)
+            if to_disable:
+                User.objects.filter(pk__in=to_disable).update(location_tracking_enabled=False)
+                CallerSession.objects.filter(caller_id__in=to_disable, logged_out_at__isnull=True).update(
+                    location_state='STOPPED', location_reason='PAUSED', location_state_at=now_ts
+                )
+            if to_enable or to_disable:
+                AuditEvent.objects.create(
+                    actor=request.user,
+                    category='EMPLOYEE_LOCATION',
+                    description=(
+                        f"Admin {request.user.username} updated location tracking selection: "
+                        f"enabled {len(to_enable)}, disabled {len(to_disable)} "
+                        f"(total enabled: {len(next_enabled)})."
+                    ),
+                )
+                transaction.on_commit(notify_location_change)
+            return Response({
+                'enabled_count': len(next_enabled),
+                'enabled_added': len(to_enable),
+                'enabled_removed': len(to_disable),
+                'enabled_employee_ids': sorted(next_enabled),
+            })
+
+        raise serializers.ValidationError({'detail': 'Provide either employee + enabled or enabled_employee_ids.'})
 
 
 class HistoryFilter(serializers.Serializer):

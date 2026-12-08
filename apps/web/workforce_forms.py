@@ -27,13 +27,14 @@ class EmployeeForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'email', 'phone', 'designation', 'role', 'manager', 'is_active', 'services', 'can_act_as_caller', 'can_act_as_counselor', 'can_contact_via_message', 'shift_workflow_enabled', 'shift_geofence_enforced']
+        fields = ['first_name', 'last_name', 'email', 'phone', 'designation', 'role', 'manager', 'is_active', 'services', 'can_act_as_caller', 'can_act_as_counselor', 'can_contact_via_message', 'shift_workflow_enabled', 'shift_geofence_enforced', 'location_tracking_enabled']
         labels = {
             'can_act_as_caller': 'Additional Capability: Caller',
             'can_act_as_counselor': 'Additional Capability: Counselor',
             'can_contact_via_message': 'Counselor: Allow Contact via Message',
             'shift_workflow_enabled': 'Explicit Shift Workflow',
             'shift_geofence_enforced': 'Office Geofence Enforcement',
+            'location_tracking_enabled': 'Continuous GPS Location Tracking',
         }
         help_texts = {
             'can_act_as_caller': 'Grants access to the caller workspace, calling, leads, and follow-ups. Daily face verification is required.',
@@ -41,6 +42,7 @@ class EmployeeForm(forms.ModelForm):
             'can_contact_via_message': 'Approved by administrator to mark next-year/deferred leads as contacted via text/WhatsApp message without calling.',
             'shift_workflow_enabled': 'Requires employees to tap Start Shift after attendance check-in. Bypasses legacy automatic session creation and enforces 8-hour net work duration before ending shift. When disabled, the employee continues using the default legacy workflow.',
             'shift_geofence_enforced': 'Applies configured GPS/geofence rules (50m perimeter, <=25m accuracy, <=60s freshness) to Start Shift, Resume Work, and End Shift. Requires Explicit Shift Workflow to be enabled. Note: Office assignment and shift-policy activation are separate operations.',
+            'location_tracking_enabled': 'Enables continuous background GPS location tracking and route history in the Vaani mobile app while signed in. Leave unchecked for staff who do not require live location tracking.',
         }
 
     def __init__(self, *args, actor, **kwargs):
@@ -57,6 +59,7 @@ class EmployeeForm(forms.ModelForm):
             self.fields.pop('can_contact_via_message', None)
             self.fields.pop('shift_workflow_enabled', None)
             self.fields.pop('shift_geofence_enforced', None)
+            self.fields.pop('location_tracking_enabled', None)
         self.fields['manager'].queryset = User.objects.filter(role__in=['ADMIN', 'MANAGER', 'SUPER_ADMIN'], is_active=True).exclude(pk=self.instance.pk)
 
     def clean(self):

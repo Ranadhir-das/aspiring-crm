@@ -23,8 +23,8 @@ from apps.accounts.location_consumer import EmployeeLocationConsumer
 class EmployeeLocationTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.employee = User.objects.create_user('location-employee', role='EMPLOYEE')
-        self.other = User.objects.create_user('location-other', role='CALLER')
+        self.employee = User.objects.create_user('location-employee', role='EMPLOYEE', location_tracking_enabled=True)
+        self.other = User.objects.create_user('location-other', role='CALLER', location_tracking_enabled=True)
         self.admin = User.objects.create_user('location-admin', role='ADMIN')
         self.session = self.session_for(self.employee)
         self.other_session = self.session_for(self.other)
@@ -362,6 +362,103 @@ class EmployeeLocationTests(TestCase):
         response=client.get('/employee-locations/')
         self.assertEqual(response['Referrer-Policy'],'strict-origin-when-cross-origin')
         self.assertContains(response, 'location-play')
+        self.assertContains(response, 'location-manage-dialog')
+
+    def test_disabled_employee_rejected_from_uploading_points_and_status_reports_disabled(self):
+        unselected = User.objects.create_user('unselected-emp', role='CALLER')
+        self.assertFalse(unselected.location_tracking_enabled)
+        sess = self.session_for(unselected)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=unselected).key}')
+
+        status_res = client.get('/api/v1/mobile/location/status/')
+        self.assertEqual(status_res.status_code, 200)
+        self.assertFalse(status_res.data['location_tracking_enabled'])
+        self.assertFalse(status_res.data['active'])
+        self.assertEqual(status_res.data['location_state'], 'STOPPED')
+
+        # Old or misbehaving APK attempting to upload points or mark ACTIVE is rejected with 403
+        upload_res = client.post(
+            '/api/v1/mobile/location/',
+            {'session_id': str(sess.pk), 'points': [self.point()]},
+            format='json',
+        )
+        self.assertEqual(upload_res.status_code, 403)
+        self.assertFalse(EmployeeLocationPoint.objects.filter(employee=unselected).exists())
+
+        active_res = client.post(
+            '/api/v1/mobile/location/status/',
+            {'session_id': str(sess.pk), 'state': 'ACTIVE'},
+            format='json',
+        )
+        self.assertEqual(active_res.status_code, 403)
+
+        # Clean STOPPED report still succeeds
+        stop_res = client.post(
+            '/api/v1/mobile/location/status/',
+            {'session_id': str(sess.pk), 'state': 'STOPPED', 'reason': 'PAUSED'},
+            format='json',
+        )
+        self.assertEqual(stop_res.status_code, 200)
+
+    def test_admin_settings_endpoint_toggles_and_filters_tracked_employees(self):
+        from apps.web.models import AuditEvent
+        # Non-admin denied
+        mgr = self.admin_client('MANAGER')
+        self.assertEqual(mgr.get('/api/v1/admin/employee-locations/settings/').status_code, 403)
+        self.assertEqual(
+            mgr.post('/api/v1/admin/employee-locations/settings/', {'employee': self.employee.pk, 'enabled': False}, format='json').status_code,
+            403,
+        )
+
+        admin = self.admin_client()
+        inactive_emp = User.objects.create_user('inactive-loc-emp', role='CALLER', is_active=False, location_tracking_enabled=True)
+
+        # GET settings lists only active employees
+        get_res = admin.get('/api/v1/admin/employee-locations/settings/')
+        self.assertEqual(get_res.status_code, 200)
+        listed_ids = {r['employee'] for r in get_res.data['results']}
+        self.assertIn(self.employee.pk, listed_ids)
+        self.assertNotIn(inactive_emp.pk, listed_ids)
+
+        # Single toggle off disables employee & marks active session STOPPED
+        CallerSession.objects.filter(pk=self.session.pk).update(location_state='ACTIVE')
+        toggle_res = admin.post(
+            '/api/v1/admin/employee-locations/settings/',
+            {'employee': self.employee.pk, 'enabled': False},
+            format='json',
+        )
+        self.assertEqual(toggle_res.status_code, 200)
+        self.employee.refresh_from_db()
+        self.session.refresh_from_db()
+        self.assertFalse(self.employee.location_tracking_enabled)
+        self.assertEqual(self.session.location_state, 'STOPPED')
+        self.assertTrue(AuditEvent.objects.filter(category='EMPLOYEE_LOCATION').exists())
+
+        # Bulk selection selects ONLY self.employee
+        bulk_res = admin.post(
+            '/api/v1/admin/employee-locations/settings/',
+            {'enabled_employee_ids': [self.employee.pk]},
+            format='json',
+        )
+        self.assertEqual(bulk_res.status_code, 200)
+        self.assertEqual(bulk_res.data['enabled_count'], 1)
+        self.employee.refresh_from_db()
+        self.other.refresh_from_db()
+        self.assertTrue(self.employee.location_tracking_enabled)
+        self.assertFalse(self.other.location_tracking_enabled)
+
+        # Live API enabled=1 returns ONLY self.employee (and excludes inactive_emp)
+        live_enabled = admin.get('/api/v1/admin/employee-locations/live/', {'enabled': '1'})
+        self.assertEqual(live_enabled.status_code, 200)
+        self.assertEqual([r['employee'] for r in live_enabled.data['results']], [self.employee.pk])
+
+        # Live API role filter & login_coords exposure
+        CallerSession.objects.filter(pk=self.session.pk).update(latitude=22.57, longitude=88.36)
+        live_role = admin.get('/api/v1/admin/employee-locations/live/', {'role': 'EMPLOYEE', 'enabled': '1'})
+        self.assertEqual(len(live_role.data['results']), 1)
+        self.assertEqual(live_role.data['results'][0]['login_latitude'], 22.57)
+        self.assertEqual(live_role.data['results'][0]['login_longitude'], 88.36)
 
 
 

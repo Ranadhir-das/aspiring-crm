@@ -74,6 +74,7 @@ def user_data(user):
         'can_contact_via_message': getattr(user, 'can_contact_via_message', False),
         'shift_workflow_enabled': getattr(user, 'shift_workflow_enabled', False),
         'shift_geofence_enforced': getattr(user, 'shift_geofence_enforced', False),
+        'location_tracking_enabled': getattr(user, 'location_tracking_enabled', False),
     }
     try:
         from apps.accounts import capabilities

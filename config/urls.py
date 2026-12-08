@@ -2,7 +2,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
-from apps.accounts.api.location import LiveEmployeeLocations, EmployeeLocationHistory
+from apps.accounts.api.location import (
+    EmployeeLocationHistory,
+    EmployeeLocationTrackingSettingsView,
+    LiveEmployeeLocations,
+)
 from apps.accounts.api.webview_bridge import webview_sso_bridge
 from apps.web import error_views
 
@@ -11,6 +15,7 @@ urlpatterns = [
     path('errors/<int:code>/', error_views.error_preview_view, name='error-preview'),
     path('api/v1/admin/employee-locations/live/', LiveEmployeeLocations.as_view(), name='employee-locations-live'),
     path('api/v1/admin/employee-locations/history/', EmployeeLocationHistory.as_view(), name='employee-locations-history'),
+    path('api/v1/admin/employee-locations/settings/', EmployeeLocationTrackingSettingsView.as_view(), name='employee-locations-settings'),
     path('api/v1/public/', include('apps.leads.api.public_urls')),
     path('api/v1/points/', include('apps.performance.urls')),
     path('', include('apps.messaging.urls')),

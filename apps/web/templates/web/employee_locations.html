@@ -1,24 +1,349 @@
 {% extends 'web/base.html' %}
 {% load static %}
-{% block title %}Employee Location Tracking{% endblock %}
+{% block title %}Employee Location Tracking · Vaani CRM{% endblock %}
 {% block breadcrumb %}Employee Location Tracking{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'web/vendor/leaflet/leaflet.css' %}">
-<link rel="stylesheet" href="{% static 'web/employee-locations.css' %}">
-<div class="page-heading"><div><div class="eyebrow">FIELD WORK</div><h1>Employee Location Tracking<span class="accent">.</span></h1><p>Last observed positions and recorded routes. Location availability and connection freshness are shown separately.</p></div></div>
-<div id="employee-location-workspace" data-live-url="{% url 'employee-locations-live' %}" data-history-url="{% url 'employee-locations-history' %}">
-  <p id="location-page-status" class="notice" role="status">Loading employee locations...</p>
-  <div class="location-workspace-grid spaced">
-    <section class="panel"><div class="panel-heading"><h2>Employees</h2></div><div class="location-filters"><label>Search employees<input id="location-search" type="search" placeholder="Name or username"></label><label>Reported tracking state<select id="location-tracking"><option value="">All states</option><option value="ACTIVE">Collecting</option><option value="UNAVAILABLE">Unavailable</option><option value="STOPPED">Stopped</option><option value="UNKNOWN">Unknown</option></select></label><label>Position freshness<select id="location-status-filter"><option value="">All positions</option><option value="LIVE">Live</option><option value="RECENT">Recent</option><option value="STALE">Stale / previous session</option><option value="OFFLINE">Offline / no observations</option></select></label><button id="location-refresh" type="button" class="button">Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Employee</th><th>Status</th><th>Last seen</th></tr></thead><tbody id="location-employees"></tbody></table></div><div class="actions padded"><button id="location-prev" class="button" type="button">Previous</button><span id="location-page-number"></span><button id="location-next" class="button" type="button">Next</button></div></section>
-    <section class="panel form-panel"><h2 id="location-selected">Select an employee</h2><p id="location-detail" class="muted"></p><a id="location-activity" class="text-link" hidden>View employee work activity</a><div class="actions spaced"><button id="location-live" class="button" type="button" aria-pressed="true">Live view</button><button id="location-history" class="button" type="button" aria-pressed="false">History</button><span id="location-connection" role="status"></span></div><p id="location-map-status" role="status"></p><div id="employee-location-map" class="spaced" aria-label="Employee locations and route map"></div>
-      <form id="location-route-form" class="filters spaced"><label for="location-date">Route date</label><input id="location-date" type="date" value="{{ today|date:'Y-m-d' }}" required><label>From (optional)<input id="location-time-from" type="time"></label><label>To (optional)<input id="location-time-to" type="time"></label><button class="button primary" type="submit">View recorded path</button><span id="location-timezone"></span></form>
-      <p id="location-route-status" role="status"></p><button id="location-route-more" type="button" class="button spaced" hidden>Load more route points</button>
-      <div class="location-playback spaced"><button id="location-play" class="button" type="button" disabled>Play</button><label>Playback speed<select id="location-speed"><option value="1">1x</option><option value="10">10x</option><option value="60" selected>60x</option><option value="300">300x</option></select></label><label class="location-scrubber">Recorded point<input id="location-scrub" type="range" min="0" max="0" value="0" disabled></label></div><p id="location-playback-detail" role="status"></p><p id="location-distance"></p><p class="muted spaced">Purple: recorded GPS segments, not road-matched routes. Green: start. Red: end. Blue: playback point. Gaps, separate sessions, poor accuracy, mock locations and implausible jumps are not connected. Distance excludes these missing intervals; GPS uncertainty remains. History is retained for 90 days.</p>
+<link rel="stylesheet" href="{% static 'web/employee-locations.css' %}?v=2">
+
+<div
+  id="employee-location-workspace"
+  class="loc-page"
+  data-live-url="{% url 'employee-locations-live' %}"
+  data-history-url="{% url 'employee-locations-history' %}"
+  data-settings-url="{% url 'employee-locations-settings' %}"
+  data-initial-enabled-count="{{ tracking_enabled_count }}"
+  data-total-active="{{ total_active_employees }}"
+>
+  <!-- Page Header -->
+  <header class="loc-header">
+    <div>
+      <div class="eyebrow">FIELD WORK &amp; GPS TELEMETRY</div>
+      <h1>Employee Location Tracking<span class="accent">.</span></h1>
+      <p>Live GPS positions for selected employees, full-day recorded route history, and per-employee tracking controls.</p>
+    </div>
+    <div class="loc-header-actions">
+      <span id="location-connection" class="loc-conn-pill" role="status">Connecting…</span>
+      <button id="location-manage-btn" type="button" class="button primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <polyline points="16 11 18 13 22 9"></polyline>
+        </svg>
+        Select Tracked Employees
+        <span id="loc-header-enabled-badge" class="loc-badge-count">{{ tracking_enabled_count }}</span>
+      </button>
+      <button id="location-refresh" type="button" class="button">Refresh</button>
+    </div>
+  </header>
+
+  <!-- KPI Summary Strip -->
+  <section class="loc-kpis-grid" aria-label="Location tracking summary">
+    <button type="button" class="loc-kpi-card kpi-enabled" id="kpi-card-enabled" title="Click to choose tracked employees">
+      <div class="loc-kpi-top">
+        <span>Selected for Tracking</span>
+        <span class="loc-kpi-chip">Manage ↗</span>
+      </div>
+      <div class="loc-kpi-value" id="kpi-enabled-val">{{ tracking_enabled_count }} / {{ total_active_employees }}</div>
+      <div class="loc-kpi-meta">Only selected employees share continuous GPS</div>
+    </button>
+
+    <div class="loc-kpi-card kpi-live">
+      <div class="loc-kpi-top">
+        <span>Live &amp; Active GPS</span>
+        <span class="loc-kpi-dot dot-live" aria-hidden="true"></span>
+      </div>
+      <div class="loc-kpi-value" id="kpi-live-val">—</div>
+      <div class="loc-kpi-meta" id="kpi-live-meta">Positions reported in last 5 min</div>
+    </div>
+
+    <div class="loc-kpi-card kpi-warn">
+      <div class="loc-kpi-top">
+        <span>GPS / Permission Alerts</span>
+        <span class="loc-kpi-dot dot-warn" aria-hidden="true"></span>
+      </div>
+      <div class="loc-kpi-value" id="kpi-issues-val">—</div>
+      <div class="loc-kpi-meta">Permission denied or GPS off on phone</div>
+    </div>
+
+    <div class="loc-kpi-card kpi-offline">
+      <div class="loc-kpi-top">
+        <span>Stale / Offline</span>
+        <span class="loc-kpi-dot dot-offline" aria-hidden="true"></span>
+      </div>
+      <div class="loc-kpi-value" id="kpi-offline-val">—</div>
+      <div class="loc-kpi-meta" id="kpi-offline-meta">Older than 5 min or signed out</div>
+    </div>
+  </section>
+
+  <!-- Guided Banner when 0 employees are enabled -->
+  <div id="location-setup-banner" class="loc-setup-banner" {% if tracking_enabled_count > 0 %}hidden{% endif %}>
+    <div class="loc-setup-banner-text">
+      <strong>No employees are currently selected for live GPS tracking.</strong>
+      <span>Choose which field or office employees should be tracked continuously — historical routes for all staff remain viewable anytime.</span>
+    </div>
+    <button type="button" class="button primary small" id="location-setup-banner-btn">Select Employees Now</button>
+  </div>
+
+  <!-- Live status bar -->
+  <p id="location-page-status" class="loc-status-bar" role="status">Loading employee locations…</p>
+
+  <!-- Main 2-Column Responsive Workspace -->
+  <div class="location-workspace-grid">
+    <!-- Left Panel: Employee Directory -->
+    <section class="loc-card loc-sidebar-card" aria-label="Employees directory">
+      <div class="loc-sidebar-head">
+        <h2>Employees <span id="location-list-total" class="loc-muted-count"></span></h2>
+        <div class="loc-scope-tabs" role="tablist" aria-label="Tracking scope">
+          <button id="scope-tracked" type="button" class="loc-scope-tab" role="tab" aria-selected="false" data-scope="tracked">Tracked Only</button>
+          <button id="scope-all" type="button" class="loc-scope-tab" role="tab" aria-selected="true" data-scope="all">All Staff</button>
+        </div>
+      </div>
+
+      <div class="location-filters">
+        <div class="loc-field loc-field-full">
+          <label for="location-search">Search employee</label>
+          <input id="location-search" type="search" placeholder="Name, username, or designation…">
+        </div>
+        <div class="loc-filter-row">
+          <div class="loc-field">
+            <label for="location-role">Role</label>
+            <select id="location-role">
+              <option value="">All roles</option>
+              {% for code, label in role_choices %}
+              <option value="{{ code }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="loc-field">
+            <label for="location-status-filter">Freshness</label>
+            <select id="location-status-filter">
+              <option value="">All positions</option>
+              <option value="LIVE">Live (&lt;30s)</option>
+              <option value="RECENT">Recent (30s–5m)</option>
+              <option value="STALE">Stale (5–15m / prev)</option>
+              <option value="OFFLINE">Offline / No GPS</option>
+            </select>
+          </div>
+          <div class="loc-field">
+            <label for="location-tracking">Device State</label>
+            <select id="location-tracking">
+              <option value="">All states</option>
+              <option value="ACTIVE">Collecting</option>
+              <option value="UNAVAILABLE">GPS / Perm Issue</option>
+              <option value="STOPPED">Stopped</option>
+              <option value="UNKNOWN">Unknown</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="loc-table-region" tabindex="0" role="region" aria-label="Employee location list">
+        <table class="loc-emp-table">
+          <thead>
+            <tr>
+              <th scope="col">Employee</th>
+              <th scope="col">Status</th>
+              <th scope="col">Last GPS</th>
+            </tr>
+          </thead>
+          <tbody id="location-employees"></tbody>
+        </table>
+      </div>
+
+      <div class="loc-sidebar-foot">
+        <button id="location-prev" class="button small" type="button" disabled>← Prev</button>
+        <span id="location-page-number" class="loc-page-num">Page 1</span>
+        <button id="location-next" class="button small" type="button" disabled>Next →</button>
+      </div>
+    </section>
+
+    <!-- Right Panel: Map, Selected Employee & History -->
+    <section class="loc-card loc-map-card" aria-label="Map and route inspection">
+      <!-- Selected Employee Command Header -->
+      <div class="loc-selected-head">
+        <div class="loc-selected-identity">
+          <div class="loc-selected-title-row">
+            <h2 id="location-selected">All Tracked Employees</h2>
+            <span id="location-selected-badge" class="loc-status-pill" hidden></span>
+          </div>
+          <div id="location-selected-meta" class="loc-selected-sub">
+            Click any employee on the left or tap a map marker to inspect live GPS, toggle tracking, or replay their daily route.
+          </div>
+        </div>
+
+        <div class="loc-selected-controls">
+          <label id="location-emp-toggle-wrap" class="loc-switch-chip" hidden>
+            <input id="location-emp-toggle" type="checkbox" switch>
+            <span id="location-emp-toggle-text">GPS Tracking</span>
+          </label>
+          <a id="location-gmaps" class="button small" target="_blank" rel="noopener noreferrer" hidden>Google Maps ↗</a>
+          <a id="location-attendance" class="button small" hidden>Attendance ↗</a>
+          <a id="location-activity" class="button small" hidden>Activity ↗</a>
+        </div>
+      </div>
+
+      <!-- Mode Switcher & Quick Controls -->
+      <div class="loc-mode-toolbar">
+        <div class="loc-mode-group" role="group" aria-label="View mode">
+          <button id="location-live" class="loc-mode-btn" type="button" aria-pressed="true">Live Map</button>
+          <button id="location-history" class="loc-mode-btn" type="button" aria-pressed="false">Location History</button>
+        </div>
+        <div class="loc-mode-right">
+          <button id="location-view-today-route" type="button" class="button small secondary" hidden>Today's Route →</button>
+          <button id="location-fit-bounds" type="button" class="button small">Fit Map</button>
+        </div>
+      </div>
+
+      <!-- Structured Telemetry Chips (Selected Employee) -->
+      <div id="location-telemetry-strip" class="loc-telemetry-strip" hidden></div>
+      <p id="location-detail" class="loc-detail-note"></p>
+      <p id="location-map-status" class="loc-map-alert" role="status"></p>
+
+      <!-- Leaflet Map Container with Clean Empty/No-GPS Overlay -->
+      <div class="loc-map-wrap">
+        <div id="employee-location-map" aria-label="Employee locations and route map"></div>
+        <div id="location-map-overlay" class="loc-map-overlay" hidden>
+          <span id="location-map-overlay-text"></span>
+        </div>
+      </div>
+
+      <!-- History Route Controls -->
+      <div id="location-history-panel" class="loc-history-panel">
+        <div class="loc-history-quick-row">
+          <span class="loc-history-label">Route History:</span>
+          <div class="loc-date-presets" role="group" aria-label="Quick date presets">
+            <button type="button" class="loc-preset-btn" data-days-ago="0">Today</button>
+            <button type="button" class="loc-preset-btn" data-days-ago="1">Yesterday</button>
+            <button type="button" class="loc-preset-btn" data-days-ago="2">2 Days Ago</button>
+          </div>
+          <span id="location-timezone" class="loc-tz-hint"></span>
+        </div>
+
+        <form id="location-route-form" class="loc-route-form">
+          <div class="loc-field">
+            <label for="location-date">Route date</label>
+            <input id="location-date" type="date" value="{{ today|date:'Y-m-d' }}" required>
+          </div>
+          <div class="loc-field">
+            <label for="location-time-from">From (optional)</label>
+            <input id="location-time-from" type="time">
+          </div>
+          <div class="loc-field">
+            <label for="location-time-to">To (optional)</label>
+            <input id="location-time-to" type="time">
+          </div>
+          <div class="loc-route-form-actions">
+            <button class="button primary" type="submit">View Recorded Path</button>
+            <button id="location-export-csv" type="button" class="button" disabled>Export CSV</button>
+          </div>
+        </form>
+
+        <p id="location-route-status" class="loc-route-status" role="status"></p>
+        <button id="location-route-more" type="button" class="button small" hidden>Load more route points</button>
+
+        <!-- Playback Controls -->
+        <div class="location-playback">
+          <button id="location-play" class="button small primary" type="button" disabled>Play</button>
+          <div class="loc-field loc-speed-field">
+            <label for="location-speed">Speed</label>
+            <select id="location-speed">
+              <option value="1">1x</option>
+              <option value="10">10x</option>
+              <option value="60" selected>60x</option>
+              <option value="300">300x</option>
+            </select>
+          </div>
+          <label class="location-scrubber">
+            <span>Timeline Scrubber</span>
+            <input id="location-scrub" type="range" min="0" max="0" value="0" disabled>
+          </label>
+        </div>
+
+        <p id="location-playback-detail" class="loc-playback-detail" role="status"></p>
+        <p id="location-distance" class="loc-distance-summary"></p>
+
+        <!-- Clean Visual Map Legend -->
+        <div class="loc-legend">
+          <span><i class="loc-swatch" style="background:#10b981;"></i> Live (&lt;30s) / Start</span>
+          <span><i class="loc-swatch" style="background:#0ea5e9;"></i> Active (30s–5m) / Playback</span>
+          <span><i class="loc-swatch" style="background:#f59e0b;"></i> Stale (5–15m)</span>
+          <span><i class="loc-swatch" style="background:#64748b;"></i> Offline</span>
+          <span><i class="loc-swatch" style="background:#7c3aed;"></i> Recorded Path / Login Pin</span>
+          <span><i class="loc-swatch" style="background:#dc2626;"></i> Route End</span>
+          <span class="loc-legend-note">Gaps, poor GPS (&gt;150m), mock locations &amp; jumps are never falsely connected. Retained 90 days.</span>
+        </div>
+      </div>
     </section>
   </div>
-  <section class="panel spaced"><div class="panel-heading"><h2>Recorded route points</h2><span id="location-route-count"></span></div><div class="table-scroll"><table><thead><tr><th>Recorded at</th><th>Latitude</th><th>Longitude</th><th>Accuracy</th><th>Speed</th><th>Quality / segment</th><th>Playback</th></tr></thead><tbody id="location-route-points"></tbody></table></div></section>
+
+  <!-- Recorded Route Points Table -->
+  <section class="loc-card loc-points-card">
+    <div class="loc-points-head">
+      <h2 id="route-points-heading">Recorded Route Points <span id="location-route-count" class="loc-muted-count"></span></h2>
+    </div>
+    <div class="loc-table-region loc-points-region" tabindex="0" role="region" aria-labelledby="route-points-heading">
+      <table class="loc-points-table">
+        <thead>
+          <tr>
+            <th scope="col">Recorded At</th>
+            <th scope="col">Coordinates</th>
+            <th scope="col">Accuracy</th>
+            <th scope="col">Speed</th>
+            <th scope="col">Quality / Segment</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="location-route-points">
+          <tr>
+            <td colspan="6" class="loc-empty-cell">Select an employee and open Location History to inspect recorded GPS points.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Native Modal Dialog: Select Tracked Employees (Modern Web Guidance) -->
+  <dialog id="location-manage-dialog" class="loc-dialog" closedby="any" aria-labelledby="manage-dialog-title">
+    <div class="loc-dialog-head">
+      <div>
+        <h1 id="manage-dialog-title" class="loc-dialog-title">Select Employees for GPS Tracking</h1>
+        <p class="loc-dialog-sub">Only enabled employees will collect continuous background GPS on the Vaani mobile app. Historical routes remain preserved for everyone.</p>
+      </div>
+      <button type="button" class="loc-dialog-close" id="manage-dialog-close" aria-label="Close dialog">&times;</button>
+    </div>
+
+    <div class="loc-dialog-toolbar">
+      <input id="manage-search" type="search" placeholder="Search employees by name or username…" autofocus>
+      <select id="manage-role" aria-label="Filter by role">
+        <option value="">All roles</option>
+        {% for code, label in role_choices %}
+        <option value="{{ code }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="loc-dialog-bulk">
+        <button type="button" class="button small" id="manage-select-visible">Select Visible</button>
+        <button type="button" class="button small" id="manage-clear-visible">Clear Visible</button>
+      </div>
+    </div>
+
+    <div id="manage-status" class="loc-dialog-status" role="status"></div>
+
+    <div class="loc-dialog-list" id="manage-employee-list">
+      <div class="loc-empty-cell">Loading employees…</div>
+    </div>
+
+    <div class="loc-dialog-foot">
+      <span id="manage-selection-count" class="loc-dialog-count">0 employees selected</span>
+      <div class="loc-dialog-actions">
+        <button type="button" class="button" id="manage-cancel-btn">Cancel</button>
+        <button type="button" class="button primary" id="manage-save-btn">Save Selection</button>
+      </div>
+    </div>
+  </dialog>
 </div>
+
 {{ map_config|json_script:'employee-map-config' }}
 <script src="{% static 'web/vendor/leaflet/leaflet.js' %}" defer></script>
-<script src="{% static 'web/employee-locations.js' %}" defer></script>
+<script src="{% static 'web/employee-locations.js' %}?v=2" defer></script>
 {% endblock %}

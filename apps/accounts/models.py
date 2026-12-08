@@ -100,6 +100,12 @@ class User(AbstractUser):
         help_text="Approved by administrator for Windows desktop PC activity tracking.",
     )
 
+    location_tracking_enabled = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Approved by administrator for continuous GPS location tracking via the Vaani mobile app.",
+    )
+
     manager = models.ForeignKey(
         "self",
         on_delete=models.SET_NULL,
