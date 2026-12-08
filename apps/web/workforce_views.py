@@ -369,6 +369,7 @@ def leave_action(request, pk):
 @workspace(employee=True)
 def attendance(request):
     from .attendance_services import (
+        ATTENDANCE_SOURCE_CHOICES,
         ATTENDANCE_STATUS_CHOICES,
         PAYROLL_MATRIX_CODES,
         build_payroll_attendance_report,
@@ -508,11 +509,17 @@ def attendance(request):
         else:
             branch_id = branch_param
 
-    # 4. Status filter validation
+    # 4. Status & Source filter validation
     status_filter = request.GET.get('status', '').strip().upper()
     valid_status_codes = {c[0] for c in ATTENDANCE_STATUS_CHOICES} | {"ACTIVE", "ON_LEAVE"}
     if status_filter and status_filter not in valid_status_codes:
         messages.warning(request, f"Unknown attendance status filter '{status_filter}'.")
+
+    source_filter = request.GET.get('source', '').strip().upper()
+    valid_source_codes = {c[0] for c in ATTENDANCE_SOURCE_CHOICES}
+    if source_filter and source_filter not in valid_source_codes:
+        messages.warning(request, f"Unknown attendance source filter '{source_filter}'.")
+        source_filter = ""
 
     # 5. Free-text search filter
     search_q = request.GET.get('q', '').strip()
@@ -532,6 +539,7 @@ def attendance(request):
             branch_id=branch_id,
             q=search_q if search_q else None,
             only_needs_review=only_needs_review,
+            source_filter=source_filter if source_filter else None,
         )
         fname_base = (
             f"attendance_payroll_{payroll_export_report.month_key}"
@@ -558,6 +566,7 @@ def attendance(request):
             branch_id=branch_id,
             q=search_q if search_q else None,
             only_needs_review=only_needs_review,
+            source_filter=source_filter if source_filter else None,
         )
         records = payroll_report.daily_records
     else:
@@ -569,6 +578,7 @@ def attendance(request):
             branch_id=branch_id,
             status_filter=status_filter if status_filter else None,
             q=search_q if search_q else None,
+            source_filter=source_filter if source_filter else None,
         )
 
         # Daily/Range exports preserve exact Attendance Records format
@@ -586,6 +596,7 @@ def attendance(request):
                 target_date=start_date,
                 branch_id=valid_branch_id,
                 employee_id=employee_id if employee_id and employee_id > 0 else None,
+                source_filter=source_filter if source_filter else None,
             )
         else:
             monthly_totals = get_monthly_totals_from_records(records)
@@ -656,6 +667,10 @@ def attendance(request):
     filter_params = filter_params_dict.urlencode()
     export_query_string = filter_params
 
+    source_base_dict = filter_params_dict.copy()
+    source_base_dict.pop('source', None)
+    source_base_qs = source_base_dict.urlencode()
+
     payroll_qs_dict = request.GET.copy()
     payroll_qs_dict.pop('page', None)
     payroll_qs_dict.pop('export', None)
@@ -702,6 +717,9 @@ def attendance(request):
         selected_branch_id=str(valid_branch_id) if valid_branch_id else "",
         selected_status=status_filter,
         status_choices=ATTENDANCE_STATUS_CHOICES,
+        selected_source=source_filter,
+        source_choices=ATTENDANCE_SOURCE_CHOICES,
+        source_base_qs=source_base_qs,
         payroll_matrix_codes=PAYROLL_MATRIX_CODES,
         all_branches=all_branches,
         all_employees=all_employees,
@@ -720,6 +738,7 @@ def attendance(request):
 @workspace(employee=True)
 def employee_attendance_history(request, user_id):
     from .attendance_services import (
+        ATTENDANCE_SOURCE_CHOICES,
         ATTENDANCE_STATUS_CHOICES,
         build_payroll_attendance_report,
         get_attendance_records,
@@ -740,6 +759,10 @@ def employee_attendance_history(request, user_id):
     date_from_str = request.GET.get('date_from', '').strip()
     date_to_str = request.GET.get('date_to', '').strip()
     status_filter = request.GET.get('status', '').strip().upper()
+    source_filter = request.GET.get('source', '').strip().upper()
+    valid_source_codes = {c[0] for c in ATTENDANCE_SOURCE_CHOICES}
+    if source_filter and source_filter not in valid_source_codes:
+        source_filter = ""
     export_format = request.GET.get('export', '').strip().lower()
 
     this_month_key = today.strftime('%Y-%m')
@@ -778,6 +801,7 @@ def employee_attendance_history(request, user_id):
         end_date=end_date,
         employee_id=target_employee.pk,
         status_filter=status_filter if status_filter else None,
+        source_filter=source_filter if source_filter else None,
     )
 
     if export_format == 'payroll_xlsx':
@@ -806,10 +830,16 @@ def employee_attendance_history(request, user_id):
     history_params['date_to'] = end_date.strftime('%Y-%m-%d')
     if status_filter:
         history_params['status'] = status_filter
+    if source_filter:
+        history_params['source'] = source_filter
     export_query_string = history_params.urlencode()
 
     is_admin_or_manager = (request.user.role in MANAGEMENT or getattr(request.user, 'is_superuser', False))
     is_own_history = (request.user.pk == target_employee.pk)
+    has_pc_tracking = bool(
+        (employee_payroll_row and employee_payroll_row.has_pc_attendance)
+        or getattr(target_employee, 'desktop_tracking_enabled', False)
+    )
 
     return page(
         request,
@@ -830,6 +860,9 @@ def employee_attendance_history(request, user_id):
         prev_month_key=prev_month_key,
         selected_status=status_filter,
         status_choices=ATTENDANCE_STATUS_CHOICES,
+        selected_source=source_filter,
+        source_choices=ATTENDANCE_SOURCE_CHOICES,
+        has_pc_tracking=has_pc_tracking,
         export_query_string=export_query_string,
         is_admin_or_manager=is_admin_or_manager,
         is_own_history=is_own_history,

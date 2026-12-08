@@ -427,10 +427,15 @@ ATTENDANCE_EXPORT_COLUMNS = [
     ("Attendance Status", "status"),
     ("Exception / Correction", "exception"),
     ("Notes", "notes"),
+    ("Attendance Source", "attendance_source"),
 ]
 
 
 def attendance_record_to_row(rec):
+    src_val = getattr(rec, "attendance_source_label", "—") or "—"
+    pc_dev = getattr(rec, "pc_device_name", "") or ""
+    if pc_dev and getattr(rec, "attendance_source", "") in {"PC", "BOTH"}:
+        src_val = f"{src_val} ({pc_dev})"
     return [
         rec.employee_id,
         sanitize_cell(rec.employee_name),
@@ -447,6 +452,7 @@ def attendance_record_to_row(rec):
         sanitize_cell(rec.status_label),
         sanitize_cell(rec.exception_status or "-"),
         sanitize_cell(rec.notes or "-"),
+        sanitize_cell(src_val),
     ]
 
 
@@ -562,6 +568,7 @@ def _populate_attendance_records_sheet(ws, records):
         "",
         "Net Total:",
         round(total_net_hours, 2),
+        "",
         "",
         "",
         "",
@@ -684,10 +691,13 @@ def export_payroll_attendance_csv(report, filename=None):
     output = io.StringIO()
     output.write("\ufeff")
     writer = csv.writer(output)
-    writer.writerow(PAYROLL_SUMMARY_HEADERS + ["Review Note"])
+    writer.writerow(PAYROLL_SUMMARY_HEADERS + ["Review Note", "Attendance Source"])
 
     for row in report.rows:
-        writer.writerow(_payroll_row_to_values(row) + [sanitize_cell(row.review_note)])
+        src_label = getattr(row, "primary_source_label", "—")
+        src_summary = getattr(row, "source_summary_display", "—")
+        src_cell = f"{src_label} ({src_summary})" if src_summary and src_summary != "—" else src_label
+        writer.writerow(_payroll_row_to_values(row) + [sanitize_cell(row.review_note), sanitize_cell(src_cell)])
 
     response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
@@ -771,6 +781,7 @@ def export_payroll_attendance_excel(report, filename=None):
     summary_headers = PAYROLL_SUMMARY_HEADERS + [
         "Base Salary (Enter)",
         "Est. Net Pay",
+        "Attendance Source",
     ]
     total_cols = len(summary_headers)
     last_col_letter = get_column_letter(total_cols)
@@ -815,9 +826,12 @@ def export_payroll_attendance_excel(report, filename=None):
     cur_row = first_data_row
     for row in report.rows:
         vals = _payroll_row_to_values(row)
-        # Col 21 (U): Optional manual base salary input; Col 22 (V): Live pro-rated salary formula
+        # Col 21 (U): Optional manual base salary input; Col 22 (V): Live pro-rated salary formula; Col 23 (W): Attendance Source
         est_formula = f'=IF(ISNUMBER(U{cur_row}),IF(F{cur_row}>0,ROUND(U{cur_row}*Q{cur_row}/F{cur_row},2),0),"")'
-        full_vals = vals + [None, est_formula]
+        src_label = getattr(row, "primary_source_label", "—")
+        src_summary = getattr(row, "source_summary_display", "—")
+        src_cell = f"{src_label} ({src_summary})" if src_summary and src_summary != "—" else src_label
+        full_vals = vals + [None, est_formula, sanitize_cell(src_cell)]
 
         is_zebra = ((cur_row - first_data_row) % 2 == 1)
         ws_sum.row_dimensions[cur_row].height = 22
@@ -876,6 +890,8 @@ def export_payroll_attendance_excel(report, filename=None):
                 cell.fill = est_pay_fill
                 cell.font = payable_font
                 cell.number_format = "#,##0.00"
+            elif c_idx == 23:
+                cell.alignment = Alignment(horizontal="center", vertical="center")
 
         cur_row += 1
 
@@ -932,7 +948,7 @@ def export_payroll_attendance_excel(report, filename=None):
         6: 11, 7: 12, 8: 10, 9: 13, 10: 11,
         11: 11, 12: 10, 13: 12, 14: 12, 15: 12,
         16: 12, 17: 13, 18: 14, 19: 14, 20: 16,
-        21: 17, 22: 16,
+        21: 17, 22: 16, 23: 24,
     }
     for c_idx, width in col_widths.items():
         ws_sum.column_dimensions[get_column_letter(c_idx)].width = width

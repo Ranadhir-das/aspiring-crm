@@ -1,207 +1,298 @@
 {% extends 'web/base.html' %}
-{% load web_tags %}
+{% load web_tags static %}
 {% block title %}PC Work Tracking · Vaani CRM{% endblock %}
 {% block breadcrumb %}PC Work Tracking{% endblock %}
 
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>PC Work Tracking<span class="accent">.</span></h1>
-    <p>Workstation activity tracking, idle duration, and shift coverage telemetry.</p>
+<link rel="stylesheet" href="{% static 'web/pc-tracking.css' %}?v=1">
+
+<div class="pc-page">
+  <!-- Header -->
+  <div class="pc-header">
+    <div>
+      <div class="eyebrow">WORKSTATION TELEMETRY &amp; PC ATTENDANCE</div>
+      <h1>PC Work Tracking<span class="accent">.</span></h1>
+      <p>Live workstation presence, PC Desktop Tracker attendance, shift coverage, and idle/break telemetry for {{ target_date|date:'d M Y' }}.</p>
+    </div>
+    <div class="pc-header-actions">
+      <a class="button" href="{% url 'web:attendance' %}?view=daily&date={{ target_date|date:'Y-m-d' }}&source=PC" title="Open Attendance Management filtered to PC Desktop Tracker">
+        PC Attendance Sheet ↗
+      </a>
+      {% if can_manage %}
+      <a class="button" href="{% url 'web:pc-tracking-report-daily' %}?date={{ target_date|date:'Y-m-d' }}">
+        Reports &amp; Exports
+      </a>
+      {% endif %}
+      <a class="button secondary" href="{% url 'web:app-download' %}" title="Download Vaani Desktop Tracker installer">
+        Download Tracker
+      </a>
+      <a class="button" href="{% url 'web:pc-tracking-dashboard' %}">Reset</a>
+    </div>
   </div>
-  <div class="actions">
-    {% if can_manage %}
-    <a class="button" href="{% url 'web:pc-tracking-report-daily' %}">
-      <span>📊</span> Work Tracking Reports
-    </a>
+
+  <!-- Transparency & Dignity Notice -->
+  <div class="notice-transparency" style="margin-bottom:0;">
+    <span style="font-size:18px;line-height:1.2;" aria-hidden="true">🛡️</span>
+    <div>
+      <strong>Transparency Notice</strong>
+      {{ disclaimer }}
+    </div>
+  </div>
+
+  <!-- KPI Summary Strip -->
+  <section class="pc-kpis-grid" aria-label="PC tracking summary metrics">
+    {% for metric in metrics %}
+    <div class="pc-kpi-card {{ metric.tone|default:'' }}">
+      <div class="pc-kpi-label">{{ metric.label }}</div>
+      <div class="pc-kpi-value" style="color:{{ metric.badge_color }};">{{ metric.value }}</div>
+      {% if metric.hint %}
+      <div class="pc-kpi-hint">{{ metric.hint }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  <!-- Quick Pills + Filter Controls -->
+  <section class="pc-filter-card">
+    <div class="pc-quick-pills" role="group" aria-label="Quick PC tracking views">
+      <a class="pc-quick-pill {% if not selected_source and not selected_state %}active{% endif %}"
+         href="?{{ quick_filter_base_qs }}">
+        All Tracked
+        <span class="pc-pill-count">{{ total_count }}</span>
+      </a>
+      <a class="pc-quick-pill pill-pc {% if selected_source == 'PC' %}active{% endif %}"
+         href="?{{ quick_filter_base_qs }}&source=PC">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+        PC Desktop Attendance
+        <span class="pc-pill-count">{{ pc_attendance_total }}</span>
+      </a>
+      <a class="pc-quick-pill {% if selected_source == 'MOBILE' %}active{% endif %}"
+         href="?{{ quick_filter_base_qs }}&source=MOBILE">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+        Vaani Mobile APK
+        <span class="pc-pill-count">{{ mobile_attendance_total }}</span>
+      </a>
+      <a class="pc-quick-pill pill-active {% if selected_state == 'ACTIVE' %}active{% endif %}"
+         href="?{{ quick_filter_base_qs }}&tracking_state=ACTIVE">
+        Active on PC Now
+        <span class="pc-pill-count">{{ active_now_total }}</span>
+      </a>
+      {% if missing_checkout_total or selected_source == 'MISSING_CHECKOUT' %}
+      <a class="pc-quick-pill pill-danger {% if selected_source == 'MISSING_CHECKOUT' %}active{% endif %}"
+         href="?{{ quick_filter_base_qs }}&source=MISSING_CHECKOUT">
+        Missing Checkout
+        <span class="pc-pill-count">{{ missing_checkout_total }}</span>
+      </a>
+      {% endif %}
+    </div>
+
+    <form class="pc-filter-form" method="get">
+      <div class="pc-field">
+        <label for="id_date">Date</label>
+        {{ filters.date }}
+      </div>
+      {% if filters.employee.field.widget.input_type != 'hidden' %}
+      <div class="pc-field">
+        <label for="id_employee">Employee</label>
+        {{ filters.employee }}
+      </div>
+      {% else %}
+        {{ filters.employee }}
+      {% endif %}
+      <div class="pc-field">
+        <label for="id_department">Department</label>
+        {{ filters.department }}
+      </div>
+      <div class="pc-field">
+        <label for="id_source">Attendance Source</label>
+        {{ filters.source }}
+      </div>
+      <div class="pc-field">
+        <label for="id_tracking_state">PC State</label>
+        {{ filters.tracking_state }}
+      </div>
+      <div class="pc-field">
+        <label for="id_device">Workstation</label>
+        {{ filters.device }}
+      </div>
+      <div class="pc-filter-actions">
+        <button class="button primary" type="submit">Apply filters</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Workstation & Attendance Activity Table -->
+  <section class="pc-table-card">
+    <div class="pc-table-header">
+      <h2 id="pc-tracking-table-heading">
+        Workstation &amp; Shift Activity
+        <span class="pc-table-count">({{ total_count }} employee{{ total_count|pluralize }} · {{ target_date|date:'d M Y' }})</span>
+      </h2>
+    </div>
+
+    <div class="pc-table-region" tabindex="0" role="region" aria-labelledby="pc-tracking-table-heading">
+      <table class="pc-data-table pc-dashboard-table">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Attendance &amp; Shift</th>
+            <th scope="col">Source</th>
+            <th scope="col">PC State</th>
+            <th scope="col">Workstation</th>
+            <th scope="col">Active / Idle</th>
+            <th scope="col">Break / Untracked</th>
+            <th scope="col">Coverage</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+          <tr class="{% if row.is_missing_checkout %}row-missing-out{% endif %}">
+            <th scope="row" class="pc-emp-cell">
+              <a class="pc-emp-link" href="{% url 'web:pc-tracking-employee-detail' row.employee_id %}?date={{ target_date|date:'Y-m-d' }}">
+                {{ row.employee_name }}
+              </a>
+              <div class="pc-subline">@{{ row.username }} · {{ row.department }}</div>
+            </th>
+
+            <td data-label="Attendance &amp; Shift">
+              <div>
+                {% if row.is_missing_checkout or row.attendance_state == 'MISSING_CHECKOUT' or row.attendance_state == 'AUTO_CLOSED' %}
+                  <span class="badge rose">Missing Checkout</span>
+                {% elif row.attendance_state == 'ACTIVE' %}
+                  <span class="badge mint">Active Shift</span>
+                {% elif row.attendance_state == 'PAUSED' %}
+                  <span class="badge amber">On Break</span>
+                {% elif row.attendance_state == 'COMPLETED' %}
+                  <span class="badge blue">Completed</span>
+                {% elif row.attendance_state == 'PRESENT' %}
+                  <span class="badge mint">Present</span>
+                {% elif row.attendance_state == 'NOT_STARTED' %}
+                  <span class="badge slate">Not Started</span>
+                {% else %}
+                  <span class="badge slate">{{ row.attendance_state }}</span>
+                {% endif %}
+                {% if row.shift_start_dt %}
+                <div class="pc-subline">{{ row.shift_start_formatted }} – {{ row.shift_end_formatted }}</div>
+                {% endif %}
+              </div>
+            </td>
+
+            <td data-label="Source">
+              <span class="pc-source-pill {{ row.attendance_source_badge_class }}">
+                {% if row.attendance_source == 'PC' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                {% elif row.attendance_source == 'MOBILE' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                {% elif row.attendance_source == 'BOTH' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="14" height="11" rx="2"></rect><rect x="14" y="9" width="8" height="12" rx="1.5"></rect></svg>
+                {% endif %}
+                {{ row.attendance_source_label }}
+              </span>
+            </td>
+
+            <td data-label="PC State">
+              {% if row.tracking_state == 'ACTIVE' %}
+                <span class="badge mint"><span class="pc-live-dot pulse"></span>Active</span>
+              {% elif row.tracking_state == 'IDLE' %}
+                <span class="badge amber"><span class="pc-live-dot"></span>Idle</span>
+              {% elif row.tracking_state == 'LOCKED' %}
+                <span class="badge blue">Locked</span>
+              {% elif row.tracking_state == 'SLEEPING' %}
+                <span class="badge purple">Sleeping</span>
+              {% elif row.tracking_state == 'PAUSED' %}
+                <span class="badge orange">Shift Break</span>
+              {% elif row.tracking_state == 'OFFLINE' %}
+                <span class="badge rose">Offline</span>
+              {% elif row.tracking_state == 'COMPLETED' %}
+                <span class="badge slate">Completed</span>
+              {% elif row.tracking_state == 'NO_DEVICE' %}
+                <span class="badge slate">No Device</span>
+              {% else %}
+                <span class="badge slate">{{ row.tracking_state }}</span>
+              {% endif %}
+            </td>
+
+            <td data-label="Workstation">
+              {% if row.device %}
+                <div>
+                  <strong style="font-size:0.82rem;">{{ row.device.machine_name }}</strong>
+                  <div class="pc-subline">
+                    v{{ row.device.client_version|default:'1.0.0' }}
+                    {% if row.device_last_seen %} · {{ row.device_last_seen|date:'H:i, d M' }}{% endif %}
+                  </div>
+                </div>
+              {% else %}
+                <span class="pc-subline">Unpaired</span>
+              {% endif %}
+            </td>
+
+            <td data-label="Active / Idle">
+              <div class="pc-time-metric">
+                <span class="pc-time-active">{{ row.formatted_active }}</span>
+                <div class="pc-subline">Idle <span class="pc-time-idle">{{ row.formatted_idle }}</span></div>
+              </div>
+            </td>
+
+            <td data-label="Break / Untracked">
+              <div class="pc-time-metric">
+                <span class="pc-time-break">{{ row.formatted_break }}</span>
+                <div class="pc-subline">Untracked {{ row.formatted_untracked }}</div>
+              </div>
+            </td>
+
+            <td data-label="Coverage">
+              <div class="pc-coverage-cell">
+                <div>
+                  {% if row.tracking_coverage >= 80 %}
+                    <span class="badge mint">{{ row.tracking_coverage }}%</span>
+                  {% elif row.tracking_coverage >= 50 %}
+                    <span class="badge amber">{{ row.tracking_coverage }}%</span>
+                  {% else %}
+                    <span class="badge rose">{{ row.tracking_coverage }}%</span>
+                  {% endif %}
+                </div>
+                <div class="pc-coverage-bar" aria-hidden="true">
+                  <div class="pc-coverage-fill {% if row.tracking_coverage >= 80 %}high{% elif row.tracking_coverage >= 50 %}mid{% else %}low{% endif %}" style="width:{{ row.tracking_coverage }}%;"></div>
+                </div>
+              </div>
+            </td>
+
+            <td data-label="Actions">
+              <div class="pc-row-actions">
+                <a class="button small" href="{% url 'web:pc-tracking-employee-detail' row.employee_id %}?date={{ target_date|date:'Y-m-d' }}">
+                  Timeline →
+                </a>
+                <a class="button small secondary" href="{% url 'web:employee-attendance-history' row.employee_id %}?month={{ target_date|date:'Y-m' }}" title="View Attendance Sheet">
+                  Attendance ↗
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="9" class="empty" style="padding:32px 16px;text-align:center;">
+              No workstation tracking or attendance records matched your filter for {{ target_date|date:'d M Y' }}.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if records.has_other_pages %}
+    <div class="pc-pagination">
+      <span>Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
+      <div class="pc-row-actions">
+        {% if records.has_previous %}
+        <a class="button small" href="?{% if filter_qs %}{{ filter_qs }}&{% endif %}page={{ records.previous_page_number }}">← Previous</a>
+        {% endif %}
+        {% if records.has_next %}
+        <a class="button small" href="?{% if filter_qs %}{{ filter_qs }}&{% endif %}page={{ records.next_page_number }}">Next →</a>
+        {% endif %}
+      </div>
+    </div>
     {% endif %}
-    <a class="button" href="{% url 'web:pc-tracking-dashboard' %}">Reset filters</a>
-  </div>
+  </section>
 </div>
-
-<!-- Transparency & Dignity Notice -->
-<div class="notice-transparency">
-  <span style="font-size:18px;line-height:1.2;">🛡️</span>
-  <div>
-    <strong>Transparency Notice</strong>
-    {{ disclaimer }}
-  </div>
-</div>
-
-<section class="metrics">
-  {% for metric in metrics %}
-  <div class="metric">
-    <div class="metric-top">{{ metric.label }}</div>
-    <strong style="color:{{ metric.badge_color }};">{{ metric.value }}</strong>
-    {% if metric.hint %}
-    <span class="muted" style="font-size:11px;display:block;margin-top:4px;">{{ metric.hint }}</span>
-    {% endif %}
-  </div>
-  {% endfor %}
-</section>
-
-<section class="panel spaced">
-  <form class="filters" method="get">
-    <div class="field">
-      <label for="id_date">Date</label>
-      {{ filters.date }}
-    </div>
-    {% if filters.employee.field.widget.input_type != 'hidden' %}
-    <div class="field">
-      <label for="id_employee">Employee</label>
-      {{ filters.employee }}
-    </div>
-    {% else %}
-      {{ filters.employee }}
-    {% endif %}
-    <div class="field">
-      <label for="id_department">Department</label>
-      {{ filters.department }}
-    </div>
-    <div class="field">
-      <label for="id_tracking_state">PC State</label>
-      {{ filters.tracking_state }}
-    </div>
-    <div class="field">
-      <label for="id_device">Device</label>
-      {{ filters.device }}
-    </div>
-    <div class="field" style="align-self: flex-end;">
-      <button class="button primary" type="submit">Apply filters</button>
-    </div>
-  </form>
-
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Employee</th>
-          <th>Department</th>
-          <th>Attendance</th>
-          <th>PC State</th>
-          <th>Device</th>
-          <th>Last Seen</th>
-          <th>Active Time</th>
-          <th>Idle Time</th>
-          <th>Break Time</th>
-          <th>Untracked Time</th>
-          <th>Coverage</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in records %}
-        <tr>
-          <td>
-            <a href="{% url 'web:pc-tracking-employee-detail' row.employee_id %}?date={{ target_date|date:'Y-m-d' }}" style="font-weight:600;color:var(--text);">
-              {{ row.employee_name }}
-            </a>
-            <div class="muted" style="font-size:11px;">@{{ row.username }}</div>
-          </td>
-          <td>
-            <span class="badge slate">
-              {{ row.department }}
-            </span>
-          </td>
-          <td>
-            {% if row.attendance_state == 'ACTIVE' %}
-              <span class="badge mint">Active</span>
-            {% elif row.attendance_state == 'PAUSED' %}
-              <span class="badge amber">On Break</span>
-            {% elif row.attendance_state == 'COMPLETED' %}
-              <span class="badge blue">Completed</span>
-            {% elif row.attendance_state == 'PRESENT' %}
-              <span class="badge mint">Present</span>
-            {% else %}
-              <span class="badge slate">{{ row.attendance_state }}</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if row.tracking_state == 'ACTIVE' %}
-              <span class="badge mint">Active</span>
-            {% elif row.tracking_state == 'IDLE' %}
-              <span class="badge amber">Idle</span>
-            {% elif row.tracking_state == 'LOCKED' %}
-              <span class="badge blue">Locked</span>
-            {% elif row.tracking_state == 'SLEEPING' %}
-              <span class="badge purple">Sleeping</span>
-            {% elif row.tracking_state == 'PAUSED' %}
-              <span class="badge orange">Shift Break</span>
-            {% elif row.tracking_state == 'OFFLINE' %}
-              <span class="badge rose">Offline</span>
-            {% elif row.tracking_state == 'COMPLETED' %}
-              <span class="badge slate">Completed</span>
-            {% elif row.tracking_state == 'NO_DEVICE' %}
-              <span class="badge slate">No Device</span>
-            {% else %}
-              <span class="badge slate">{{ row.tracking_state }}</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if row.device %}
-              <div style="font-size:12px;font-weight:500;">{{ row.device.machine_name }}</div>
-              <div class="muted" style="font-size:10px;">{{ row.device.client_version|default:'v1.0.0' }}</div>
-            {% else %}
-              <span class="muted" style="font-size:12px;">—</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if row.device_last_seen %}
-              <span style="font-size:12px;">{{ row.device_last_seen|date:'H:i' }}</span>
-              <div class="muted" style="font-size:10px;">{{ row.device_last_seen|date:'d M' }}</div>
-            {% else %}
-              <span class="muted" style="font-size:12px;">—</span>
-            {% endif %}
-          </td>
-          <td>
-            <strong style="color:#10b981;font-size:12px;">{{ row.formatted_active }}</strong>
-          </td>
-          <td>
-            <span style="color:#f59e0b;font-size:12px;">{{ row.formatted_idle }}</span>
-          </td>
-          <td>
-            <span style="color:#fb923c;font-size:12px;">{{ row.formatted_break }}</span>
-          </td>
-          <td>
-            <span style="color:var(--muted);font-size:12px;">{{ row.formatted_untracked }}</span>
-          </td>
-          <td>
-            {% if row.tracking_coverage >= 80 %}
-              <span class="badge mint">{{ row.tracking_coverage }}%</span>
-            {% elif row.tracking_coverage >= 50 %}
-              <span class="badge amber">{{ row.tracking_coverage }}%</span>
-            {% else %}
-              <span class="badge rose">{{ row.tracking_coverage }}%</span>
-            {% endif %}
-          </td>
-          <td>
-            <a class="button small" href="{% url 'web:pc-tracking-employee-detail' row.employee_id %}?date={{ target_date|date:'Y-m-d' }}" style="padding:4px 8px;font-size:11px;">
-              Timeline →
-            </a>
-          </td>
-        </tr>
-        {% empty %}
-        <tr>
-          <td colspan="12" class="empty">
-            No workstation tracking data found for {{ target_date|date:'d M Y' }}.
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-
-  {% if records.has_other_pages %}
-  <div class="pagination" style="margin-top:16px;display:flex;justify-content:center;gap:8px;">
-    {% if records.has_previous %}
-      <a class="button small" href="?page={{ records.previous_page_number }}&date={{ target_date|date:'Y-m-d' }}">Previous</a>
-    {% endif %}
-    <span class="muted" style="align-self:center;font-size:12px;">Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
-    {% if records.has_next %}
-      <a class="button small" href="?page={{ records.next_page_number }}&date={{ target_date|date:'Y-m-d' }}">Next</a>
-    {% endif %}
-  </div>
-  {% endif %}
-</section>
 {% endblock %}
-

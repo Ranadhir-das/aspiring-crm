@@ -1,11 +1,12 @@
 {% extends 'web/base.html' %}
-{% load web_tags %}
+{% load web_tags static %}
 {% block title %}Work Tracking Reports · Vaani CRM{% endblock %}
 {% block breadcrumb %}
 <a href="{% url 'web:pc-tracking-dashboard' %}">PC Work Tracking</a> / Reports
 {% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'web/pc-tracking.css' %}?v=1">
 <div class="page-heading">
   <div>
     <h1>Work Tracking Reports<span class="accent">.</span></h1>
@@ -63,19 +64,20 @@
     </div>
   </div>
 
-  <div class="table-scroll">
-    <table>
+  <div class="pc-table-region" tabindex="0" role="region" aria-label="Daily PC tracking report">
+    <table class="pc-data-table">
       <thead>
         <tr>
-          <th>Employee</th>
-          <th>Department</th>
-          <th>Shift Gross</th>
-          <th>Break Time</th>
-          <th>PC Active</th>
-          <th>PC Idle</th>
-          <th>Untracked Time</th>
-          <th>Coverage %</th>
-          <th>Action</th>
+          <th scope="col">Employee</th>
+          <th scope="col">Department</th>
+          <th scope="col">Source</th>
+          <th scope="col">Shift Gross</th>
+          <th scope="col">Break Time</th>
+          <th scope="col">PC Active</th>
+          <th scope="col">PC Idle</th>
+          <th scope="col">Untracked Time</th>
+          <th scope="col">Coverage %</th>
+          <th scope="col">Action</th>
         </tr>
       </thead>
       <tbody>
@@ -86,11 +88,14 @@
             <div class="muted" style="font-size:11px;">@{{ row.username }}</div>
           </td>
           <td><span class="badge slate">{{ row.department }}</span></td>
+          <td>
+            <span class="pc-source-pill {{ row.attendance_source_badge_class }}">{{ row.attendance_source_label }}</span>
+          </td>
           <td>{{ row.formatted_shift_gross }}</td>
-          <td><span style="color:#fb923c;">{{ row.formatted_break }}</span></td>
-          <td><strong style="color:#10b981;">{{ row.formatted_active }}</strong></td>
-          <td><span style="color:#f59e0b;">{{ row.formatted_idle }}</span></td>
-          <td><span style="color:var(--muted);">{{ row.formatted_untracked }}</span></td>
+          <td><span class="pc-time-break">{{ row.formatted_break }}</span></td>
+          <td><strong class="pc-time-active">{{ row.formatted_active }}</strong></td>
+          <td><span class="pc-time-idle">{{ row.formatted_idle }}</span></td>
+          <td><span style="color:var(--pc-muted);">{{ row.formatted_untracked }}</span></td>
           <td>
             {% if row.tracking_coverage >= 80 %}
               <span class="badge mint">{{ row.tracking_coverage }}%</span>
@@ -108,7 +113,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="9" class="empty">No employee activity records found for {{ target_date|date:'d M Y' }}.</td>
+          <td colspan="10" class="empty">No employee activity records found for {{ target_date|date:'d M Y' }}.</td>
         </tr>
         {% endfor %}
       </tbody>

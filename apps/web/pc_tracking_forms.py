@@ -43,6 +43,17 @@ class PCTrackingFilterForm(forms.Form):
         ],
         label="PC Tracking State",
     )
+    source = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('', 'All Attendance Sources'),
+            ('PC', 'PC Desktop Tracker'),
+            ('MOBILE', 'Vaani Mobile APK'),
+            ('BOTH', 'PC + Mobile'),
+            ('MISSING_CHECKOUT', 'Missing Checkout Only'),
+        ],
+        label="Attendance Source",
+    )
     device = forms.CharField(
         required=False,
         widget=forms.TextInput(attrs={'placeholder': 'Filter by machine name...', 'class': 'input-text'}),

@@ -4,7 +4,7 @@
 {% block breadcrumb %}Attendance Management{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=58">
+<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=59">
 
 <div class="attendance-page">
   <!-- Header -->
@@ -12,10 +12,13 @@
     <div>
       <div class="eyebrow">WORKFORCE ATTENDANCE &amp; PAYROLL REPORT</div>
       <h1>Attendance Management<span class="accent">.</span></h1>
-      <p>Simple monthly payable attendance for salary processing, daily roster checks, and audit-ready Excel reports.</p>
+      <p>Monthly payable attendance, daily roster checks across Vaani Mobile APK &amp; PC Desktop Tracker, and audit-ready Excel reports.</p>
     </div>
     <div class="actions">
       {% if can_manage %}
+      <a class="button btn-pc-link" href="{% url 'web:pc-tracking-dashboard' %}" title="Open PC Work Tracking Dashboard">
+        PC Tracking ↗
+      </a>
       <a class="button" href="{% url 'web:attendance-corrections' %}">
         Corrections
         {% if pending_corrections_count %}
@@ -48,7 +51,7 @@
     <div class="attendance-kpi-card">
       <div class="attendance-kpi-header"><span>Payroll Period</span><span>{{ selected_month_label }}</span></div>
       <div class="attendance-kpi-value">{{ payroll_report.totals.employees_count }}</div>
-      <div class="attendance-kpi-meta">Employee{{ payroll_report.totals.employees_count|pluralize }} · {{ month_calendar_days }} calendar days</div>
+      <div class="attendance-kpi-meta">Employee{{ payroll_report.totals.employees_count|pluralize }} · {{ payroll_report.totals.pc_employees_count }} PC Tracker · {{ payroll_report.totals.mobile_employees_count }} Mobile APK</div>
     </div>
     <div class="attendance-kpi-card kpi-full">
       <div class="attendance-kpi-header"><span>Total Payable Days</span><span>Ready: {{ payroll_report.totals.ready_count }}</span></div>
@@ -71,7 +74,7 @@
     <div class="attendance-kpi-card kpi-full">
       <div class="attendance-kpi-header"><span>Present &amp; Active</span><span>{{ kpis.target_date_formatted }}</span></div>
       <div class="attendance-kpi-value att-val-green">{{ kpis.full_shift_count|add:kpis.active_count }}</div>
-      <div class="attendance-kpi-meta">{{ kpis.full_shift_count }} full · {{ kpis.active_count }} active (of {{ kpis.total_staff }} staff)</div>
+      <div class="attendance-kpi-meta">{{ kpis.full_shift_count }} full · {{ kpis.active_count }} active · {{ kpis.pc_attendance_count }} PC · {{ kpis.mobile_attendance_count }} Mobile</div>
     </div>
     <div class="attendance-kpi-card kpi-short">
       <div class="attendance-kpi-header"><span>Short / Missing Out</span><span>Exceptions</span></div>
@@ -94,7 +97,7 @@
     <div class="attendance-kpi-card">
       <div class="attendance-kpi-header"><span>Daily Logs</span><span>Range</span></div>
       <div class="attendance-kpi-value">{{ monthly_totals.total_records }}</div>
-      <div class="attendance-kpi-meta">{{ selected_date_from_str }} to {{ selected_date_to_str }}</div>
+      <div class="attendance-kpi-meta">{{ monthly_totals.pc_days }} PC Tracker · {{ monthly_totals.mobile_days }} Mobile APK</div>
     </div>
     <div class="attendance-kpi-card kpi-full">
       <div class="attendance-kpi-header"><span>Total Net Hours</span><span>Avg {{ monthly_totals.avg_net_hours }}h/d</span></div>
@@ -119,27 +122,56 @@
     <div class="attendance-toolbar-row">
       <div class="attendance-view-switcher" role="tablist" aria-label="Attendance views">
         <a class="view-switch-btn {% if view_mode == 'payroll' %}active{% endif %}"
-           href="?view=payroll&month={{ selected_month_key }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+           href="?view=payroll&month={{ selected_month_key }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
           Monthly Payment Report
         </a>
         <a class="view-switch-btn {% if view_mode == 'daily' %}active{% endif %}"
-           href="?view=daily&date={{ selected_date_str }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+           href="?view=daily&date={{ selected_date_str }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
           Daily View
         </a>
         <a class="view-switch-btn {% if view_mode == 'range' %}active{% endif %}"
-           href="?view=range&date_from={{ month_start_iso }}&date_to={{ month_end_iso }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+           href="?view=range&date_from={{ month_start_iso }}&date_to={{ month_end_iso }}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
           Date Range / Monthly View
         </a>
       </div>
 
       {% if view_mode == 'payroll' %}
       <div class="month-quick-nav" aria-label="Quick month switcher">
-        <a class="month-nav-btn" href="?view=payroll&month={{ prev_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Previous month">◀</a>
-        <a class="month-nav-pill {% if selected_month_key == this_month_key %}active{% endif %}" href="?view=payroll&month={{ this_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}">This Month</a>
-        <a class="month-nav-pill {% if selected_month_key == prev_month_key %}active{% endif %}" href="?view=payroll&month={{ prev_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}">Previous Month</a>
-        <a class="month-nav-btn" href="?view=payroll&month={{ next_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Next month">▶</a>
+        <a class="month-nav-btn" href="?view=payroll&month={{ prev_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Previous month">◀</a>
+        <a class="month-nav-pill {% if selected_month_key == this_month_key %}active{% endif %}" href="?view=payroll&month={{ this_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}">This Month</a>
+        <a class="month-nav-pill {% if selected_month_key == prev_month_key %}active{% endif %}" href="?view=payroll&month={{ prev_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}">Previous Month</a>
+        <a class="month-nav-btn" href="?view=payroll&month={{ next_nav_month_key }}{% if selected_branch_id %}&branch={{ selected_branch_id }}{% endif %}{% if selected_employee_id %}&employee={{ selected_employee_id }}{% endif %}{% if selected_source %}&source={{ selected_source }}{% endif %}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" title="Next month">▶</a>
       </div>
       {% endif %}
+    </div>
+
+    <!-- Quick Attendance Source Filter Pills (PC Desktop Tracker vs Vaani Mobile APK) -->
+    <div class="att-source-strip" role="group" aria-label="Filter by attendance source">
+      <span class="att-source-strip-label">Attendance Source:</span>
+      <a class="source-filter-pill {% if not selected_source %}active{% endif %}" href="?{{ source_base_qs }}">
+        All Sources
+      </a>
+      <a class="source-filter-pill pill-pc {% if selected_source == 'PC' %}active{% endif %}" href="?{{ source_base_qs }}&source=PC">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+        PC Desktop Tracker
+        {% if view_mode == 'payroll' and payroll_report %}
+        <span class="source-pill-count">{{ payroll_report.totals.pc_employees_count }}</span>
+        {% elif kpis %}
+        <span class="source-pill-count">{{ kpis.pc_attendance_count }}</span>
+        {% endif %}
+      </a>
+      <a class="source-filter-pill pill-mobile {% if selected_source == 'MOBILE' %}active{% endif %}" href="?{{ source_base_qs }}&source=MOBILE">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+        Vaani Mobile APK
+        {% if view_mode == 'payroll' and payroll_report %}
+        <span class="source-pill-count">{{ payroll_report.totals.mobile_employees_count }}</span>
+        {% elif kpis %}
+        <span class="source-pill-count">{{ kpis.mobile_attendance_count }}</span>
+        {% endif %}
+      </a>
+      <a class="source-filter-pill pill-both {% if selected_source == 'BOTH' %}active{% endif %}" href="?{{ source_base_qs }}&source=BOTH">
+        PC + Mobile
+      </a>
     </div>
 
     <form method="get" class="attendance-filter-form">
@@ -190,6 +222,16 @@
       </div>
       {% endif %}
 
+      <div class="att-field">
+        <label for="id_source">Source</label>
+        <select id="id_source" name="source">
+          <option value="">All Sources</option>
+          {% for code, label in source_choices %}
+          <option value="{{ code }}" {% if selected_source == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
       {% if view_mode != 'payroll' %}
       <div class="att-field">
         <label for="id_status">Status</label>
@@ -204,7 +246,7 @@
 
       <div class="att-field att-field-search">
         <label for="id_q">Search</label>
-        <input type="text" id="id_q" name="q" value="{{ search_q }}" placeholder="Name, username, or branch...">
+        <input type="text" id="id_q" name="q" value="{{ search_q }}" placeholder="Name, username, branch, or PC...">
       </div>
 
       {% if view_mode == 'payroll' %}
@@ -242,6 +284,7 @@
         <thead>
           <tr>
             <th scope="col">Employee</th>
+            <th scope="col">Source</th>
             <th scope="col" class="num-col">Full</th>
             <th scope="col" class="num-col">Half / Short</th>
             <th scope="col" class="num-col">Paid Off</th>
@@ -260,6 +303,21 @@
               <a class="emp-primary-link" href="{{ row.history_url }}?month={{ selected_month_key }}">{{ row.employee_name }}</a>
               <div class="emp-subline">@{{ row.username }} · {{ row.designation }} · {{ row.primary_branch_name }}</div>
             </th>
+            <td>
+              <span class="source-pill {{ row.primary_source_badge_class }}" {% if row.pc_device_name %}title="Workstation: {{ row.pc_device_name }}"{% endif %}>
+                {% if row.primary_source_code == 'PC' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                {% elif row.primary_source_code == 'MOBILE' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                {% elif row.primary_source_code == 'BOTH' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="14" height="11" rx="2"></rect><rect x="14" y="9" width="8" height="12" rx="1.5"></rect></svg>
+                {% endif %}
+                {{ row.primary_source_label }}
+              </span>
+              {% if row.source_summary_display != '—' %}
+              <div class="cell-subline">{{ row.source_summary_display }}{% if row.pc_device_name %} · {{ row.pc_device_name }}{% endif %}</div>
+              {% endif %}
+            </td>
             <td class="num-col">
               <span class="num-strong att-val-green">{{ row.present_full_days }}</span>
             </td>
@@ -319,6 +377,9 @@
             <td class="act-col">
               <div class="row-actions-inline">
                 <a class="button small" href="{{ row.history_url }}?month={{ selected_month_key }}" title="View daily sheet">Sheet</a>
+                {% if row.has_pc_attendance and can_manage %}
+                <a class="button small btn-pc-link" href="{% url 'web:pc-tracking-employee-detail' row.employee_id %}" title="View PC Work Tracking timeline">PC ↗</a>
+                {% endif %}
                 <a class="button small secondary" href="{{ row.history_url }}?month={{ selected_month_key }}&export=payroll_xlsx" title="Download employee Excel">Excel</a>
                 {% if row.first_missing_date and can_manage %}
                 <a class="button small btn-fix-warn" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ row.employee_id }}&date={{ row.first_missing_date|date:'Y-m-d' }}&type=MISSING_CHECKOUT" title="Fix missing checkout">Fix</a>
@@ -338,6 +399,7 @@
         <tfoot>
           <tr class="att-totals-row">
             <th scope="row" class="sticky-emp-cell">Total ({{ payroll_report.totals.employees_count }} employees)</th>
+            <td class="att-totals-meta">{{ payroll_report.totals.total_pc_days }}d PC · {{ payroll_report.totals.total_mobile_days }}d Mobile</td>
             <td class="num-col">{{ payroll_report.totals.total_full_days|add:payroll_report.totals.total_active_days }}</td>
             <td class="num-col">{{ payroll_report.totals.total_half_days }}</td>
             <td class="num-col">{{ payroll_report.totals.total_paid_off_days }}</td>
@@ -406,6 +468,7 @@
             <th scope="col">Employee</th>
             <th scope="col">Date</th>
             <th scope="col">Shift Timing</th>
+            <th scope="col">Source</th>
             <th scope="col">Net Work Time</th>
             <th scope="col">Status</th>
             <th scope="col">Exceptions / Notes</th>
@@ -424,6 +487,21 @@
             </td>
             <td class="time-cell">
               {{ r.first_start_formatted }} – {{ r.final_end_formatted }}
+            </td>
+            <td>
+              <span class="source-pill {{ r.attendance_source_badge_class }}">
+                {% if r.attendance_source == 'PC' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                {% elif r.attendance_source == 'MOBILE' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                {% elif r.attendance_source == 'BOTH' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="14" height="11" rx="2"></rect><rect x="14" y="9" width="8" height="12" rx="1.5"></rect></svg>
+                {% endif %}
+                {{ r.attendance_source_label }}
+              </span>
+              {% if r.pc_device_name %}
+              <div class="cell-subline">{{ r.pc_device_name }}</div>
+              {% endif %}
             </td>
             <td>
               <span class="duration-tag">{{ r.net_work_formatted }}</span>
@@ -448,6 +526,11 @@
             </td>
             <td class="act-col">
               <div class="row-actions-inline">
+                {% if r.has_pc_attendance and can_manage %}
+                <a class="button small btn-pc-link" href="{% url 'web:pc-tracking-employee-detail' r.employee_id %}?date={{ r.date|date:'Y-m-d' }}" title="View PC activity timeline for this date">
+                  PC ↗
+                </a>
+                {% endif %}
                 {% if can_manage and r.status_code in 'MISSING_CHECKOUT,SHORT_SHIFT,ABSENT' %}
                 <a class="button small btn-fix-warn" href="{% url 'web:attendance-correction-admin-create' %}?employee={{ r.employee_id }}&date={{ r.date|date:'Y-m-d' }}{% if r.status_code == 'MISSING_CHECKOUT' %}&type=MISSING_CHECKOUT{% endif %}">
                   Fix

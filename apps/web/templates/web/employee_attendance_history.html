@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=58">
+<link rel="stylesheet" href="{% static 'web/attendance.css' %}?v=59">
 
 <div class="attendance-page">
   <div class="attendance-header">
@@ -17,6 +17,9 @@
     </div>
     <div class="actions">
       <a class="button" href="{% url 'web:attendance' %}?view=payroll&month={{ selected_month_key }}">← Payment Report</a>
+      {% if has_pc_tracking %}
+      <a class="button btn-pc-link" href="{% url 'web:pc-tracking-employee-detail' target_employee.pk %}">PC Timeline ↗</a>
+      {% endif %}
       {% if can_finance and employee_payroll_row %}
         {% if employee_payroll_row.payroll_id %}
         <a class="button btn-paid-link" href="{% url 'web:payroll-edit' employee_payroll_row.payroll_id %}">Paid ₹{{ employee_payroll_row.payroll_amount }} ✓</a>
@@ -43,7 +46,7 @@
     <div class="attendance-kpi-card">
       <div class="attendance-kpi-header"><span>Worked Shifts</span><span>Avg {{ employee_payroll_row.avg_net_hours }}h/d</span></div>
       <div class="attendance-kpi-value">{{ employee_payroll_row.present_full_days }} Full</div>
-      <div class="attendance-kpi-meta">Half (4h–&lt;8h): {{ employee_payroll_row.half_days }} · Short (&lt;4h): {{ employee_payroll_row.short_under_half_days }}</div>
+      <div class="attendance-kpi-meta">Half: {{ employee_payroll_row.half_days }} · Short: {{ employee_payroll_row.short_under_half_days }}{% if employee_payroll_row.source_summary_display != '—' %} · {{ employee_payroll_row.source_summary_display }}{% endif %}</div>
     </div>
     <div class="attendance-kpi-card kpi-leave">
       <div class="attendance-kpi-header"><span>Paid Off &amp; Absent</span><span>Net {{ employee_payroll_row.total_net_hours }}h</span></div>
@@ -102,6 +105,15 @@
         <input type="date" id="id_date_to" name="date_to" value="{{ selected_date_to_str }}">
       </div>
       <div class="att-field">
+        <label for="id_source">Source</label>
+        <select id="id_source" name="source">
+          <option value="">All Sources</option>
+          {% for code, label in source_choices %}
+          <option value="{{ code }}" {% if selected_source == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="att-field">
         <label for="id_status">Status</label>
         <select id="id_status" name="status">
           <option value="">All Statuses</option>
@@ -130,6 +142,7 @@
           <tr>
             <th scope="col">Date</th>
             <th scope="col">Shift Timing</th>
+            <th scope="col">Source</th>
             <th scope="col">Net Work Time</th>
             <th scope="col">Status</th>
             <th scope="col">Exceptions &amp; Notes</th>
@@ -143,6 +156,21 @@
               <strong>{{ r.date_formatted }}</strong>
             </th>
             <td class="time-cell">{{ r.first_start_formatted }} – {{ r.final_end_formatted }}</td>
+            <td>
+              <span class="source-pill {{ r.attendance_source_badge_class }}">
+                {% if r.attendance_source == 'PC' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                {% elif r.attendance_source == 'MOBILE' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                {% elif r.attendance_source == 'BOTH' %}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="14" height="11" rx="2"></rect><rect x="14" y="9" width="8" height="12" rx="1.5"></rect></svg>
+                {% endif %}
+                {{ r.attendance_source_label }}
+              </span>
+              {% if r.pc_device_name %}
+              <div class="cell-subline">{{ r.pc_device_name }}</div>
+              {% endif %}
+            </td>
             <td>
               <span class="duration-tag">{{ r.net_work_formatted }}</span>
               <div class="cell-subline">
@@ -165,6 +193,12 @@
               {% endif %}
             </td>
             <td class="act-col">
+              <div class="row-actions-inline">
+                {% if r.has_pc_attendance %}
+                <a class="button small btn-pc-link" href="{% url 'web:pc-tracking-employee-detail' target_employee.pk %}?date={{ r.date|date:'Y-m-d' }}" title="View PC activity timeline">
+                  PC ↗
+                </a>
+                {% endif %}
               {% if is_admin_or_manager and not is_own_history %}
                 {% if r.correction_status %}
                   <a class="button small" href="{% url 'web:attendance-corrections' %}">
@@ -186,10 +220,11 @@
                   <a class="button small" href="{% url 'web:attendance-correction-submit' %}?date={{ r.date|date:'Y-m-d' }}&type=EARLY_SHIFT_END">
                     Early End
                   </a>
-                {% else %}
+                {% elif not r.has_pc_attendance %}
                   <span class="att-muted-zero">—</span>
                 {% endif %}
               {% endif %}
+              </div>
             </td>
           </tr>
           {% endfor %}

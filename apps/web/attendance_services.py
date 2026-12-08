@@ -22,14 +22,28 @@ from typing import Any
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
-from apps.accounts.models import User
-from apps.activity.models import EmployeeOfficeAssignment, PolicyException, WorkSession
+from apps.accounts.models import CallerSession, User
+from apps.activity.models import (
+    DesktopActivityBucket,
+    DesktopDailySummary,
+    DesktopTrackingSession,
+    EmployeeOfficeAssignment,
+    PolicyException,
+    WorkSession,
+)
 from apps.activity.policy_services import (
     MIN_NET_WORK_SECONDS,
     calculate_persisted_net_work_seconds,
     get_active_policy_exception,
 )
-from apps.web.models import Attendance, AttendanceCorrectionRequest, Holiday, LeaveRequest, Payroll
+from apps.web.models import (
+    Attendance,
+    AttendanceCorrectionRequest,
+    AttendancePhotoRequest,
+    Holiday,
+    LeaveRequest,
+    Payroll,
+)
 
 HALF_DAY_MIN_NET_SECONDS = 4 * 3600  # 4 hours net work for 0.5 payable day on unapproved short shifts
 ORG_ATTENDANCE_VIEW_ROLES = {"SUPER_ADMIN", "ADMIN", "ACCOUNTANT"}
@@ -78,6 +92,136 @@ ATTENDANCE_STATUS_CHOICES = [
     ("NOT_STARTED", "Not Started Yet"),
 ]
 
+ATTENDANCE_SOURCE_CHOICES = [
+    ("PC", "PC Desktop Tracker"),
+    ("MOBILE", "Vaani Mobile APK"),
+    ("BOTH", "PC + Mobile"),
+]
+
+
+def resolve_attendance_source(
+    has_worked: bool,
+    has_pc: bool = False,
+    has_mobile: bool = False,
+    is_admin_only_correction: bool = False,
+) -> tuple[str, str, str]:
+    """
+    Classifies the attendance capture source for a single employee-day.
+    Returns (source_code, source_label, source_badge_class).
+    """
+    if not has_worked:
+        return ("NONE", "—", "source-none")
+    if has_pc and has_mobile:
+        return ("BOTH", "PC + Mobile", "source-both")
+    if has_pc:
+        return ("PC", "PC Desktop Tracker", "source-pc")
+    if has_mobile:
+        return ("MOBILE", "Vaani Mobile APK", "source-mobile")
+    if is_admin_only_correction:
+        return ("ADMIN", "Admin / Web", "source-web")
+    return ("MOBILE", "Vaani Mobile APK", "source-mobile")
+
+
+def batch_fetch_attendance_sources(
+    emp_ids: list[int],
+    start_date: date,
+    end_date: date,
+) -> tuple[dict[tuple[int, date], str], set[tuple[int, date]]]:
+    """
+    Batch-fetches authoritative PC Desktop Tracker and Vaani Mobile APK attendance
+    evidence for all employees in [start_date, end_date] without N+1 queries.
+
+    Returns:
+      - pc_map: {(user_id, date): machine_name_str}
+      - mobile_set: {(user_id, date)}
+    """
+    pc_map: dict[tuple[int, date], str] = {}
+    mobile_set: set[tuple[int, date]] = set()
+    if not emp_ids:
+        return pc_map, mobile_set
+
+    start_dt = timezone.make_aware(datetime.combine(start_date, time.min))
+    end_dt = timezone.make_aware(datetime.combine(end_date, time.max))
+
+    # 1. PC Desktop Tracker signals: DesktopTrackingSession (work_session.date),
+    #    DesktopActivityBucket (local date), and DesktopDailySummary (archived dates)
+    dts_qs = (
+        DesktopTrackingSession.objects.filter(
+            user_id__in=emp_ids,
+            work_session__date__gte=start_date,
+            work_session__date__lte=end_date,
+        )
+        .select_related("device", "work_session")
+        .order_by("started_at")
+    )
+    for dts in dts_qs:
+        key = (dts.user_id, dts.work_session.date)
+        mname = (dts.device.machine_name or "").strip() if dts.device_id else ""
+        if key not in pc_map or (mname and not pc_map[key]):
+            pc_map[key] = mname
+
+    bucket_rows = (
+        DesktopActivityBucket.objects.filter(
+            user_id__in=emp_ids,
+            bucket_start__gte=start_dt,
+            bucket_start__lte=end_dt,
+        )
+        .values_list("user_id", "bucket_start", "device__machine_name")
+        .distinct()
+    )
+    for uid, b_start, mname in bucket_rows:
+        if not b_start:
+            continue
+        local_d = timezone.localtime(b_start).date() if timezone.is_aware(b_start) else b_start.date()
+        if start_date <= local_d <= end_date:
+            key = (uid, local_d)
+            clean_name = (mname or "").strip()
+            if key not in pc_map or (clean_name and not pc_map[key]):
+                pc_map[key] = clean_name
+
+    summary_rows = DesktopDailySummary.objects.filter(
+        user_id__in=emp_ids,
+        date__gte=start_date,
+        date__lte=end_date,
+    ).values_list("user_id", "date")
+    for uid, s_date in summary_rows:
+        pc_map.setdefault((uid, s_date), "")
+
+    # 2. Vaani Mobile APK signals: CallerSession (mobile login / attendance link)
+    #    and approved AttendancePhotoRequest (mobile selfie check-in)
+    cs_qs = (
+        CallerSession.objects.filter(caller_id__in=emp_ids)
+        .filter(
+            Q(attendance__date__gte=start_date, attendance__date__lte=end_date)
+            | Q(logged_in_at__gte=start_dt, logged_in_at__lte=end_dt)
+            | Q(verified_at__gte=start_dt, verified_at__lte=end_dt)
+        )
+        .select_related("attendance")
+    )
+    for cs in cs_qs:
+        if cs.attendance_id and cs.attendance and start_date <= cs.attendance.date <= end_date:
+            mobile_set.add((cs.caller_id, cs.attendance.date))
+        for ts in (cs.verified_at, cs.logged_in_at):
+            if ts:
+                local_d = timezone.localtime(ts).date() if timezone.is_aware(ts) else ts.date()
+                if start_date <= local_d <= end_date:
+                    mobile_set.add((cs.caller_id, local_d))
+
+    photo_rows = AttendancePhotoRequest.objects.filter(
+        employee_id__in=emp_ids,
+        action="IN",
+        status="APPROVED",
+        created_at__gte=start_dt,
+        created_at__lte=end_dt,
+    ).values_list("employee_id", "created_at")
+    for uid, created_at in photo_rows:
+        if created_at:
+            local_d = timezone.localtime(created_at).date() if timezone.is_aware(created_at) else created_at.date()
+            if start_date <= local_d <= end_date:
+                mobile_set.add((uid, local_d))
+
+    return pc_map, mobile_set
+
 @dataclass
 class AttendanceDayRecord:
     employee_id: int
@@ -115,6 +259,12 @@ class AttendanceDayRecord:
     is_past: bool
     is_future: bool
     has_active_shift: bool
+    attendance_source: str = "NONE"
+    attendance_source_label: str = "—"
+    attendance_source_badge_class: str = "source-none"
+    pc_device_name: str = ""
+    has_pc_attendance: bool = False
+    has_mobile_attendance: bool = False
 
 
 def calculate_daily_attendance_record(
@@ -128,6 +278,9 @@ def calculate_daily_attendance_record(
     policy_exceptions: list[PolicyException] | None = None,
     correction_request: AttendanceCorrectionRequest | list[AttendanceCorrectionRequest] | None = None,
     now: datetime | None = None,
+    has_pc_attendance: bool = False,
+    has_mobile_attendance: bool = False,
+    pc_device_name: str = "",
 ) -> AttendanceDayRecord:
     """
     Evaluates authoritative attendance metrics and status for an employee on a specific date.
@@ -396,6 +549,16 @@ def calculate_daily_attendance_record(
             note_parts.append(sessions[0].admin_closure_note)
     notes = " | ".join(note_parts)
 
+    worked_status_codes = {"FULL_SHIFT", "SHORT_SHIFT", "ACTIVE_SHIFT", "ACTIVE", "MISSING_CHECKOUT"}
+    has_worked_day = (first_start is not None) or (status_code in worked_status_codes)
+    is_admin_only_correction = bool(approved_corrections and not sessions and not legacy_attendance)
+    source_code, source_label, source_badge_class = resolve_attendance_source(
+        has_worked=has_worked_day,
+        has_pc=has_pc_attendance,
+        has_mobile=has_mobile_attendance,
+        is_admin_only_correction=is_admin_only_correction,
+    )
+
     return AttendanceDayRecord(
         employee_id=employee.pk,
         employee_name=employee.get_full_name() or employee.username,
@@ -432,6 +595,12 @@ def calculate_daily_attendance_record(
         is_past=is_past,
         is_future=is_future,
         has_active_shift=has_active,
+        attendance_source=source_code,
+        attendance_source_label=source_label,
+        attendance_source_badge_class=source_badge_class,
+        pc_device_name=pc_device_name if has_worked_day and has_pc_attendance else "",
+        has_pc_attendance=bool(has_worked_day and has_pc_attendance),
+        has_mobile_attendance=bool(has_worked_day and source_code in {"MOBILE", "BOTH"}),
     )
 
 
@@ -444,6 +613,7 @@ def get_attendance_records(
     status_filter: str | None = None,
     q: str | None = None,
     now: datetime | None = None,
+    source_filter: str | None = None,
 ) -> list[AttendanceDayRecord]:
     """
     Retrieves and calculates AttendanceDayRecords across a date range for authorized users.
@@ -570,6 +740,9 @@ def get_attendance_records(
         key = (cr.employee_id, cr.date)
         corrections_by_emp_date.setdefault(key, []).append(cr)
 
+    # 9. Batch fetch Attendance Source signals (PC Desktop Tracker vs Vaani Mobile APK)
+    pc_source_map, mobile_source_set = batch_fetch_attendance_sources(emp_ids, start_date, end_date)
+
     current_time = now or timezone.now()
 
     # Generate dates descending
@@ -578,6 +751,8 @@ def get_attendance_records(
     while cur >= start_date:
         date_list.append(cur)
         cur -= timedelta(days=1)
+
+    src_filter_clean = (source_filter or "").strip().upper()
 
     records: list[AttendanceDayRecord] = []
     for d in date_list:
@@ -590,6 +765,9 @@ def get_attendance_records(
             br = branch_map.get(emp.pk)
             ex_list = exceptions_by_emp_date.get(key, [])
             cr = corrections_by_emp_date.get(key, [])
+            has_pc = key in pc_source_map
+            has_mobile = key in mobile_source_set
+            pc_dev_name = pc_source_map.get(key, "")
 
             rec = calculate_daily_attendance_record(
                 employee=emp,
@@ -602,7 +780,24 @@ def get_attendance_records(
                 policy_exceptions=ex_list,
                 correction_request=cr,
                 now=current_time,
+                has_pc_attendance=has_pc,
+                has_mobile_attendance=has_mobile,
+                pc_device_name=pc_dev_name,
             )
+
+            # Apply attendance source filter (PC / MOBILE / BOTH)
+            if src_filter_clean:
+                if src_filter_clean == "PC":
+                    if rec.attendance_source not in {"PC", "BOTH"}:
+                        continue
+                elif src_filter_clean == "MOBILE":
+                    if rec.attendance_source not in {"MOBILE", "BOTH"}:
+                        continue
+                elif src_filter_clean == "BOTH":
+                    if rec.attendance_source != "BOTH":
+                        continue
+                elif rec.attendance_source != src_filter_clean:
+                    continue
 
             # Apply status filter if present (case-insensitive with aliases)
             if status_filter:
@@ -625,6 +820,8 @@ def get_attendance_records(
                     or q_clean in rec.primary_branch_name.lower()
                     or q_clean in rec.primary_branch_code.lower()
                     or q_clean in rec.status_label.lower()
+                    or q_clean in rec.attendance_source_label.lower()
+                    or (rec.pc_device_name and q_clean in rec.pc_device_name.lower())
                 )
                 if not matched:
                     continue
@@ -639,17 +836,31 @@ def get_daily_summary_kpis(
     target_date: date,
     branch_id: str | None = None,
     employee_id: int | None = None,
+    source_filter: str | None = None,
 ) -> dict[str, Any]:
     """
     Computes summary KPI metrics for the Daily Attendance dashboard.
     """
-    records = get_attendance_records(
+    all_records = get_attendance_records(
         user=user,
         start_date=target_date,
         end_date=target_date,
         branch_id=branch_id,
         employee_id=employee_id,
     )
+    pc_attendance_count = sum(1 for r in all_records if r.attendance_source in {"PC", "BOTH"})
+    mobile_attendance_count = sum(1 for r in all_records if r.attendance_source in {"MOBILE", "BOTH"})
+    both_attendance_count = sum(1 for r in all_records if r.attendance_source == "BOTH")
+
+    src_clean = (source_filter or "").strip().upper()
+    if src_clean == "PC":
+        records = [r for r in all_records if r.attendance_source in {"PC", "BOTH"}]
+    elif src_clean == "MOBILE":
+        records = [r for r in all_records if r.attendance_source in {"MOBILE", "BOTH"}]
+    elif src_clean == "BOTH":
+        records = [r for r in all_records if r.attendance_source == "BOTH"]
+    else:
+        records = all_records
 
     total_staff = len(records)
     full_shift_count = sum(1 for r in records if r.status_code == "FULL_SHIFT")
@@ -676,6 +887,9 @@ def get_daily_summary_kpis(
         "week_off_holiday_count": week_off_holiday_count,
         "absent_count": absent_count,
         "not_started_count": not_started_count,
+        "pc_attendance_count": pc_attendance_count,
+        "mobile_attendance_count": mobile_attendance_count,
+        "both_attendance_count": both_attendance_count,
         "total_net_hours": round(total_net_seconds / 3600.0, 1),
         "total_break_hours": round(total_break_seconds / 3600.0, 1),
     }
@@ -697,6 +911,8 @@ def get_monthly_totals_from_records(records: list[AttendanceDayRecord]) -> dict[
     holidays = sum(1 for r in records if r.status_code == "HOLIDAY")
     week_offs = sum(1 for r in records if r.status_code == "WEEK_OFF")
     absents = sum(1 for r in records if r.status_code == "ABSENT")
+    pc_days = sum(1 for r in records if r.attendance_source in {"PC", "BOTH"})
+    mobile_days = sum(1 for r in records if r.attendance_source in {"MOBILE", "BOTH"})
 
     worked_days = full_shifts + short_shifts
 
@@ -720,6 +936,8 @@ def get_monthly_totals_from_records(records: list[AttendanceDayRecord]) -> dict[
         "holidays": holidays,
         "week_offs": week_offs,
         "absents": absents,
+        "pc_days": pc_days,
+        "mobile_days": mobile_days,
     }
 
 
@@ -1387,6 +1605,15 @@ class EmployeePayrollAttendanceRow:
     history_url: str
     day_codes: dict[date, str] = field(default_factory=dict)
     day_hours: dict[date, float] = field(default_factory=dict)
+    pc_days: int = 0
+    mobile_days: int = 0
+    both_days: int = 0
+    primary_source_code: str = "NONE"
+    primary_source_label: str = "—"
+    primary_source_badge_class: str = "source-none"
+    source_summary_display: str = "—"
+    pc_device_name: str = ""
+    has_pc_attendance: bool = False
 
     @property
     def worked_days(self) -> int:
@@ -1436,6 +1663,7 @@ def build_payroll_attendance_report(
     q: str | None = None,
     only_needs_review: bool = False,
     now: datetime | None = None,
+    source_filter: str | None = None,
 ) -> PayrollAttendanceReport:
     """
     Builds a single, transparent, accountant-ready attendance summary per employee
@@ -1525,6 +1753,10 @@ def build_payroll_attendance_report(
                 "total_unpaid_days": 0.0,
                 "total_net_hours": 0.0,
                 "total_paid_amount": Decimal("0.00"),
+                "pc_employees_count": 0,
+                "mobile_employees_count": 0,
+                "total_pc_days": 0,
+                "total_mobile_days": 0,
             },
         )
 
@@ -1619,6 +1851,10 @@ def build_payroll_attendance_report(
         week_offs = 0
         absent_days = 0
         late_days = 0
+        pc_days = 0
+        mobile_days = 0
+        both_days = 0
+        pc_device_name = ""
         total_net_seconds = 0
         total_break_seconds = 0
         first_missing_date: date | None = None
@@ -1627,6 +1863,8 @@ def build_payroll_attendance_report(
 
         for rec in emp_recs:
             day_hours[rec.date] = rec.net_work_hours
+            if rec.pc_device_name and not pc_device_name:
+                pc_device_name = rec.pc_device_name
 
             # Pre-joining day without activity
             if effective_join_date and rec.date < effective_join_date:
@@ -1646,6 +1884,13 @@ def build_payroll_attendance_report(
             evaluated_days += 1
             total_net_seconds += rec.net_work_seconds
             total_break_seconds += rec.break_seconds
+
+            if rec.attendance_source == "PC":
+                pc_days += 1
+            elif rec.attendance_source == "MOBILE":
+                mobile_days += 1
+            elif rec.attendance_source == "BOTH":
+                both_days += 1
 
             # Track unexcused late arrival (> 10:00 AM)
             if rec.first_start_dt and rec.status_code in {
@@ -1723,6 +1968,29 @@ def build_payroll_attendance_report(
         review_status = "Needs Review" if needs_review else "Ready"
         review_note = ", ".join(review_parts) if review_parts else "All verified"
 
+        total_pc_emp_days = pc_days + both_days
+        total_mobile_emp_days = mobile_days + both_days
+        if total_pc_emp_days > 0 and total_mobile_emp_days > 0:
+            primary_source_code = "BOTH"
+            primary_source_label = "PC + Mobile"
+            primary_source_badge_class = "source-both"
+            source_summary_display = f"{total_pc_emp_days}d PC · {total_mobile_emp_days}d Mobile"
+        elif total_pc_emp_days > 0:
+            primary_source_code = "PC"
+            primary_source_label = "PC Desktop Tracker"
+            primary_source_badge_class = "source-pc"
+            source_summary_display = f"{total_pc_emp_days}d PC"
+        elif total_mobile_emp_days > 0:
+            primary_source_code = "MOBILE"
+            primary_source_label = "Vaani Mobile APK"
+            primary_source_badge_class = "source-mobile"
+            source_summary_display = f"{total_mobile_emp_days}d Mobile"
+        else:
+            primary_source_code = "NONE"
+            primary_source_label = "—"
+            primary_source_badge_class = "source-none"
+            source_summary_display = "—"
+
         p_info = payroll_map.get(emp_id)
         try:
             history_url = reverse("web:employee-attendance-history", args=[emp_id])
@@ -1777,8 +2045,29 @@ def build_payroll_attendance_report(
             history_url=history_url,
             day_codes=day_codes,
             day_hours=day_hours,
+            pc_days=pc_days,
+            mobile_days=mobile_days,
+            both_days=both_days,
+            primary_source_code=primary_source_code,
+            primary_source_label=primary_source_label,
+            primary_source_badge_class=primary_source_badge_class,
+            source_summary_display=source_summary_display,
+            pc_device_name=pc_device_name,
+            has_pc_attendance=(total_pc_emp_days > 0),
         )
         rows.append(row)
+
+    # Compute source breakdown counts before applying optional source_filter
+    all_pc_employees_count = sum(1 for r in rows if (r.pc_days + r.both_days) > 0)
+    all_mobile_employees_count = sum(1 for r in rows if (r.mobile_days + r.both_days) > 0)
+
+    src_clean = (source_filter or "").strip().upper()
+    if src_clean == "PC":
+        rows = [r for r in rows if (r.pc_days + r.both_days) > 0]
+    elif src_clean == "MOBILE":
+        rows = [r for r in rows if (r.mobile_days + r.both_days) > 0]
+    elif src_clean == "BOTH":
+        rows = [r for r in rows if r.primary_source_code == "BOTH"]
 
     if only_needs_review:
         rows = [r for r in rows if r.needs_review]
@@ -1810,6 +2099,10 @@ def build_payroll_attendance_report(
         "total_unpaid_days": round(sum(r.unpaid_days for r in rows), 2),
         "total_net_hours": round(sum(r.total_net_hours for r in rows), 2),
         "total_paid_amount": sum((r.payroll_amount for r in rows if r.payroll_amount is not None), Decimal("0.00")),
+        "pc_employees_count": all_pc_employees_count,
+        "mobile_employees_count": all_mobile_employees_count,
+        "total_pc_days": sum(r.pc_days + r.both_days for r in rows),
+        "total_mobile_days": sum(r.mobile_days + r.both_days for r in rows),
     }
 
     return PayrollAttendanceReport(
