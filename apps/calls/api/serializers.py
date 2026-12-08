@@ -275,6 +275,7 @@ class IncomingCallSyncItemSerializer(serializers.Serializer):
     started_at = serializers.DateTimeField()
     ended_at = serializers.DateTimeField(required=False, allow_null=True)
     duration_seconds = serializers.IntegerField(min_value=0, max_value=86400, default=0)
+    device_call_log_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
     client_event_id = serializers.UUIDField(required=False, allow_null=True)
     source = serializers.ChoiceField(
         choices=[

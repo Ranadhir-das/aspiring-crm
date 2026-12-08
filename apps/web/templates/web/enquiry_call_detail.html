@@ -173,6 +173,37 @@
       {% endif %}
     </section>
 
+    <!-- Logged Calls & Outbound Callbacks for This Number -->
+    <section class="enq-card">
+      <h2>Logged Calls &amp; Callbacks ({{ related_calls|length }} total &middot; {{ connected_calls_count }} connected)</h2>
+      {% if related_calls %}
+        {% for c in related_calls %}
+        <div class="enq-timeline-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <strong>{% if c.direction == 'INBOUND' %}↙ Incoming Call{% else %}↗ Outgoing Callback{% endif %} #{{ c.pk }}</strong>
+              <span class="muted"> &middot; {{ c.started_at|date:'d M Y, h:i A' }} &middot; {{ c.duration_seconds }}s</span>
+              {% if c.outcome %}<span class="badge {{ c.outcome|lower }}" style="margin-left:6px;">{{ c.get_outcome_display }}</span>{% endif %}
+            </div>
+            {% if c.lead_id %}
+            <a class="button" style="padding:3px 9px;font-size:11.5px;" href="{% url 'web:lead-detail' c.lead_id %}">Lead #{{ c.lead_id }}</a>
+            {% endif %}
+          </div>
+          {% if c.notes %}
+          <div class="muted" style="font-size:12.5px;white-space:pre-wrap;">{{ c.notes }}</div>
+          {% endif %}
+          {% if c.recording %}
+          <div>
+            <audio controls preload="none" src="{% url 'web:call-recording' c.pk %}" style="width:100%;height:34px;"></audio>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted" style="margin:0;">No CRM calls logged for this number yet.</p>
+      {% endif %}
+    </section>
+
     <!-- Related Call Attempts for Same Phone Number -->
     <section class="enq-card">
       <h2>Other Enquiry Attempts from {{ enquiry.phone_number }}</h2>

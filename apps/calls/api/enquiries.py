@@ -138,6 +138,141 @@ def _copy_enquiry_recording_to_call(enquiry, call):
     return rec
 
 
+def _attach_matching_enquiry_recording_to_call(call):
+    """If an INBOUND Call lacks a CallRecording, check whether an IncomingEnquiryCall
+    from the same caller/number/timestamp already has an uploaded recording and mirror it.
+    Also keeps enquiry.linked_call / created_lead consistent when a number later becomes a Lead.
+    """
+    if not call or call.direction != Call.Direction.INBOUND:
+        return None
+    if CallRecording.objects.filter(call=call).exists():
+        return None
+    phone = call.phone_number or (call.lead.phone if call.lead_id else '')
+    identity = phone_identity(phone)
+    if len(identity) < 7 or not call.started_at:
+        return None
+
+    matching_enq = (
+        IncomingEnquiryCall.objects.filter(
+            caller_id=call.caller_id,
+            phone_identity=identity,
+            call_type=IncomingEnquiryCall.CallType.RECEIVED,
+            started_at__gte=call.started_at - timedelta(seconds=30),
+            started_at__lte=call.started_at + timedelta(seconds=30),
+        )
+        .exclude(recording_file='')
+        .filter(recording_file__isnull=False)
+        .order_by('-started_at')
+        .first()
+    )
+    if matching_enq is None:
+        return None
+
+    copied = _copy_enquiry_recording_to_call(matching_enq, call)
+    enq_updates = []
+    if matching_enq.linked_call_id is None:
+        matching_enq.linked_call = call
+        enq_updates.append('linked_call')
+    if matching_enq.created_lead_id is None and call.lead_id is not None:
+        matching_enq.created_lead_id = call.lead_id
+        enq_updates.append('created_lead')
+    if enq_updates:
+        matching_enq.save(update_fields=[*enq_updates, 'updated_at'])
+    return copied
+
+
+def _backfill_unlinked_calls_for_lead(caller_id, phone_number, lead, lookback_days=14):
+    """Attach any recent unlinked (lead=None) calls for this caller & phone to the resolved Lead,
+    and mirror any matching enquiry audio recordings onto those inbound calls so nothing is orphaned.
+    """
+    if not lead or not caller_id or not phone_number:
+        return 0
+    pattern = _phone_regex_pattern(phone_number)
+    since = timezone.now() - timedelta(days=lookback_days)
+    unlinked_qs = Call.objects.filter(
+        caller_id=caller_id,
+        lead__isnull=True,
+        phone_number__regex=pattern,
+        started_at__gte=since,
+    )
+    unlinked_calls = list(unlinked_qs.select_related('recording'))
+    if unlinked_calls:
+        Call.objects.filter(pk__in=[c.pk for c in unlinked_calls]).update(lead=lead)
+        for c in unlinked_calls:
+            c.lead = lead
+            if c.direction == Call.Direction.INBOUND:
+                _attach_matching_enquiry_recording_to_call(c)
+
+    # Also ensure any RECEIVED enquiries with uploaded recordings for this caller/number
+    # are mirrored onto their matching INBOUND call on this lead (if any lacks a recording).
+    identity = phone_identity(phone_number)
+    if len(identity) >= 7:
+        enqs_with_audio = list(
+            IncomingEnquiryCall.objects.filter(
+                caller_id=caller_id,
+                phone_identity=identity,
+                call_type=IncomingEnquiryCall.CallType.RECEIVED,
+                started_at__gte=since,
+            )
+            .exclude(recording_file='')
+            .filter(recording_file__isnull=False)
+            .order_by('-started_at')[:10]
+        )
+        for enq in enqs_with_audio:
+            target_call = (
+                Call.objects.filter(
+                    caller_id=caller_id,
+                    direction=Call.Direction.INBOUND,
+                    started_at__gte=enq.started_at - timedelta(seconds=30),
+                    started_at__lte=enq.started_at + timedelta(seconds=30),
+                )
+                .filter(Q(lead=lead) | Q(phone_number__regex=pattern))
+                .order_by('-started_at')
+                .first()
+            )
+            if target_call is not None:
+                if target_call.lead_id is None:
+                    target_call.lead = lead
+                    target_call.save(update_fields=['lead'])
+                _copy_enquiry_recording_to_call(enq, target_call)
+    return len(unlinked_calls)
+
+
+def _find_overlapping_inbound_call(user_id, phone_match_q, started_at, source, device_call_log_id='', candidate_event_id=None):
+    """Find an existing INBOUND Call that represents the SAME phone call without collapsing
+    distinct rapid back-to-back calls (e.g., dropped call redialed 25 seconds later).
+    """
+    window_sec = 15 if source == 'CALL_LOG' else 60
+    candidates = list(
+        Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+        .prefetch_related('points_entries')
+        .filter(
+            caller_id=user_id,
+            direction=Call.Direction.INBOUND,
+            started_at__gte=started_at - timedelta(seconds=window_sec),
+            started_at__lte=started_at + timedelta(seconds=window_sec),
+        )
+        .filter(phone_match_q)
+        .order_by('-started_at')[:10]
+    )
+    for existing in candidates:
+        # Never merge into a call that clearly finished BEFORE this call started
+        if existing.duration_seconds > 0 and existing.ended_at:
+            if existing.ended_at <= started_at and abs((existing.started_at - started_at).total_seconds()) > 5:
+                continue
+        # If both carry distinct CallLog-derived client_event_ids and aren't within 5s, treat as distinct calls
+        if (
+            device_call_log_id
+            and candidate_event_id
+            and existing.client_event_id
+            and existing.client_event_id != candidate_event_id
+            and abs((existing.started_at - started_at).total_seconds()) > 5
+        ):
+            continue
+        return existing
+    return None
+
+
 def _classify_lead_ownership(phone, user):
     """Step 2 of the enquiry flow: determine whether `phone` already exists as a CRM Lead."""
     pattern = _phone_regex_pattern(phone)
@@ -161,11 +296,29 @@ def _classify_lead_ownership(phone, user):
     return ('other_owner_lead', None)
 
 
-def _sync_existing_lead_inbound_call(user, lead, phone, started_at, ended_at, duration_seconds, supplied_event_id, source):
-    """Keep existing CRM Lead incoming call auto-sync working identically."""
+def _sync_existing_lead_inbound_call(
+    user,
+    lead,
+    phone,
+    started_at,
+    ended_at,
+    duration_seconds,
+    supplied_event_id,
+    source,
+    device_call_log_id='',
+):
+    """Keep existing CRM Lead incoming call auto-sync working identically without collapsing
+    distinct back-to-back calls or losing already-uploaded enquiry recordings.
+    """
     pattern = _phone_regex_pattern(phone)
     identity = phone_identity(phone)
     phone_match_q = Q(phone_number__regex=pattern) | Q(lead=lead)
+
+    deterministic_log_uuid = (
+        uuid5(NAMESPACE_DNS, f'vaani-inbound:{user.pk}:{identity}:log:{device_call_log_id}')
+        if device_call_log_id
+        else None
+    )
 
     existing = None
     if supplied_event_id:
@@ -175,19 +328,21 @@ def _sync_existing_lead_inbound_call(user, lead, phone, started_at, ended_at, du
             .filter(caller=user, client_event_id=supplied_event_id)
             .first()
         )
-    if existing is None:
+    if existing is None and deterministic_log_uuid:
         existing = (
             Call.objects.select_related('lead', 'caller', 'followup', 'recording')
             .prefetch_related('points_entries')
-            .filter(
-                caller=user,
-                direction=Call.Direction.INBOUND,
-                started_at__gte=started_at - timedelta(seconds=90),
-                started_at__lte=started_at + timedelta(seconds=90),
-            )
-            .filter(phone_match_q)
-            .order_by('-started_at')
+            .filter(caller=user, client_event_id=deterministic_log_uuid)
             .first()
+        )
+    if existing is None:
+        existing = _find_overlapping_inbound_call(
+            user.pk,
+            phone_match_q,
+            started_at,
+            source=source,
+            device_call_log_id=device_call_log_id,
+            candidate_event_id=supplied_event_id or deterministic_log_uuid,
         )
 
     if existing is not None:
@@ -201,14 +356,23 @@ def _sync_existing_lead_inbound_call(user, lead, phone, started_at, ended_at, du
             updated_fields.append('lead')
         if updated_fields:
             existing.save(update_fields=updated_fields)
+        _attach_matching_enquiry_recording_to_call(existing)
+        # Reload recording relation if mirrored just now
+        existing = (
+            Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+            .prefetch_related('points_entries')
+            .get(pk=existing.pk)
+        )
         return existing, False
 
-    event_id = supplied_event_id
+    event_id = supplied_event_id or deterministic_log_uuid
     if event_id is None:
         bucket = int(started_at.timestamp()) // 30
         candidate_uuid = uuid5(NAMESPACE_DNS, f'vaani-inbound:{user.pk}:{identity}:{bucket}')
         if not Call.objects.filter(caller=user, client_event_id=candidate_uuid).exists():
             event_id = candidate_uuid
+    elif Call.objects.filter(caller=user, client_event_id=event_id).exists():
+        event_id = None
 
     call = Call.objects.create(
         caller=user,
@@ -221,6 +385,12 @@ def _sync_existing_lead_inbound_call(user, lead, phone, started_at, ended_at, du
         outcome='',
         notes='Incoming callback auto-synced from device.',
         client_event_id=event_id,
+    )
+    _attach_matching_enquiry_recording_to_call(call)
+    call = (
+        Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+        .prefetch_related('points_entries')
+        .get(pk=call.pk)
     )
     logger.info(
         'INBOUND_LEAD_SYNCED_FROM_ENQUIRY_SCAN call_id=%s lead_id=%s caller_id=%s duration=%s source=%s',
@@ -422,6 +592,7 @@ class IncomingEnquirySyncView(APIView):
                         duration_seconds,
                         supplied_event_id,
                         source,
+                        device_call_log_id=device_call_log_id,
                     )
                     existing_crm_synced.append({**CallSerializer(synced_call).data, 'created': created})
                 continue
@@ -437,16 +608,28 @@ class IncomingEnquirySyncView(APIView):
             if existing is None and device_call_log_id:
                 existing = base_qs.filter(device_call_log_id=device_call_log_id).first()
             if existing is None:
-                existing = (
-                    base_qs.filter(
-                        phone_identity=identity,
-                        call_type=call_type,
-                        started_at__gte=started_at - timedelta(seconds=60),
-                        started_at__lte=started_at + timedelta(seconds=60),
-                    )
-                    .order_by('-started_at')
-                    .first()
-                )
+                # Never collapse two calls that have DIFFERENT non-empty Android CallLog IDs,
+                # nor collapse a new call that started after an earlier received call already ended.
+                fuzzy_window_sec = 15 if source == 'CALL_LOG' else 60
+                fuzzy_qs = base_qs.filter(
+                    phone_identity=identity,
+                    call_type=call_type,
+                    started_at__gte=started_at - timedelta(seconds=fuzzy_window_sec),
+                    started_at__lte=started_at + timedelta(seconds=fuzzy_window_sec),
+                ).order_by('-started_at')
+                if device_call_log_id:
+                    fuzzy_qs = fuzzy_qs.filter(Q(device_call_log_id='') | Q(device_call_log_id=device_call_log_id))
+                for cand in fuzzy_qs[:10]:
+                    if (
+                        call_type == IncomingEnquiryCall.CallType.RECEIVED
+                        and cand.duration_seconds > 0
+                        and cand.ended_at
+                        and cand.ended_at <= started_at
+                        and abs((cand.started_at - started_at).total_seconds()) > 5
+                    ):
+                        continue
+                    existing = cand
+                    break
 
             if existing is not None:
                 updated_fields = []
@@ -637,13 +820,25 @@ class IncomingEnquiryDetailView(APIView):
         )
 
         timeline = []
-        linked_call_ids = set()
+        # Only suppress a Call row from timeline when it is literally the SAME RECEIVED incoming
+        # call already represented by an IncomingEnquiryCall row. NEVER suppress OUTBOUND callback calls!
+        inbound_linked_call_ids = set()
+        received_enq_timestamps = []
         for item in related_enquiries:
-            if item.linked_call_id:
-                linked_call_ids.add(item.linked_call_id)
+            if item.call_type == IncomingEnquiryCall.CallType.RECEIVED:
+                if item.linked_call_id:
+                    inbound_linked_call_ids.add(item.linked_call_id)
+                if item.started_at:
+                    received_enq_timestamps.append(item.started_at)
+            has_own_or_inbound_rec = bool(item.has_own_recording) or (
+                item.call_type == IncomingEnquiryCall.CallType.RECEIVED
+                and item.linked_call_id is not None
+                and getattr(item.linked_call, 'recording', None) is not None
+            )
             timeline.append({
                 'kind': 'ENQUIRY',
                 'id': item.pk,
+                'call_id': item.linked_call_id if item.call_type == IncomingEnquiryCall.CallType.RECEIVED else None,
                 'is_current': item.pk == enquiry.pk,
                 'call_type': item.call_type,
                 'call_type_display': item.get_call_type_display(),
@@ -655,22 +850,38 @@ class IncomingEnquiryDetailView(APIView):
                 'outcome': item.outcome,
                 'outcome_display': item.get_outcome_display() if item.outcome else '',
                 'notes': item.notes,
-                'has_recording': item.has_recording,
-                'recording_url': reverse('enquiry-call-recording', args=[item.pk]) if item.has_recording else None,
+                'has_recording': has_own_or_inbound_rec,
+                'recording_url': reverse('enquiry-call-recording', args=[item.pk]) if has_own_or_inbound_rec else None,
             })
 
+        outbound_callbacks_count = 0
+        connected_calls_count = 0
+        for item in related_enquiries:
+            if item.call_type == IncomingEnquiryCall.CallType.RECEIVED and (item.duration_seconds or 0) > 0:
+                connected_calls_count += 1
+
         for call in related_calls:
-            if call.pk in linked_call_ids:
+            is_inbound = call.direction == Call.Direction.INBOUND
+            if is_inbound and call.pk in inbound_linked_call_ids:
                 continue
+            if is_inbound and call.started_at and any(
+                abs((call.started_at - ts).total_seconds()) <= 15 for ts in received_enq_timestamps
+            ):
+                continue
+            if not is_inbound:
+                outbound_callbacks_count += 1
+            if (call.duration_seconds or 0) > 0:
+                connected_calls_count += 1
             has_rec = getattr(call, 'recording', None) is not None
             timeline.append({
                 'kind': 'CALL',
                 'id': call.pk,
+                'call_id': call.pk,
                 'is_current': False,
-                'call_type': 'OUTBOUND' if call.direction == Call.Direction.OUTBOUND else 'INBOUND',
+                'call_type': 'OUTBOUND' if not is_inbound else 'INBOUND',
                 'call_type_display': call.get_direction_display(),
                 'status': 'LOGGED',
-                'status_display': call.get_outcome_display() if call.outcome else 'Logged Call',
+                'status_display': call.get_outcome_display() if call.outcome else ('Callback Call' if not is_inbound else 'Incoming Call'),
                 'started_at': call.started_at,
                 'duration_seconds': call.duration_seconds,
                 'duration_display': f'{call.duration_seconds // 60:02d}:{call.duration_seconds % 60:02d}',
@@ -685,7 +896,10 @@ class IncomingEnquiryDetailView(APIView):
         return Response(
             {
                 **data,
-                'call_history_for_number': timeline[:20],
+                'total_calls_count': len(timeline),
+                'connected_calls_count': connected_calls_count,
+                'outbound_callbacks_count': outbound_callbacks_count,
+                'call_history_for_number': timeline[:25],
             },
             status=status.HTTP_200_OK,
         )
@@ -802,8 +1016,27 @@ class IncomingEnquiryRecordingView(APIView):
                         'updated_at',
                     ]
                 )
-                if enquiry.linked_call_id:
-                    _copy_enquiry_recording_to_call(enquiry, enquiry.linked_call)
+                # Mirror to matching INBOUND Call (preferring the actual inbound call over an outbound callback)
+                target_call = None
+                if enquiry.linked_call_id and enquiry.linked_call.direction == Call.Direction.INBOUND:
+                    target_call = enquiry.linked_call
+                else:
+                    pattern = _phone_regex_pattern(enquiry.phone_number)
+                    target_call = (
+                        Call.objects.filter(
+                            caller_id=enquiry.caller_id,
+                            direction=Call.Direction.INBOUND,
+                            started_at__gte=enquiry.started_at - timedelta(seconds=30),
+                            started_at__lte=enquiry.started_at + timedelta(seconds=30),
+                        )
+                        .filter(Q(phone_number__regex=pattern) | (Q(lead_id=enquiry.created_lead_id) if enquiry.created_lead_id else Q()))
+                        .order_by('-started_at')
+                        .first()
+                    )
+                if target_call is None and enquiry.linked_call_id:
+                    target_call = enquiry.linked_call
+                if target_call is not None:
+                    _copy_enquiry_recording_to_call(enquiry, target_call)
             return Response(
                 {
                     'enquiry_id': enquiry.pk,
@@ -851,6 +1084,139 @@ class IncomingEnquiryCallbackAttemptView(APIView):
         return Response(IncomingEnquiryCallSerializer(enquiry).data, status=status.HTTP_200_OK)
 
 
+class EnquiryCallbackCompleteInputSerializer(serializers.Serializer):
+    started_at = serializers.DateTimeField()
+    ended_at = serializers.DateTimeField(required=False, allow_null=True)
+    duration_seconds = serializers.IntegerField(min_value=0, max_value=86400, default=0)
+    client_event_id = serializers.UUIDField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, default='', max_length=4000)
+    increment_attempt = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        started_at = attrs['started_at']
+        ended_at = attrs.get('ended_at')
+        duration_seconds = int(attrs.get('duration_seconds') or 0)
+        if ended_at is None:
+            ended_at = started_at + timedelta(seconds=duration_seconds)
+        elif ended_at < started_at:
+            ended_at = started_at
+        attrs['ended_at'] = ended_at
+        attrs['duration_seconds'] = duration_seconds
+        return attrs
+
+
+class IncomingEnquiryCallbackCompleteView(APIView):
+    """Log each completed outbound callback from an Incoming/Missed Enquiry as a real OUTBOUND Call.
+
+    Ensures calling back 2 or 3 times creates 2 or 3 separate Call records with exact
+    timestamps, durations, and recording upload targets instead of losing callbacks.
+    """
+    permission_classes = (CanCreateCall,)
+
+    @transaction.atomic
+    def post(self, request, enquiry_id):
+        enquiry = permitted_enquiry_call(request.user, enquiry_id, lock=True)
+        User.objects.select_for_update().get(pk=enquiry.caller_id)
+
+        serializer = EnquiryCallbackCompleteInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        started_at = data['started_at']
+        ended_at = data['ended_at']
+        duration_seconds = data['duration_seconds']
+        client_event_id = data.get('client_event_id')
+        notes = (data.get('notes') or '').strip()
+        increment_attempt = bool(data.get('increment_attempt', False))
+
+        # Idempotency check on client_event_id
+        if client_event_id:
+            existing_call = (
+                Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+                .prefetch_related('points_entries')
+                .filter(caller_id=enquiry.caller_id, client_event_id=client_event_id)
+                .first()
+            )
+            if existing_call is not None:
+                return Response(
+                    {
+                        'enquiry': IncomingEnquiryCallSerializer(enquiry).data,
+                        'call': CallSerializer(existing_call).data,
+                        'call_id': existing_call.pk,
+                        'created': False,
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+        # Resolve any existing Lead for this phone if enquiry doesn't have created_lead yet
+        lead = enquiry.created_lead
+        if lead is None:
+            try:
+                lead = matching_lead(enquiry.phone_number, enquiry.caller)
+            except Exception:
+                lead = None
+
+        call = Call.objects.create(
+            caller=enquiry.caller,
+            lead=lead,
+            phone_number=enquiry.phone_number,
+            direction=Call.Direction.OUTBOUND,
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_seconds=duration_seconds,
+            outcome='',
+            notes=notes or 'Callback on incoming enquiry.',
+            client_event_id=client_event_id,
+        )
+
+        # Count all outbound callback calls placed for this number since the enquiry arrived
+        pattern = _phone_regex_pattern(enquiry.phone_number)
+        outbound_count = Call.objects.filter(
+            caller_id=enquiry.caller_id,
+            direction=Call.Direction.OUTBOUND,
+            started_at__gte=enquiry.started_at - timedelta(seconds=5),
+        ).filter(Q(phone_number__regex=pattern) | (Q(lead=lead) if lead else Q())).count()
+
+        updated = ['last_called_back_at', 'updated_at']
+        if enquiry.last_called_back_at is None or ended_at > enquiry.last_called_back_at:
+            enquiry.last_called_back_at = ended_at
+        new_attempts = int(enquiry.callback_attempts or 0) + (1 if increment_attempt else 0)
+        new_attempts = max(new_attempts, outbound_count)
+        if new_attempts != int(enquiry.callback_attempts or 0):
+            enquiry.callback_attempts = new_attempts
+            updated.append('callback_attempts')
+        if enquiry.status == IncomingEnquiryCall.Status.PENDING:
+            enquiry.status = IncomingEnquiryCall.Status.CALLED_BACK
+            updated.append('status')
+        if lead is not None and enquiry.created_lead_id is None:
+            enquiry.created_lead = lead
+            updated.append('created_lead')
+        # For MISSED enquiries, link the latest callback if none linked yet; for RECEIVED keep original inbound link
+        if enquiry.call_type == IncomingEnquiryCall.CallType.MISSED and enquiry.linked_call_id is None:
+            enquiry.linked_call = call
+            updated.append('linked_call')
+        enquiry.save(update_fields=updated)
+
+        logger.info(
+            'ENQUIRY_CALLBACK_COMPLETED enquiry_id=%s call_id=%s lead_id=%s caller_id=%s duration=%s attempts=%s',
+            enquiry.pk,
+            call.pk,
+            lead.pk if lead else None,
+            enquiry.caller_id,
+            duration_seconds,
+            enquiry.callback_attempts,
+        )
+        return Response(
+            {
+                'enquiry': IncomingEnquiryCallSerializer(enquiry).data,
+                'call': CallSerializer(call).data,
+                'call_id': call.pk,
+                'created': True,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class EnquiryOutcomeInputSerializer(serializers.Serializer):
     outcome = serializers.ChoiceField(choices=Call.Outcome.choices)
     notes = serializers.CharField(required=False, allow_blank=True, default='', max_length=4000)
@@ -861,6 +1227,10 @@ class EnquiryOutcomeInputSerializer(serializers.Serializer):
     callback_at = serializers.DateTimeField(required=False, allow_null=True)
     create_lead = serializers.BooleanField(required=False, default=False)
     call_id = serializers.IntegerField(required=False, allow_null=True)
+    callback_started_at = serializers.DateTimeField(required=False, allow_null=True)
+    callback_ended_at = serializers.DateTimeField(required=False, allow_null=True)
+    callback_duration_seconds = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=86400)
+    callback_client_event_id = serializers.UUIDField(required=False, allow_null=True)
     resolve_related_missed = serializers.BooleanField(required=False, default=True)
 
 
@@ -974,20 +1344,152 @@ class IncomingEnquiryOutcomeView(APIView):
                 lead._changed_by = request.user
                 lead.save(update_fields=['name', 'updated_at'])
 
-        # Link or create Call record
+        # Link or create Call record(s) without duplicating the original INBOUND call
+        # or losing/overwriting multiple outbound callback calls.
         classification = (
             classify_course(lead, selected_course, selected_course_custom)
             if outcome == Call.Outcome.INTERESTED and not is_apostille_lead(lead)
             else ''
         )
-        supplied_call_id = data.get('call_id')
-        linked_call = None
-        if supplied_call_id:
-            linked_call = Call.objects.filter(pk=supplied_call_id, caller_id=enquiry.caller_id).first()
-        if linked_call is None and enquiry.linked_call_id:
-            linked_call = enquiry.linked_call
+        pattern = _phone_regex_pattern(enquiry.phone_number)
+        phone_match_q = Q(phone_number__regex=pattern)
+        if lead is not None:
+            phone_match_q |= Q(lead=lead)
 
-        if linked_call is not None:
+        supplied_call_id = data.get('call_id')
+        cb_started_at = data.get('callback_started_at')
+        cb_ended_at = data.get('callback_ended_at')
+        cb_duration = data.get('callback_duration_seconds')
+        cb_event_id = data.get('callback_client_event_id')
+
+        # 1. If a fallback callback payload arrived (e.g. offline when callback ended), ensure that OUTBOUND Call exists
+        callback_call = None
+        if supplied_call_id:
+            callback_call = Call.objects.filter(pk=supplied_call_id, caller_id=enquiry.caller_id).first()
+        if callback_call is None and cb_event_id:
+            callback_call = Call.objects.filter(caller_id=enquiry.caller_id, client_event_id=cb_event_id).first()
+        if callback_call is None and cb_started_at is not None:
+            dur = int(cb_duration or 0)
+            end_dt = cb_ended_at if (cb_ended_at and cb_ended_at >= cb_started_at) else (cb_started_at + timedelta(seconds=dur))
+            callback_call = Call.objects.create(
+                caller=enquiry.caller,
+                lead=lead,
+                phone_number=enquiry.phone_number,
+                direction=Call.Direction.OUTBOUND,
+                started_at=cb_started_at,
+                ended_at=end_dt,
+                duration_seconds=dur,
+                outcome=outcome,
+                notes=notes,
+                selected_course=selected_course if outcome == Call.Outcome.INTERESTED else None,
+                selected_course_custom=selected_course_custom if outcome == Call.Outcome.INTERESTED else '',
+                expected_admission_year=expected_admission_year if outcome == Call.Outcome.INTERESTED else None,
+                course_classification=classification,
+                client_event_id=cb_event_id,
+            )
+
+        # If caller recently completed an outbound callback on this enquiry that has no outcome yet, pick it
+        if callback_call is None:
+            callback_call = (
+                Call.objects.filter(
+                    caller_id=enquiry.caller_id,
+                    direction=Call.Direction.OUTBOUND,
+                    outcome='',
+                    started_at__gte=enquiry.started_at - timedelta(seconds=5),
+                )
+                .filter(phone_match_q)
+                .order_by('-started_at', '-pk')
+                .first()
+            )
+
+        inbound_call = None
+        if enquiry.call_type == IncomingEnquiryCall.CallType.RECEIVED:
+            # Find or create the original INBOUND Call (deduped against IncomingCallsSyncView!)
+            if enquiry.linked_call_id and enquiry.linked_call.direction == Call.Direction.INBOUND:
+                inbound_call = enquiry.linked_call
+            if inbound_call is None:
+                inbound_call = (
+                    Call.objects.filter(
+                        caller_id=enquiry.caller_id,
+                        direction=Call.Direction.INBOUND,
+                        started_at__gte=enquiry.started_at - timedelta(seconds=15),
+                        started_at__lte=enquiry.started_at + timedelta(seconds=15),
+                    )
+                    .filter(phone_match_q)
+                    .order_by('-started_at', '-pk')
+                    .first()
+                )
+            if inbound_call is None:
+                inbound_call = Call.objects.create(
+                    caller=enquiry.caller,
+                    lead=lead,
+                    phone_number=enquiry.phone_number,
+                    direction=Call.Direction.INBOUND,
+                    started_at=enquiry.started_at,
+                    ended_at=enquiry.ended_at or (enquiry.started_at + timedelta(seconds=enquiry.duration_seconds)),
+                    duration_seconds=enquiry.duration_seconds,
+                    outcome='' if callback_call is not None else outcome,
+                    notes='' if callback_call is not None else notes,
+                    selected_course=(selected_course if outcome == Call.Outcome.INTERESTED and callback_call is None else None),
+                    selected_course_custom=(selected_course_custom if outcome == Call.Outcome.INTERESTED and callback_call is None else ''),
+                    expected_admission_year=(expected_admission_year if outcome == Call.Outcome.INTERESTED and callback_call is None else None),
+                    course_classification=(classification if callback_call is None else ''),
+                )
+            else:
+                inbound_updates = []
+                if lead is not None and inbound_call.lead_id is None:
+                    inbound_call.lead = lead
+                    inbound_updates.append('lead')
+                if inbound_call.duration_seconds == 0 and enquiry.duration_seconds > 0:
+                    inbound_call.duration_seconds = enquiry.duration_seconds
+                    inbound_call.ended_at = enquiry.ended_at or (enquiry.started_at + timedelta(seconds=enquiry.duration_seconds))
+                    inbound_updates.extend(['duration_seconds', 'ended_at'])
+                if callback_call is None:
+                    inbound_call.outcome = outcome
+                    inbound_call.notes = notes
+                    inbound_call.selected_course = selected_course if outcome == Call.Outcome.INTERESTED else None
+                    inbound_call.selected_course_custom = selected_course_custom if outcome == Call.Outcome.INTERESTED else ''
+                    inbound_call.expected_admission_year = expected_admission_year if outcome == Call.Outcome.INTERESTED else None
+                    inbound_call.course_classification = classification
+                    inbound_updates.extend([
+                        'outcome',
+                        'notes',
+                        'selected_course',
+                        'selected_course_custom',
+                        'expected_admission_year',
+                        'course_classification',
+                    ])
+                if inbound_updates:
+                    inbound_call.save(update_fields=inbound_updates)
+
+            # Mirror incoming enquiry audio directly onto the INBOUND Call
+            if enquiry.has_own_recording:
+                _copy_enquiry_recording_to_call(enquiry, inbound_call)
+
+        if callback_call is not None:
+            callback_call.lead = lead or callback_call.lead
+            callback_call.outcome = outcome
+            callback_call.notes = notes
+            callback_call.selected_course = selected_course if outcome == Call.Outcome.INTERESTED else None
+            callback_call.selected_course_custom = selected_course_custom if outcome == Call.Outcome.INTERESTED else ''
+            callback_call.expected_admission_year = expected_admission_year if outcome == Call.Outcome.INTERESTED else None
+            callback_call.course_classification = classification
+            callback_call.save(
+                update_fields=[
+                    'lead',
+                    'outcome',
+                    'notes',
+                    'selected_course',
+                    'selected_course_custom',
+                    'expected_admission_year',
+                    'course_classification',
+                ]
+            )
+            linked_call = callback_call
+        elif inbound_call is not None:
+            linked_call = inbound_call
+        elif enquiry.linked_call_id:
+            linked_call = enquiry.linked_call
             linked_call.lead = lead or linked_call.lead
             linked_call.outcome = outcome
             linked_call.notes = notes
@@ -1007,19 +1509,15 @@ class IncomingEnquiryOutcomeView(APIView):
                 ]
             )
         else:
-            direction = (
-                Call.Direction.INBOUND
-                if enquiry.call_type == IncomingEnquiryCall.CallType.RECEIVED
-                else Call.Direction.OUTBOUND
-            )
+            fallback_start = enquiry.last_called_back_at or enquiry.started_at
             linked_call = Call.objects.create(
                 caller=enquiry.caller,
                 lead=lead,
                 phone_number=enquiry.phone_number,
-                direction=direction,
-                started_at=enquiry.started_at,
-                ended_at=enquiry.ended_at or (enquiry.started_at + timedelta(seconds=enquiry.duration_seconds)),
-                duration_seconds=enquiry.duration_seconds,
+                direction=Call.Direction.OUTBOUND,
+                started_at=fallback_start,
+                ended_at=fallback_start,
+                duration_seconds=0,
                 outcome=outcome,
                 notes=notes,
                 selected_course=selected_course if outcome == Call.Outcome.INTERESTED else None,
@@ -1028,9 +1526,13 @@ class IncomingEnquiryOutcomeView(APIView):
                 course_classification=classification,
             )
 
-        # Propagate recording to CallRecording so CRM Recordings & AI insights work automatically
-        if enquiry.has_own_recording:
+        # Propagate recording onto linked_call if not already mirrored onto inbound_call
+        if enquiry.has_own_recording and inbound_call is None:
             _copy_enquiry_recording_to_call(enquiry, linked_call)
+
+        # Backfill lead onto ALL prior/callback unlinked calls for this phone so Lead 360 shows every call & recording
+        if lead is not None:
+            _backfill_unlinked_calls_for_lead(enquiry.caller_id, enquiry.phone_number, lead)
 
         # Sync Lead status & workload
         new_status = OUTCOME_TO_LEAD_STATUS.get(outcome)
@@ -1087,7 +1589,9 @@ class IncomingEnquiryOutcomeView(APIView):
         enquiry.expected_admission_year = expected_admission_year
         enquiry.callback_at = callback_at
         enquiry.created_lead = lead
-        enquiry.linked_call = linked_call
+        # Keep enquiry.linked_call anchored to inbound_call for RECEIVED enquiries so the
+        # incoming enquiry always links to its incoming call, while callback calls stay linked to the lead/number.
+        enquiry.linked_call = inbound_call or linked_call
         enquiry.followup = followup
         enquiry.status = IncomingEnquiryCall.Status.RESOLVED
         enquiry.resolved_at = now

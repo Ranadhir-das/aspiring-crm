@@ -14,7 +14,12 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.calls.api.enquiries import OUTCOME_TO_LEAD_STATUS, _copy_enquiry_recording_to_call
+from apps.calls.api.enquiries import (
+    OUTCOME_TO_LEAD_STATUS,
+    _backfill_unlinked_calls_for_lead,
+    _copy_enquiry_recording_to_call,
+)
+from apps.calls.api.views import _phone_regex_pattern
 from apps.calls.models import Call, IncomingEnquiryCall
 from apps.calls.phone import lock_phone_for_creation, matching_lead
 from apps.calls.recordings import enquiry_playback, permitted_enquiry_call
@@ -334,7 +339,24 @@ def enquiry_call_detail(request, pk):
                 if outcome == Call.Outcome.INTERESTED
                 else ''
             )
+            pattern = _phone_regex_pattern(locked.phone_number)
+            phone_match_q = Q(phone_number__regex=pattern)
+            if lead is not None:
+                phone_match_q |= Q(lead=lead)
+
             linked_call = locked.linked_call
+            if linked_call is None and locked.call_type == IncomingEnquiryCall.CallType.RECEIVED:
+                linked_call = (
+                    Call.objects.filter(
+                        caller_id=locked.caller_id,
+                        direction=Call.Direction.INBOUND,
+                        started_at__gte=locked.started_at - timedelta(seconds=15),
+                        started_at__lte=locked.started_at + timedelta(seconds=15),
+                    )
+                    .filter(phone_match_q)
+                    .order_by('-started_at', '-pk')
+                    .first()
+                )
             if linked_call is None:
                 linked_call = Call.objects.create(
                     caller=locked.caller,
@@ -364,6 +386,9 @@ def enquiry_call_detail(request, pk):
             if locked.has_own_recording:
                 _copy_enquiry_recording_to_call(locked, linked_call)
 
+            if lead is not None:
+                _backfill_unlinked_calls_for_lead(locked.caller_id, locked.phone_number, lead)
+
             if student_name:
                 locked.student_name = student_name
             locked.outcome = outcome
@@ -386,12 +411,22 @@ def enquiry_call_detail(request, pk):
         .filter(caller_id=enquiry.caller_id, phone_identity=enquiry.phone_identity)
         .exclude(pk=enquiry.pk)[:12]
     )
+    pattern = _phone_regex_pattern(enquiry.phone_number)
+    related_calls = list(
+        Call.objects.select_related('caller', 'lead', 'recording')
+        .filter(caller_id=enquiry.caller_id)
+        .filter(Q(phone_number__regex=pattern) | Q(lead__phone__regex=pattern))
+        .order_by('-started_at', '-pk')[:25]
+    )
+    connected_calls_count = sum(1 for c in related_calls if (c.duration_seconds or 0) > 0)
     return page(
         request,
         'enquiry_call_detail',
         'enquiry-calls',
         enquiry=enquiry,
         related_enquiries=related_enquiries,
+        related_calls=related_calls,
+        connected_calls_count=connected_calls_count,
         outcome_choices=[
             (code, label)
             for code, label in Call.Outcome.choices

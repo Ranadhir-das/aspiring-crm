@@ -179,6 +179,11 @@ class CallCreateView(APIView):
         call = serializer.save(course_classification=classification,
             caller=request.user, lead=lead, phone_number=phone, submission_fingerprint=fingerprint
         )
+        from .enquiries import _attach_matching_enquiry_recording_to_call, _backfill_unlinked_calls_for_lead
+        if lead is not None and phone:
+            _backfill_unlinked_calls_for_lead(request.user.pk, phone, lead)
+        if call.direction == Call.Direction.INBOUND:
+            _attach_matching_enquiry_recording_to_call(call)
         logger.info(
             "CALL_ENDED lead_id=%s caller_id=%s outcome=%s duration=%s",
             lead.pk if lead else None, request.user.pk, call.outcome, call.duration_seconds,
@@ -429,6 +434,7 @@ class IncomingCallsSyncView(APIView):
             duration_seconds = int(item.get('duration_seconds') or 0)
             ended_at = item.get('ended_at') or (started_at + timedelta(seconds=duration_seconds))
             source = item.get('source', 'CALL_LOG')
+            device_call_log_id = (item.get('device_call_log_id') or '').strip()[:64]
             supplied_event_id = item.get('client_event_id')
 
             match_kind, matched_lead = _resolve_inbound_target(phone, request.user)
@@ -441,6 +447,8 @@ class IncomingCallsSyncView(APIView):
             phone_match_q = Q(phone_number__regex=pattern)
             if matched_lead is not None:
                 phone_match_q |= Q(lead=matched_lead)
+
+            from .enquiries import _attach_matching_enquiry_recording_to_call, _find_overlapping_inbound_call
 
             # Guard against misclassifying an already-logged outbound call's recording
             # when incoming discovery runs via filename fallback without CallLog permission.
@@ -459,11 +467,23 @@ class IncomingCallsSyncView(APIView):
                 )
                 if overlapping_any is not None:
                     if overlapping_any.direction == Call.Direction.INBOUND:
+                        _attach_matching_enquiry_recording_to_call(overlapping_any)
+                        overlapping_any = (
+                            Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+                            .prefetch_related('points_entries')
+                            .get(pk=overlapping_any.pk)
+                        )
                         existing_count += 1
                         synced.append({**CallSerializer(overlapping_any).data, 'created': False})
                     else:
                         ignored_count += 1
                     continue
+
+            deterministic_log_uuid = (
+                uuid5(NAMESPACE_DNS, f'vaani-inbound:{request.user.pk}:{identity}:log:{device_call_log_id}')
+                if device_call_log_id
+                else None
+            )
 
             # Idempotency check against existing INBOUND calls for this caller & contact
             existing = None
@@ -474,19 +494,21 @@ class IncomingCallsSyncView(APIView):
                     .filter(caller=request.user, client_event_id=supplied_event_id)
                     .first()
                 )
-            if existing is None:
+            if existing is None and deterministic_log_uuid:
                 existing = (
                     Call.objects.select_related('lead', 'caller', 'followup', 'recording')
                     .prefetch_related('points_entries')
-                    .filter(
-                        caller=request.user,
-                        direction=Call.Direction.INBOUND,
-                        started_at__gte=started_at - timedelta(seconds=90),
-                        started_at__lte=started_at + timedelta(seconds=90),
-                    )
-                    .filter(phone_match_q)
-                    .order_by('-started_at')
+                    .filter(caller=request.user, client_event_id=deterministic_log_uuid)
                     .first()
+                )
+            if existing is None:
+                existing = _find_overlapping_inbound_call(
+                    request.user.pk,
+                    phone_match_q,
+                    started_at,
+                    source=source,
+                    device_call_log_id=device_call_log_id,
+                    candidate_event_id=supplied_event_id or deterministic_log_uuid,
                 )
 
             if existing is not None:
@@ -500,16 +522,24 @@ class IncomingCallsSyncView(APIView):
                     updated_fields.append('lead')
                 if updated_fields:
                     existing.save(update_fields=updated_fields)
+                _attach_matching_enquiry_recording_to_call(existing)
+                existing = (
+                    Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+                    .prefetch_related('points_entries')
+                    .get(pk=existing.pk)
+                )
                 existing_count += 1
                 synced.append({**CallSerializer(existing).data, 'created': False})
                 continue
 
-            event_id = supplied_event_id
+            event_id = supplied_event_id or deterministic_log_uuid
             if event_id is None:
                 bucket = int(started_at.timestamp()) // 30
                 candidate_uuid = uuid5(NAMESPACE_DNS, f'vaani-inbound:{request.user.pk}:{identity}:{bucket}')
                 if not Call.objects.filter(caller=request.user, client_event_id=candidate_uuid).exists():
                     event_id = candidate_uuid
+            elif Call.objects.filter(caller=request.user, client_event_id=event_id).exists():
+                event_id = None
 
             call = Call.objects.create(
                 caller=request.user,
@@ -522,6 +552,12 @@ class IncomingCallsSyncView(APIView):
                 outcome='',
                 notes='Incoming callback auto-synced from device.',
                 client_event_id=event_id,
+            )
+            _attach_matching_enquiry_recording_to_call(call)
+            call = (
+                Call.objects.select_related('lead', 'caller', 'followup', 'recording')
+                .prefetch_related('points_entries')
+                .get(pk=call.pk)
             )
             logger.info(
                 "INBOUND_CALL_SYNCED call_id=%s lead_id=%s caller_id=%s duration=%s source=%s",

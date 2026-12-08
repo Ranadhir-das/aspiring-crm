@@ -211,3 +211,34 @@ class IncomingCallsSyncTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()['created_count'], 1)
         self.assertEqual(Call.objects.filter(caller=self.caller1, lead=self.lead1).count(), 2)
+
+    def test_two_rapid_back_to_back_incoming_calls_from_same_lead_are_both_preserved(self):
+        now = timezone.now()
+        payload = {
+            'calls': [
+                {
+                    'phone_number': self.lead1.phone,
+                    'started_at': (now - timedelta(seconds=70)).isoformat(),
+                    'duration_seconds': 12,
+                    'device_call_log_id': '9001',
+                    'source': 'CALL_LOG',
+                },
+                {
+                    'phone_number': self.lead1.phone,
+                    'started_at': (now - timedelta(seconds=40)).isoformat(),
+                    'duration_seconds': 35,
+                    'device_call_log_id': '9002',
+                    'source': 'CALL_LOG',
+                },
+            ]
+        }
+        res = self.client1.post('/api/v1/calls/incoming/sync/', payload, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['created_count'], 2)
+        self.assertEqual(Call.objects.filter(caller=self.caller1, lead=self.lead1, direction='INBOUND').count(), 2)
+
+        # Re-posting stays idempotent
+        res2 = self.client1.post('/api/v1/calls/incoming/sync/', payload, format='json')
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.json()['created_count'], 0)
+        self.assertEqual(res2.json()['existing_count'], 2)

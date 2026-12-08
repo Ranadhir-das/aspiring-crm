@@ -3,6 +3,7 @@ from .whatsapp import CallWhatsAppView
 from .recordings import CallRecordingTranscriptView, CallRecordingView
 from .enquiries import (
     IncomingEnquiryCallbackAttemptView,
+    IncomingEnquiryCallbackCompleteView,
     IncomingEnquiryDetailView,
     IncomingEnquiryListView,
     IncomingEnquiryOutcomeView,
@@ -30,6 +31,7 @@ urlpatterns = [
     path("enquiries/<int:enquiry_id>/", IncomingEnquiryDetailView.as_view(), name="enquiry-call-detail"),
     path("enquiries/<int:enquiry_id>/recording/", IncomingEnquiryRecordingView.as_view(), name="enquiry-call-recording"),
     path("enquiries/<int:enquiry_id>/callback-attempt/", IncomingEnquiryCallbackAttemptView.as_view(), name="enquiry-call-callback-attempt"),
+    path("enquiries/<int:enquiry_id>/callback-complete/", IncomingEnquiryCallbackCompleteView.as_view(), name="enquiry-call-callback-complete"),
     path("enquiries/<int:enquiry_id>/outcome/", IncomingEnquiryOutcomeView.as_view(), name="enquiry-call-outcome"),
     path("enquiries/<int:enquiry_id>/status/", IncomingEnquiryStatusView.as_view(), name="enquiry-call-status"),
     path("resolve/", ResolvePhoneView.as_view(), name="call-resolve"),
