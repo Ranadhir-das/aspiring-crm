@@ -5,51 +5,51 @@
 ,
 {
   "@type": "BreadcrumbList",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/app/#breadcrumb",
+  "@id": "{{ canonical_base }}/app/#breadcrumb",
   "itemListElement": [
     {
       "@type": "ListItem",
       "position": 1,
       "name": "Home",
-      "item": "{{ request.scheme }}://{{ request.get_host }}/"
+      "item": "{{ canonical_base }}/"
     },
     {
       "@type": "ListItem",
       "position": 2,
       "name": "Apps & Downloads",
-      "item": "{{ request.scheme }}://{{ request.get_host }}/app/"
+      "item": "{{ canonical_base }}/app/"
     }
   ]
 },
 {
   "@type": "MobileApplication",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/app/#android-app",
+  "@id": "{{ canonical_base }}/app/#android-app",
   "name": "Vaani Android Caller App",
   "operatingSystem": "Android 8.0+",
   "applicationCategory": "BusinessApplication",
-  "downloadUrl": "{{ request.scheme }}://{{ request.get_host }}{% url 'web:app-download' %}",
-  "installUrl": "{{ request.scheme }}://{{ request.get_host }}/app/#download-hub",
+  "downloadUrl": "{{ canonical_base }}{% url 'web:app-download' %}",
+  "installUrl": "{{ canonical_base }}/app/#download-hub",
   "description": "Native Android SIM telecalling app with 1-tap dialing, automatic call duration & recording sync, AI call summaries, selfie attendance, push follow-up reminders, and 1-tap WhatsApp templates.",
   "publisher": {
-    "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
+    "@id": "{{ canonical_base }}/#organization"
   }
 },
 {
   "@type": "SoftwareApplication",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/app/#desktop-tracker",
+  "@id": "{{ canonical_base }}/app/#desktop-tracker",
   "name": "Vaani Windows Desktop Tracker",
   "operatingSystem": "Windows 10, Windows 11 (64-bit)",
   "softwareVersion": "{{ desktop_tracker.version|default:'1.1.0' }}",
   "applicationCategory": "BusinessApplication",
-  "downloadUrl": "{{ request.scheme }}://{{ request.get_host }}{{ desktop_tracker.download_url|default:'/app/' }}",
+  "downloadUrl": "{{ canonical_base }}{{ desktop_tracker.download_url|default:'/app/' }}",
   "description": "Lightweight Windows desktop workforce client for office and remote staff: start/pause/end shifts, submit daily work reports directly from PC with no mobile phone required, light & dark themes, and locked tamper-proof policies.",
   "publisher": {
-    "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
+    "@id": "{{ canonical_base }}/#organization"
   }
 },
 {
   "@type": "HowTo",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/app/#howto-install",
+  "@id": "{{ canonical_base }}/app/#howto-install",
   "name": "How to Install and Start Using Vaani Android Caller App and Windows Desktop Tracker",
   "description": "Get your telecalling and office team live on Vaani CRM in under 5 minutes.",
   "totalTime": "PT5M",
@@ -76,7 +76,7 @@
 },
 {
   "@type": "FAQPage",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/app/#faq",
+  "@id": "{{ canonical_base }}/app/#faq",
   "mainEntity": [
     {
       "@type": "Question",
@@ -400,7 +400,10 @@
             <span class="window-url">vaaniapp.co.in/dashboard/ — Operations Command Center</span>
             <span class="window-live-pill">● LIVE</span>
           </div>
-          <img src="{% static 'web/images/app-showcase/crm-dashboard.png' %}" alt="Vaani CRM Upgraded Command Center Dashboard with Outgoing, Incoming Calls and AI Insights" class="tc-window-img tc-desktop-screenshot" loading="lazy" width="960" height="540">
+          <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/crm-dashboard.webp' %}">
+            <img src="{% static 'web/images/app-showcase/crm-dashboard.png' %}" alt="Vaani CRM Upgraded Command Center Dashboard with Outgoing, Incoming Calls and AI Insights" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="787">
+          </picture>
         </div>
       </div>
     </div>
@@ -419,7 +422,10 @@
             <span class="window-url">Leads Directory — 100-Point AI Scoring &amp; Auto-Router</span>
             <span class="window-live-pill">AI SCORED</span>
           </div>
-          <img src="{% static 'web/images/app-showcase/lead-management.png' %}" alt="Vaani CRM 100-Point AI Lead Scoring and Service-Eligibility Auto-Distribution" class="tc-window-img tc-desktop-screenshot" loading="lazy" width="960" height="540">
+          <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/lead-management.webp' %}">
+            <img src="{% static 'web/images/app-showcase/lead-management.png' %}" alt="Vaani CRM 100-Point AI Lead Scoring and Service-Eligibility Auto-Distribution" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="788">
+          </picture>
         </div>
       </div>
       <div class="tc-feature-copy">
@@ -464,7 +470,10 @@
             <span class="window-url">Vaani Android Caller App — Native SIM Workspace</span>
             <span class="window-live-pill">ANDROID APK</span>
           </div>
-          <img src="{% static 'web/images/app-showcase/android-caller-app.png' %}" alt="Vaani Native Android Caller App Screens showing Dialer, Queue, and Attendance" class="tc-window-img tc-desktop-screenshot" loading="lazy" width="960" height="540">
+          <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/android-caller-app.webp' %}">
+            <img src="{% static 'web/images/app-showcase/android-caller-app.png' %}" alt="Vaani Native Android Caller App Screens showing Dialer, Queue, and Attendance" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="853">
+          </picture>
         </div>
       </div>
     </div>
@@ -479,7 +488,10 @@
           <div class="tc-phone-stage-split">
             <div class="tc-phone-frame">
               <div class="tc-phone-notch" aria-hidden="true"></div>
-              <img src="{% static 'web/images/app-showcase/calling-history.png' %}" alt="Vaani Outgoing and Incoming Call History with Auto-Synced Recordings" class="tc-phone-img" loading="lazy" width="210" height="440">
+              <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/calling-history.webp' %}">
+            <img src="{% static 'web/images/app-showcase/calling-history.png' %}" alt="Vaani Outgoing and Incoming Call History with Auto-Synced Recordings" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
+          </picture>
             </div>
             <div class="tc-phone-companion">
               <div class="tc-companion-card">
@@ -541,7 +553,10 @@
           <div class="tc-phone-stage-split">
             <div class="tc-phone-frame">
               <div class="tc-phone-notch" aria-hidden="true"></div>
-              <img src="{% static 'web/images/app-showcase/followups-notifications.png' %}" alt="Vaani Scheduled Follow-ups and Smart Push Reminders" class="tc-phone-img" loading="lazy" width="210" height="440">
+              <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/followups-notifications.webp' %}">
+            <img src="{% static 'web/images/app-showcase/followups-notifications.png' %}" alt="Vaani Scheduled Follow-ups and Smart Push Reminders" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
+          </picture>
             </div>
             <div class="tc-phone-companion">
               <div class="tc-companion-card">
@@ -634,7 +649,10 @@
           <div class="tc-phone-stage-split">
             <div class="tc-phone-frame">
               <div class="tc-phone-notch" aria-hidden="true"></div>
-              <img src="{% static 'web/images/app-showcase/points-peer.png' %}" alt="Vaani Gamified Points Engine and Upgraded Performance Leaderboard" class="tc-phone-img" loading="lazy" width="210" height="440">
+              <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/points-peer.webp' %}">
+            <img src="{% static 'web/images/app-showcase/points-peer.png' %}" alt="Vaani Gamified Points Engine and Upgraded Performance Leaderboard" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
+          </picture>
             </div>
             <div class="tc-phone-companion">
               <div class="tc-companion-card">
@@ -666,7 +684,10 @@
           <div class="tc-phone-stage-split">
             <div class="tc-phone-frame">
               <div class="tc-phone-notch" aria-hidden="true"></div>
-              <img src="{% static 'web/images/app-showcase/conversion-analytics.png' %}" alt="Vaani Real-Time Conversion Analytics and ROI Funnel" class="tc-phone-img" loading="lazy" width="210" height="440">
+              <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/conversion-analytics.webp' %}">
+            <img src="{% static 'web/images/app-showcase/conversion-analytics.png' %}" alt="Vaani Real-Time Conversion Analytics and ROI Funnel" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
+          </picture>
             </div>
             <div class="tc-phone-companion">
               <div class="tc-companion-card">
@@ -760,7 +781,10 @@
           <div class="tc-phone-stage-split">
             <div class="tc-phone-frame">
               <div class="tc-phone-notch" aria-hidden="true"></div>
-              <img src="{% static 'web/images/app-showcase/full-shift-phone.png' %}" alt="Vaani Live War Room and Biometric Selfie Shift Check-In" class="tc-phone-img" loading="lazy" width="210" height="440">
+              <picture>
+            <source type="image/webp" srcset="{% static 'web/images/app-showcase/full-shift-phone.webp' %}">
+            <img src="{% static 'web/images/app-showcase/full-shift-phone.png' %}" alt="Vaani Live War Room and Biometric Selfie Shift Check-In" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
+          </picture>
             </div>
             <div class="tc-phone-companion">
               <div class="tc-companion-card">

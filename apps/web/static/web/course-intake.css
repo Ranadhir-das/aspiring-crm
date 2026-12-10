@@ -614,6 +614,7 @@
   place-items: center;
   flex-shrink: 0;
 }
+.guideline-card h3,
 .guideline-card h4 {
   font-size: 13.5px;
   font-weight: 700;

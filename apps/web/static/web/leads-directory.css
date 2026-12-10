@@ -1005,7 +1005,8 @@ dialog.lead-score-dialog::backdrop {
   background: var(--ld-surface);
   border-bottom: 1px solid var(--ld-border);
 }
-.score-modal-header h1 {
+.score-modal-header h1,
+.score-modal-header h2 {
   margin: 0;
   font-size: 19px;
   font-weight: 800;

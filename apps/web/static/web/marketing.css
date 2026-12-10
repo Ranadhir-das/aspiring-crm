@@ -5299,6 +5299,55 @@ html[data-theme="dark"] .tc-marquee-pause-btn {
   }
 }
 
+/* SEO & Core Web Vitals: transparent <picture> wrappers, deferred off-screen rendering & overflow safety */
+picture {
+  display: contents;
+}
+
+.tc-hero-dashboard-img,
+.tc-tour-card-img,
+.tc-brand-mark {
+  display: block;
+}
+
+#one-platform,
+#integrations,
+#how-it-works,
+#compare,
+#testimonials,
+#faq,
+#demo,
+#app-faq,
+#module-03,
+#module-04,
+#module-05,
+#module-06,
+#module-07,
+#module-08,
+#module-09,
+#module-10,
+#module-11,
+#module-12 {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 700px;
+}
+
+.tc-hero-left,
+.tc-hero-right,
+.tc-scale-left,
+.tc-scale-right,
+.tc-tour-main-window,
+.tc-tab-pane-copy {
+  min-width: 0;
+}
+
+.tc-mini-matrix-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+
 
 
 

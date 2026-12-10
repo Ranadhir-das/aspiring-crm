@@ -381,7 +381,7 @@
 {% if can_review_due_date_request and pending_due_date_request %}
 <dialog id="dueDateReviewDialog" class="ws-dialog" closedby="any" aria-labelledby="dueDateReviewTitle">
   <div class="ws-dialog-header">
-    <h1 id="dueDateReviewTitle" class="ws-dialog-title">Review Due-Date Extension</h1>
+    <h2 id="dueDateReviewTitle" class="ws-dialog-title">Review Due-Date Extension</h2>
     <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
   </div>
   <form method="post" action="{% url 'web:project-due-date-review' project.pk pending_due_date_request.pk %}" class="ws-dialog-body" onsubmit="return handleDueDateReviewSubmit(this)">
@@ -470,7 +470,7 @@
 {% if can_adjust_due_date %}
 <dialog id="adjustDueDateDialog" class="ws-dialog" closedby="any" aria-labelledby="adjustDueDateTitle">
   <div class="ws-dialog-header">
-    <h1 id="adjustDueDateTitle" class="ws-dialog-title">Adjust Project Due Date</h1>
+    <h2 id="adjustDueDateTitle" class="ws-dialog-title">Adjust Project Due Date</h2>
     <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
   </div>
   <form method="post" action="{% url 'web:project-adjust-due-date' project.pk %}" class="ws-dialog-body">
@@ -539,7 +539,7 @@
 {% if can_request_due_date_extension %}
 <dialog id="requestExtensionDialog" class="ws-dialog" closedby="any" aria-labelledby="requestExtensionTitle">
   <div class="ws-dialog-header">
-    <h1 id="requestExtensionTitle" class="ws-dialog-title">Request Due-Date Extension</h1>
+    <h2 id="requestExtensionTitle" class="ws-dialog-title">Request Due-Date Extension</h2>
     <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close dialog">✕</button>
   </div>
   <form method="post" action="{% url 'web:project-due-date-request' project.pk %}" class="ws-dialog-body">
@@ -604,7 +604,7 @@
 {% if can_review %}
 <dialog id="reviewModal" class="ws-dialog" closedby="any" aria-labelledby="reviewModalTitle">
   <div class="ws-dialog-header">
-    <h1 id="reviewModalTitle" class="ws-dialog-title">Project Completion Review</h1>
+    <h2 id="reviewModalTitle" class="ws-dialog-title">Project Completion Review</h2>
     <button type="button" class="icon-button" onclick="closeReviewModal()" aria-label="Close dialog">✕</button>
   </div>
   <form method="post" action="{% url 'web:project-review' project.pk %}" class="ws-dialog-body" onsubmit="return handleReviewSubmit(this)">
@@ -658,7 +658,7 @@
 {% if can_reopen %}
 <dialog id="reopenModal" class="ws-dialog" closedby="any" aria-labelledby="reopenModalTitle">
   <div class="ws-dialog-header">
-    <h1 id="reopenModalTitle" class="ws-dialog-title">Reopen Completed Project</h1>
+    <h2 id="reopenModalTitle" class="ws-dialog-title">Reopen Completed Project</h2>
     <button type="button" class="icon-button" onclick="closeReopenModal()" aria-label="Close dialog">✕</button>
   </div>
   <form method="post" action="{% url 'web:project-reopen' project.pk %}" class="ws-dialog-body" onsubmit="return handleReopenSubmit(this)">

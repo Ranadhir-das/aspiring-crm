@@ -987,7 +987,8 @@ dialog.msg-dialog::backdrop {
   background: var(--ms-surface-2);
 }
 
-.msg-dialog-head h1 {
+.msg-dialog-head h1,
+.msg-dialog-head h2 {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 800;

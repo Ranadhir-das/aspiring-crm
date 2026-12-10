@@ -110,12 +110,21 @@ class MarketingWebsiteTests(TestCase):
         graph = blocks[0].get('@graph', [])
         types = {node.get('@type') for node in graph}
         self.assertTrue(
-            {'Organization', 'WebSite', 'SoftwareApplication', 'BreadcrumbList', 'FAQPage'}.issubset(types),
+            {'Organization', 'WebSite', 'WebPage', 'SoftwareApplication', 'BreadcrumbList', 'VideoObject', 'FAQPage'}.issubset(types),
             f'Missing JSON-LD types in {types}',
         )
         faq_nodes = [n for n in graph if n.get('@type') == 'FAQPage']
         self.assertEqual(len(faq_nodes), 1)
         self.assertGreaterEqual(len(faq_nodes[0].get('mainEntity', [])), 8)
+
+        # 8. Technical SEO & Performance Guards (WebP <picture>, LCP preload, lazy video, no noindex)
+        self.assertNotIn('noindex', content.lower())
+        self.assertIn('rel="preload" as="image" type="image/webp"', content)
+        self.assertIn('product-showcase/crm-dashboard.webp', content)
+        self.assertIn('vaani-mark-96.webp', content)
+        self.assertIn('preload="none"', content)
+        self.assertIn('property="og:image:width" content="1595"', content)
+        self.assertIn('property="og:image:height" content="981"', content)
 
     def test_authenticated_landing_preview_and_dashboard(self):
         """
@@ -189,6 +198,7 @@ class MarketingWebsiteTests(TestCase):
             {
                 'Organization',
                 'WebSite',
+                'WebPage',
                 'SoftwareApplication',
                 'MobileApplication',
                 'BreadcrumbList',
@@ -197,6 +207,9 @@ class MarketingWebsiteTests(TestCase):
             }.issubset(types),
             f'Missing JSON-LD types on /app/: {types}',
         )
+        self.assertNotIn('noindex', content.lower())
+        self.assertIn('app-showcase/android-caller-app.webp', content)
+        self.assertIn('app-showcase/crm-dashboard.webp', content)
         faq_nodes = [n for n in graph if n.get('@type') == 'FAQPage']
         self.assertEqual(len(faq_nodes), 1)
         self.assertEqual(len(faq_nodes[0].get('mainEntity', [])), 5)
@@ -350,7 +363,21 @@ class MarketingWebsiteTests(TestCase):
         robots_body = robots_resp.content.decode('utf-8')
         self.assertIn('Allow: /', robots_body)
         self.assertIn('Allow: /app/', robots_body)
-        for path in ('/admin/', '/assistant/', '/dashboard/', '/recordings/', '/performance/', '/pc-tracking/'):
+        self.assertIn('Allow: /login/', robots_body)
+        self.assertIn('Allow: /register/', robots_body)
+        self.assertIn('Allow: /static/', robots_body)
+        for path in (
+            '/admin/',
+            '/assistant/',
+            '/dashboard/',
+            '/recordings/',
+            '/performance/',
+            '/pc-tracking/',
+            '/enquiry-calls/',
+            '/employee-locations/',
+            '/m/',
+            '/errors/',
+        ):
             self.assertIn(f'Disallow: {path}', robots_body)
         self.assertIn('Sitemap: http://testserver/sitemap.xml', robots_body)
 
@@ -365,7 +392,69 @@ class MarketingWebsiteTests(TestCase):
         self.assertIn('http://testserver/', locs)
         self.assertIn('http://testserver/app/', locs)
         self.assertIn('http://testserver/login/', locs)
+        self.assertIn('http://testserver/register/', locs)
         self.assertEqual(len(lastmods), len(locs))
+
+    def test_public_auth_pages_seo_metadata_canonical_and_schema(self):
+        """
+        Verify /login/ and /register/ include unique titles, meta descriptions,
+        self-referencing canonicals, Open Graph/Twitter Cards, single H1, WebP logos,
+        and valid WebPage + BreadcrumbList JSON-LD with no accidental noindex.
+        """
+        expected_pages = [
+            ('/login/', 'Sign In to Vaani CRM Workspace | Vaani', 'http://testserver/login/'),
+            ('/register/', 'Request Employee Access · Vaani CRM', 'http://testserver/register/'),
+        ]
+        seen_titles = set()
+        seen_descriptions = set()
+        for path, title, canonical in expected_pages:
+            with self.subTest(path=path):
+                resp = self.client.get(path)
+                self.assertEqual(resp.status_code, 200)
+                html = resp.content.decode('utf-8')
+                self.assertIn(f'<title>{title}</title>', html)
+                self.assertIn(f'<link rel="canonical" href="{canonical}">', html)
+                self.assertIn('name="robots" content="index, follow"', html)
+                self.assertNotIn('noindex', html.lower())
+                self.assertIn('property="og:title"', html)
+                self.assertIn('property="og:description"', html)
+                self.assertIn('property="og:image"', html)
+                self.assertIn(f'property="og:url" content="{canonical}"', html)
+                self.assertIn('name="twitter:card" content="summary_large_image"', html)
+                self.assertIn('vaani-mark-96.webp', html)
+                self.assertEqual(len(re.findall(r'<h1\b', html)), 1)
+
+                desc_match = re.search(r'<meta\s+name="description"\s+content="([^"]+)"', html)
+                self.assertIsNotNone(desc_match)
+                seen_titles.add(title)
+                seen_descriptions.add(desc_match.group(1))
+
+                blocks = _extract_jsonld_blocks(html)
+                self.assertEqual(len(blocks), 1)
+                types = {n.get('@type') for n in blocks[0].get('@graph', [])}
+                self.assertTrue({'WebPage', 'BreadcrumbList'}.issubset(types))
+
+        self.assertEqual(len(seen_titles), len(expected_pages))
+        self.assertEqual(len(seen_descriptions), len(expected_pages))
+
+    def test_private_workspace_and_error_pages_emit_noindex(self):
+        """
+        Verify private CRM pages and error pages carry noindex, nofollow
+        and anonymous 404 responses offer public navigation links.
+        """
+        resp_404 = self.client.get('/this-route-does-not-exist-seo-check/')
+        self.assertEqual(resp_404.status_code, 404)
+        html_404 = resp_404.content.decode('utf-8')
+        self.assertIn('name="robots" content="noindex, nofollow"', html_404)
+        self.assertIn('href="/"', html_404)
+
+        self.client.force_login(self.admin)
+        resp_leads = self.client.get('/leads/')
+        self.assertEqual(resp_leads.status_code, 200)
+        html_leads = resp_leads.content.decode('utf-8')
+        self.assertIn('name="robots" content="noindex, nofollow"', html_leads)
+        self.assertIn('<link rel="canonical" href="http://testserver/leads/">', html_leads)
+        self.assertEqual(len(re.findall(r'<h1\b', html_leads)), 1)
 
     def test_no_internal_crm_leak_to_anonymous(self):
         """

@@ -1017,7 +1017,8 @@ dialog.ld-wa-dialog::backdrop {
   border-bottom: 1px solid var(--ldp-border);
   background: var(--ldp-surface);
 }
-.ld-wa-head h1 {
+.ld-wa-head h1,
+.ld-wa-head h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 800;

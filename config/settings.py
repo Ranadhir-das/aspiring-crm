@@ -163,6 +163,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'apps.web.context_processors.notifications',
                 'apps.web.context_processors.user_shift',
+                'apps.web.context_processors.seo_context',
             ],
         },
     },

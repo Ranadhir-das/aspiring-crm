@@ -5,7 +5,7 @@
 {% block breadcrumb %}Messaging &amp; Campaigns{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'messaging/messaging.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'messaging/messaging.css' %}?v=3">
 <div class="msg-studio" id="msg-studio-root"
   data-initial-tab="{{ initial_tab }}"
   data-wa-provider="{{ wa_cfg.provider }}"
@@ -202,7 +202,7 @@
                 </div>
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
                   <span class="lc-window-pill" id="lc-window-pill" hidden>⏱ Window status</span>
-                  <a class="button small" id="lc-open-wame" href="#" target="_blank" rel="noopener noreferrer" hidden>Open wa.me ↗</a>
+                  <a class="button small" id="lc-open-wame" target="_blank" rel="noopener noreferrer" hidden>Open wa.me ↗</a>
                   <button type="button" class="button small" id="lc-refresh-btn" hidden>↻ Refresh</button>
                 </div>
               </header>
@@ -270,8 +270,8 @@
                 <div class="lc-profile-kv"><span>Last Inbound</span><strong id="lc-prof-inbound">—</strong></div>
               </div>
               <div style="display:flex;flex-direction:column;gap:8px;" id="lc-profile-actions" hidden>
-                <a class="button" id="lc-prof-lead-link" href="#" style="justify-content:center;" hidden>Open Lead 360° Profile ↗</a>
-                <a class="button" id="lc-prof-compose-link" href="#" style="justify-content:center;" hidden>✉ Send Branded Email / Rich 1:1</a>
+                <a class="button" id="lc-prof-lead-link" style="justify-content:center;" hidden>Open Lead 360° Profile ↗</a>
+                <a class="button" id="lc-prof-compose-link" style="justify-content:center;" hidden>✉ Send Branded Email / Rich 1:1</a>
                 {% if is_manager %}
                 <button type="button" class="button" id="lc-opt-toggle-btn" style="justify-content:center;">🚫 Opt-Out Contact</button>
                 {% endif %}
@@ -1787,7 +1787,7 @@
 <dialog id="msg-inspector-dialog" class="msg-dialog" closedby="any" aria-labelledby="inspector-title">
   <div class="msg-dialog-head">
     <div>
-      <h1 id="inspector-title">Message Delivery Inspector</h1>
+      <h2 id="inspector-title">Message Delivery Inspector</h2>
       <p id="inspector-subtitle" class="msg-hint" style="margin:3px 0 0;">Loading...</p>
     </div>
     <form method="dialog" style="margin:0;">
@@ -1812,11 +1812,11 @@
 <dialog id="msg-campaign-analytics-dialog" class="msg-dialog" style="width:min(980px, calc(100dvw - 24px));" closedby="any" aria-labelledby="ca-dialog-title">
   <div class="msg-dialog-head">
     <div>
-      <h1 id="ca-dialog-title">Campaign Delivery Analytics</h1>
+      <h2 id="ca-dialog-title">Campaign Delivery Analytics</h2>
       <p id="ca-dialog-sub" class="msg-hint" style="margin:3px 0 0;">Loading AiSensy delivery funnel...</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
-      <a class="button small" id="ca-export-link" href="#">📥 Download Excel</a>
+      <a class="button small" id="ca-export-link">📥 Download Excel</a>
       <button type="button" class="button small" id="ca-retry-failed-btn" hidden>↻ Retry Failed</button>
       <form method="dialog" style="margin:0;">
         <button type="submit" value="close" class="button small" aria-label="Close analytics">✕</button>

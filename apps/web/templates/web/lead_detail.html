@@ -4,8 +4,8 @@
 {% block breadcrumb %}Lead details{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=5">
-<link rel="stylesheet" href="{% static 'web/lead-detail.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'web/leads-directory.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'web/lead-detail.css' %}?v=5">
 
 <div class="lead-detail-page leads-workspace">
   <!-- ======================================================================
@@ -775,7 +775,7 @@
 <dialog id="wa-modal" class="ld-wa-dialog" closedby="any" data-lead-id="{{ lead.pk }}" aria-labelledby="wa-modal-title">
   <div class="ld-wa-head">
     <div>
-      <h1 id="wa-modal-title">Send WhatsApp (Manual Handoff)</h1>
+      <h2 id="wa-modal-title">Send WhatsApp (Manual Handoff)</h2>
       <p>CRM prepares the recipient and prefilled message, then opens WhatsApp so you can review and send.</p>
     </div>
     <form method="dialog" style="margin:0;">

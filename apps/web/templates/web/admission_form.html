@@ -33,7 +33,7 @@
          ====================================================================== -->
     <section class="panel spaced admission-source-panel">
       <div class="form-section-header">
-        <h3>1. Student Source</h3>
+        <h2>1. Student Source</h2>
         <p>Choose whether this admission is for an existing CRM lead or an external direct student.</p>
       </div>
 
@@ -74,7 +74,7 @@
       <!-- Search Panel -->
       <section class="panel spaced">
         <div class="form-section-header">
-          <h3>2. Search &amp; Select Existing Lead</h3>
+          <h2>2. Search &amp; Select Existing Lead</h2>
           <p>Find candidate by student name, phone number, email address, or lead ID.</p>
         </div>
 
@@ -133,7 +133,7 @@
             <div class="spotlight-header">
               <div>
                 <span class="badge subtle" style="margin-bottom: 6px; display: inline-block;">SELECTED CANDIDATE</span>
-                <h3 style="margin: 0; font-size: 17px; color: var(--text);">{{ selected_lead.name }} <span class="muted" style="font-size: 13px; font-weight: normal;">(#{{ selected_lead.pk }})</span></h3>
+                <h2 style="margin: 0; font-size: 17px; color: var(--text);">{{ selected_lead.name }} <span class="muted" style="font-size: 13px; font-weight: normal;">(#{{ selected_lead.pk }})</span></h2>
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span class="badge {{ selected_lead.status|lower }}">{{ selected_lead.get_status_display }}</span>
@@ -217,7 +217,7 @@
     <div id="section-external-flow" style="{% if source_type != 'external' %}display: none;{% endif %}">
       <section class="panel spaced">
         <div class="form-section-header">
-          <h3>2. External Student Information</h3>
+          <h2>2. External Student Information</h2>
           <p>Enter the direct candidate details. This student will NOT be added to the standard CRM lead queues.</p>
         </div>
 
@@ -263,7 +263,7 @@
          ====================================================================== -->
     <section class="panel spaced">
       <div class="form-section-header">
-        <h3>3. Admission Details</h3>
+        <h2>3. Admission Details</h2>
         <p>Specify the university, program, enrollment date, and tuition structure.</p>
       </div>
 
@@ -316,7 +316,7 @@
          ====================================================================== -->
     <section class="panel spaced">
       <div class="form-section-header">
-        <h3>4. Attribution &amp; Performance Ownership</h3>
+        <h2>4. Attribution &amp; Performance Ownership</h2>
         <p>Assign credit to the telecaller or admission counsellor who converted this student.</p>
       </div>
 
@@ -343,7 +343,7 @@
          ====================================================================== -->
     <section class="panel spaced">
       <div class="form-section-header">
-        <h3>5. Documentation &amp; Remarks</h3>
+        <h2>5. Documentation &amp; Remarks</h2>
         <p>Record visa status, documents verified, admission letter ID, or internal remarks.</p>
       </div>
 

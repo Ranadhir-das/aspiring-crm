@@ -131,3 +131,21 @@ def user_shift(request):
         'user_geofence_enforced': is_employee_geofence_enforced(user),
         'user_shift_workflow_enabled': getattr(user, 'shift_workflow_enabled', False),
     }
+
+
+def seo_context(request):
+    """Provides clean query-free canonical base & self-referencing canonical URL on every page."""
+    try:
+        scheme = 'https' if request.is_secure() else request.scheme
+        host = request.get_host()
+        base = f'{scheme}://{host}'
+        path = request.path or '/'
+        return {
+            'canonical_base': base,
+            'default_canonical_url': f'{base}{path}',
+        }
+    except Exception:
+        return {
+            'canonical_base': '',
+            'default_canonical_url': '',
+        }

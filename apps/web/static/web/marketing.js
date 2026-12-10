@@ -335,17 +335,21 @@
       });
     }
 
-    // Start autoplay immediately and reinforce via IntersectionObserver
-    attemptAutoplay();
+    // Defer autoplay until the video section approaches the viewport so the 9.5 MB MP4
+    // never competes with Hero LCP loading on initial page paint.
     if ("IntersectionObserver" in window) {
       var vidObserver = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
           if (entry.isIntersecting && video.paused) {
             attemptAutoplay();
+          } else if (!entry.isIntersecting && !video.paused) {
+            video.pause();
           }
         });
-      }, { threshold: 0.25 });
+      }, { rootMargin: "150px 0px", threshold: 0.15 });
       vidObserver.observe(wrapper);
+    } else {
+      attemptAutoplay();
     }
 
     // Progress bar & time display

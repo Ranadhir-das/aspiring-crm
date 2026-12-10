@@ -1,23 +1,42 @@
 {% extends 'web/marketing_base.html' %}
 {% load static %}
 
+{% block extra_head %}
+<link rel="preload" as="image" type="image/webp" href="{% static 'web/images/product-showcase/crm-dashboard.webp' %}" fetchpriority="high">
+{% endblock %}
+
 {% block jsonld_extra %}
 ,
 {
   "@type": "BreadcrumbList",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/#breadcrumb",
+  "@id": "{{ canonical_base }}/#breadcrumb",
   "itemListElement": [
     {
       "@type": "ListItem",
       "position": 1,
       "name": "Home",
-      "item": "{{ request.scheme }}://{{ request.get_host }}/"
+      "item": "{{ canonical_base }}/"
     }
   ]
 },
 {
+  "@type": "VideoObject",
+  "@id": "{{ canonical_base }}/#product-video",
+  "name": "Vaani AI Telecalling & Workforce CRM — 39-Second Product Tour",
+  "description": "Quick walkthrough of Vaani CRM combining native Android SIM dialing, AI call recordings and transcription, 100-point AI lead scoring, floating Voice AI assistant, Windows Desktop Tracker, and 3-sheet monthly payroll attendance.",
+  "thumbnailUrl": "{{ canonical_base }}{% static 'web/images/product-showcase/crm-dashboard.png' %}",
+  "contentUrl": "{{ canonical_base }}{% static 'web/videos/vaani-intro.mp4' %}",
+  "embedUrl": "{{ canonical_base }}/#scale-metrics",
+  "duration": "PT39S",
+  "uploadDate": "2026-03-01T00:00:00+05:30",
+  "inLanguage": "en-IN",
+  "publisher": {
+    "@id": "{{ canonical_base }}/#organization"
+  }
+},
+{
   "@type": "FAQPage",
-  "@id": "{{ request.scheme }}://{{ request.get_host }}/#faq",
+  "@id": "{{ canonical_base }}/#faq",
   "mainEntity": [
     {
       "@type": "Question",
@@ -198,7 +217,10 @@
           </div>
 
           <div class="tc-hero-preview-body">
-            <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani AI Telecalling CRM Dashboard showing real-time calls, lead pipeline, and team analytics" class="tc-hero-dashboard-img" width="960" height="540" loading="eager" fetchpriority="high">
+            <picture>
+              <source type="image/webp" srcset="{% static 'web/images/product-showcase/crm-dashboard.webp' %}">
+              <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani AI Telecalling CRM Dashboard showing real-time calls, lead pipeline, and team analytics" class="tc-hero-dashboard-img" width="1280" height="787" fetchpriority="high" decoding="async">
+            </picture>
 
             <!-- Interactive Call Outcome Simulator Bar Inside Window -->
             <div class="tc-hero-sim-bar hero-outcome-preview">
@@ -324,7 +346,8 @@
                 class="video-element"
                 width="1280"
                 height="720"
-                preload="metadata"
+                preload="none"
+                loading="lazy"
                 muted
                 loop
                 playsinline
@@ -751,7 +774,10 @@
           <span class="window-dot" style="background:#28c840;"></span>
           <span class="window-url">Leads Directory · 100-Point AI Readiness Scoring</span>
         </div>
-        <img src="{% static 'web/images/product-showcase/lead-management.png' %}" alt="Vaani CRM Lead Directory with 100-point AI readiness scores and caller routing" class="tc-window-img" loading="lazy" width="960" height="540">
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/product-showcase/lead-management.webp' %}">
+          <img src="{% static 'web/images/product-showcase/lead-management.png' %}" alt="Vaani CRM Lead Directory with 100-point AI readiness scores and caller routing" class="tc-window-img" loading="lazy" decoding="async" width="1280" height="788">
+        </picture>
       </div>
 
       <div class="tc-tour-side-card">
@@ -783,7 +809,10 @@
           <span class="window-dot" style="background:#28c840;"></span>
           <span class="window-url">Performance &amp; 360° Profiles</span>
         </div>
-        <img src="{% static 'web/images/product-showcase/performance-analytics.png' %}" alt="Vaani Performance Leaderboard with Outgoing, Incoming calls, AI recordings, and PC hours" class="tc-tour-card-img" loading="lazy" width="480" height="320">
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/product-showcase/performance-analytics.webp' %}">
+          <img src="{% static 'web/images/product-showcase/performance-analytics.png' %}" alt="Vaani Performance Leaderboard with Outgoing, Incoming calls, AI recordings, and PC hours" class="tc-tour-card-img" loading="lazy" decoding="async" width="1280" height="784">
+        </picture>
         <div class="tc-tour-card-body">
           <h3>Upgraded 360° team performance</h3>
           <p>Compare Outgoing/Incoming calls, AI-analyzed recordings, Hot leads, conversions, PC active hours, and gamified points in one table.</p>
@@ -797,7 +826,10 @@
           <span class="window-dot" style="background:#28c840;"></span>
           <span class="window-url">Attendance &amp; 3-Sheet Payroll</span>
         </div>
-        <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani CRM Overview and Live Shift Pulse" class="tc-tour-card-img" loading="lazy" width="480" height="320">
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/product-showcase/crm-dashboard.webp' %}">
+          <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani CRM Overview and Live Shift Pulse" class="tc-tour-card-img" loading="lazy" decoding="async" width="1280" height="787">
+        </picture>
         <div class="tc-tour-card-body">
           <h3>Live floor &amp; payment attendance</h3>
           <p>Know who is on shift, online on PC, absent, or on leave — and export accountant-ready 3-sheet monthly payroll Excel files in 1 click.</p>
@@ -811,7 +843,10 @@
           <span class="window-dot" style="background:#28c840;"></span>
           <span class="window-url">Android App &amp; Call Recordings</span>
         </div>
-        <img src="{% static 'web/images/product-showcase/android-caller-app.png' %}" alt="Vaani Native Android Caller App with SIM Dialing and Recordings" class="tc-tour-card-img" loading="lazy" width="480" height="320">
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/product-showcase/android-caller-app.webp' %}">
+          <img src="{% static 'web/images/product-showcase/android-caller-app.png' %}" alt="Vaani Native Android Caller App with SIM Dialing and Recordings" class="tc-tour-card-img" loading="lazy" decoding="async" width="1280" height="853">
+        </picture>
         <div class="tc-tour-card-body">
           <h3>Mobile SIM &amp; Desktop Tracker</h3>
           <p>Callers dial &amp; auto-sync recordings on Android; desk staff run shifts and submit daily work reports straight from Windows PC.</p>
@@ -837,7 +872,10 @@
               <span class="window-dot" style="background:#28c840;"></span>
               <span class="window-url">Vaani CRM — Real-Time Operations &amp; Floating AI Bot</span>
             </div>
-            <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani CRM Overview Dashboard" class="tc-window-img" loading="lazy" width="960" height="540">
+            <picture>
+              <source type="image/webp" srcset="{% static 'web/images/product-showcase/crm-dashboard.webp' %}">
+              <img src="{% static 'web/images/product-showcase/crm-dashboard.png' %}" alt="Vaani CRM Overview Dashboard" class="tc-window-img" loading="lazy" decoding="async" width="1280" height="787">
+            </picture>
           </div>
           <div class="tc-tab-pane-copy">
             <span class="eyebrow">24/7 Operations HQ</span>
@@ -862,7 +900,10 @@
               <span class="window-dot" style="background:#28c840;"></span>
               <span class="window-url">Vaani CRM — AI Lead Scoring &amp; Routing</span>
             </div>
-            <img src="{% static 'web/images/product-showcase/lead-management.png' %}" alt="Lead Management and 100-point AI Lead Scoring" class="tc-window-img" loading="lazy" width="960" height="540">
+            <picture>
+              <source type="image/webp" srcset="{% static 'web/images/product-showcase/lead-management.webp' %}">
+              <img src="{% static 'web/images/product-showcase/lead-management.png' %}" alt="Lead Management and 100-point AI Lead Scoring" class="tc-window-img" loading="lazy" decoding="async" fetchpriority="low" width="1280" height="788">
+            </picture>
           </div>
           <div class="tc-tab-pane-copy">
             <span class="eyebrow">Zero-Leak Intake + AI Score</span>
@@ -887,7 +928,10 @@
               <span class="window-dot" style="background:#28c840;"></span>
               <span class="window-url">Vaani Android Caller App + Auto-Synced AI Recordings</span>
             </div>
-            <img src="{% static 'web/images/product-showcase/android-caller-app.png' %}" alt="Vaani Android Caller Application" class="tc-window-img" loading="lazy" width="960" height="540">
+            <picture>
+              <source type="image/webp" srcset="{% static 'web/images/product-showcase/android-caller-app.webp' %}">
+              <img src="{% static 'web/images/product-showcase/android-caller-app.png' %}" alt="Vaani Android Caller Application" class="tc-window-img" loading="lazy" decoding="async" fetchpriority="low" width="1280" height="853">
+            </picture>
           </div>
           <div class="tc-tab-pane-copy">
             <span class="eyebrow">Native Android App</span>
@@ -912,7 +956,10 @@
               <span class="window-dot" style="background:#28c840;"></span>
               <span class="window-url">Vaani Workforce — Windows Desktop Tracker &amp; 3-Sheet Payroll Excel</span>
             </div>
-            <img src="{% static 'web/images/product-showcase/performance-analytics.png' %}" alt="Performance Analytics, Desktop PC Tracking and Payroll Attendance" class="tc-window-img" loading="lazy" width="960" height="540">
+            <picture>
+              <source type="image/webp" srcset="{% static 'web/images/product-showcase/performance-analytics.webp' %}">
+              <img src="{% static 'web/images/product-showcase/performance-analytics.png' %}" alt="Performance Analytics, Desktop PC Tracking and Payroll Attendance" class="tc-window-img" loading="lazy" decoding="async" fetchpriority="low" width="1280" height="784">
+            </picture>
           </div>
           <div class="tc-tab-pane-copy">
             <span class="eyebrow">Workforce + Payroll Ready</span>

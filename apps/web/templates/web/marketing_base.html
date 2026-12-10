@@ -24,7 +24,7 @@
     <meta name="keywords" content="{{ meta_keywords }}">
   {% endif %}
   <meta name="author" content="Vaani CRM">
-  <link rel="canonical" href="{{ canonical_url|default:request.build_absolute_uri }}">
+  <link rel="canonical" href="{{ canonical_url|default:default_canonical_url }}">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 
   <!-- Open Graph / Social Sharing -->
@@ -33,15 +33,19 @@
   <meta property="og:site_name" content="Vaani CRM">
   <meta property="og:title" content="{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite' }}">
   <meta property="og:description" content="{{ meta_description|default:'Android SIM dialer, AI call recordings & transcription, 100-point AI lead scoring, floating voice AI assistant, Windows Desktop Tracker, and 3-sheet monthly payroll attendance Excel.' }}">
-  <meta property="og:url" content="{{ canonical_url|default:request.build_absolute_uri }}">
-  <meta property="og:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'web/vaani-logo.png' %}{% endif %}">
-  <meta property="og:image:alt" content="Vaani CRM — AI Telecalling, Call Recordings &amp; Workforce Platform">
+  <meta property="og:url" content="{{ canonical_url|default:default_canonical_url }}">
+  <meta property="og:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ canonical_base }}{% static 'web/vaani-logo.png' %}{% endif %}">
+  <meta property="og:image:type" content="{{ og_image_type|default:'image/png' }}">
+  {% if og_image_width %}<meta property="og:image:width" content="{{ og_image_width }}">{% endif %}
+  {% if og_image_height %}<meta property="og:image:height" content="{{ og_image_height }}">{% endif %}
+  <meta property="og:image:alt" content="{{ og_image_alt|default:'Vaani CRM — AI Telecalling, Call Recordings & Workforce Platform' }}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite' }}">
   <meta name="twitter:description" content="{{ meta_description|default:'Turn every lead into an admission with Vaani AI Telecalling CRM, Android Caller App, and Windows Desktop Tracker.' }}">
-  <meta name="twitter:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'web/vaani-logo.png' %}{% endif %}">
+  <meta name="twitter:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ canonical_base }}{% static 'web/vaani-logo.png' %}{% endif %}">
+  <meta name="twitter:image:alt" content="{{ og_image_alt|default:'Vaani CRM — AI Telecalling, Call Recordings & Workforce Platform' }}">
 
   <!-- Favicons -->
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'web/favicon.png' %}?v=1">
@@ -54,45 +58,77 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Marketing Design System Stylesheet -->
-  <link rel="stylesheet" href="{% static 'web/marketing.css' %}?v=21">
+  <link rel="stylesheet" href="{% static 'web/marketing.css' %}?v=22">
 
   {% block extra_head %}{% endblock %}
 
-  <!-- Rich JSON-LD Structured Data (@graph: Organization, WebSite, SoftwareApplication) -->
+  <!-- Rich JSON-LD Structured Data (@graph: Organization, WebSite, WebPage, SoftwareApplication) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "Organization",
-        "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization",
+        "@id": "{{ canonical_base }}/#organization",
         "name": "Vaani CRM",
-        "url": "{{ request.scheme }}://{{ request.get_host }}/",
+        "url": "{{ canonical_base }}/",
         "logo": {
           "@type": "ImageObject",
-          "url": "{{ request.scheme }}://{{ request.get_host }}{% static 'web/vaani-logo.png' %}"
+          "url": "{{ canonical_base }}{% static 'web/vaani-logo.png' %}",
+          "width": 1024,
+          "height": 682
         },
         "areaServed": "IN",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "sales",
+          "areaServed": "IN",
+          "availableLanguage": ["English", "Hindi"],
+          "url": "{{ canonical_base }}/#demo"
+        },
         "description": "Vaani provides India's AI-powered Telecalling CRM, Android SIM Caller App, Windows Desktop Tracker, AI Call Recordings, and Monthly Payroll Attendance platform."
       },
       {
         "@type": "WebSite",
-        "@id": "{{ request.scheme }}://{{ request.get_host }}/#website",
+        "@id": "{{ canonical_base }}/#website",
         "name": "Vaani CRM",
-        "url": "{{ request.scheme }}://{{ request.get_host }}/",
+        "url": "{{ canonical_base }}/",
         "publisher": {
-          "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
+          "@id": "{{ canonical_base }}/#organization"
+        },
+        "inLanguage": "en-IN"
+      },
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url|default:default_canonical_url }}#webpage",
+        "url": "{{ canonical_url|default:default_canonical_url }}",
+        "name": "{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite'|escapejs }}",
+        "description": "{{ meta_description|default:'Vaani AI Telecalling CRM, Android Caller App & Windows Desktop Tracker.'|escapejs }}",
+        "isPartOf": {
+          "@id": "{{ canonical_base }}/#website"
+        },
+        "about": {
+          "@id": "{{ canonical_base }}/#software"
         },
         "inLanguage": "en-IN"
       },
       {
         "@type": "SoftwareApplication",
-        "@id": "{{ request.scheme }}://{{ request.get_host }}/#software",
+        "@id": "{{ canonical_base }}/#software",
         "name": "Vaani CRM Suite",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Web, Android 8.0+, Windows 10/11",
-        "url": "{{ request.scheme }}://{{ request.get_host }}/",
-        "downloadUrl": "{{ request.scheme }}://{{ request.get_host }}/app/",
+        "url": "{{ canonical_base }}/",
+        "downloadUrl": "{{ canonical_base }}/app/",
+        "publisher": {
+          "@id": "{{ canonical_base }}/#organization"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "INR",
+          "description": "Free guided demo and tailored organization plans"
+        },
         "featureList": [
           "Floating Vaani AI Search & Voice Assistant (English & Hindi/Hinglish) with instant Excel exports",
           "Incoming & Outgoing Call Recordings with AI Transcription, Summaries, Sentiment & Objection Detection",
@@ -121,7 +157,10 @@
     <nav class="tc-container tc-nav" aria-label="Main Navigation">
       <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-brand" aria-label="Vaani CRM Home">
         <span class="tc-brand-logo-box">
-          <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="" class="tc-brand-mark" width="28" height="28">
+          <picture>
+            <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
+            <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="tc-brand-mark" width="28" height="20" decoding="async">
+          </picture>
         </span>
         <span class="tc-brand-text">
           <span class="tc-brand-name-row">
@@ -329,7 +368,10 @@
         <div class="tc-footer-brand-col">
           <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-brand" style="margin-bottom:16px;display:inline-flex;">
             <span class="tc-brand-logo-box">
-              <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="" class="tc-brand-mark" width="32" height="32">
+              <picture>
+                <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
+                <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="tc-brand-mark" width="32" height="23" loading="lazy" decoding="async">
+              </picture>
             </span>
             <span class="tc-brand-text">
               <span class="tc-brand-name">Vaani</span>
@@ -407,6 +449,7 @@
           <a href="{% url 'web:landing' %}#features">Platform</a>
           <a href="{% url 'web:app-intro' %}">Mobile &amp; Desktop Apps</a>
           <a href="{% url 'web:login' %}">CRM Workspace</a>
+          <a href="{% url 'web:register' %}">Request Access</a>
           <span class="tc-made-in">🇮🇳 Built for High-Velocity Teams in India</span>
         </div>
       </div>
@@ -414,7 +457,7 @@
   </footer>
 
   <!-- Main Marketing Interactive Script -->
-  <script src="{% static 'web/marketing.js' %}?v=21" defer></script>
+  <script src="{% static 'web/marketing.js' %}?v=22" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

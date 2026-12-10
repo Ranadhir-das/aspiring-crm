@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Temporary server error on Vaani CRM. Please reload or return to the homepage.">
   <title>500 · Server Error · Vaani CRM</title>
   
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'web/favicon.png' %}?v=1">
@@ -19,7 +21,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="{% static 'web/crm.css' %}?v=17">
+  <link rel="stylesheet" href="{% static 'web/crm.css' %}?v=22">
   <link rel="stylesheet" href="{% static 'web/theme.css' %}?v=14">
   <link rel="stylesheet" href="{% static 'web/error-pages.css' %}?v=1">
   <script src="{% static 'web/theme.js' %}?v=14" defer></script>
@@ -32,7 +34,10 @@
 
   <header class="error-navbar">
     <a class="error-brand" href="/" title="Vaani CRM Home">
-      <img src="{% static 'web/vaani-mark.png' %}?v=1" alt="Vaani Logo" class="error-brand-img">
+      <picture>
+        <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
+        <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="error-brand-img" width="32" height="23" decoding="async">
+      </picture>
       <div class="error-brand-text">
         <span>vaani</span>
         <span class="error-brand-sub">CRM WORKSPACE</span>

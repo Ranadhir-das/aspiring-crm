@@ -49,6 +49,10 @@ def landing_page(request):
         ),
         'canonical_url': f'{base}/',
         'og_image_url': f'{base}/static/web/images/product-showcase/crm-dashboard.png',
+        'og_image_width': '1595',
+        'og_image_height': '981',
+        'og_image_type': 'image/png',
+        'og_image_alt': 'Vaani AI Telecalling CRM Dashboard with real-time calls, lead scoring, and team analytics',
         'current_section': 'landing',
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
@@ -78,6 +82,10 @@ def product_app_page(request):
         ),
         'canonical_url': f'{base}/app/',
         'og_image_url': f'{base}/static/web/images/app-showcase/android-caller-app.png',
+        'og_image_width': '1536',
+        'og_image_height': '1024',
+        'og_image_type': 'image/png',
+        'og_image_alt': 'Vaani Android Caller App and Windows Desktop Tracker download hub',
         'current_section': 'app',
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
@@ -168,8 +176,8 @@ def book_demo_view(request):
 
 def robots_txt_view(request):
     """
-    Search engine robots.txt allowing public marketing & download pages
-    while blocking all private authenticated CRM workspace endpoints.
+    Search engine robots.txt allowing public marketing, download & auth pages
+    while blocking all private authenticated CRM workspace & API endpoints.
     """
     base = _canonical_base(request)
     lines = [
@@ -177,14 +185,18 @@ def robots_txt_view(request):
         "Allow: /",
         "Allow: /app/",
         "Allow: /login/",
+        "Allow: /register/",
+        "Allow: /static/",
         "Disallow: /admin/",
         "Disallow: /api/",
         "Disallow: /assistant/",
         "Disallow: /dashboard/",
+        "Disallow: /analytics/",
         "Disallow: /leads/",
         "Disallow: /calls/",
         "Disallow: /recordings/",
         "Disallow: /external-calls/",
+        "Disallow: /enquiry-calls/",
         "Disallow: /follow-ups/",
         "Disallow: /team/",
         "Disallow: /performance/",
@@ -195,11 +207,34 @@ def robots_txt_view(request):
         "Disallow: /reports/",
         "Disallow: /projects/",
         "Disallow: /employees/",
+        "Disallow: /employee/",
+        "Disallow: /employee-locations/",
+        "Disallow: /employee-reports/",
         "Disallow: /expenses/",
         "Disallow: /messaging/",
         "Disallow: /chat/",
         "Disallow: /notices/",
         "Disallow: /branches/",
+        "Disallow: /counselor-desk/",
+        "Disallow: /admission-requests/",
+        "Disallow: /admissions/",
+        "Disallow: /counselling/",
+        "Disallow: /apostilles/",
+        "Disallow: /apostille-leads/",
+        "Disallow: /caller-sessions/",
+        "Disallow: /consultations/",
+        "Disallow: /customers/",
+        "Disallow: /invoices/",
+        "Disallow: /leave/",
+        "Disallow: /holidays/",
+        "Disallow: /feedback/",
+        "Disallow: /services/",
+        "Disallow: /website-integrations/",
+        "Disallow: /workforce/",
+        "Disallow: /people/",
+        "Disallow: /shift/",
+        "Disallow: /m/",
+        "Disallow: /errors/",
         "",
         f"Sitemap: {base}/sitemap.xml",
     ]
@@ -208,13 +243,14 @@ def robots_txt_view(request):
 
 def sitemap_xml_view(request):
     """
-    Standards-compliant XML sitemap with <lastmod> dates for search engines.
+    Standards-compliant XML sitemap listing all public indexable routes with <lastmod> dates.
     """
     base = _canonical_base(request)
     today_iso = timezone.localdate().isoformat()
     root = f"{base}/"
     app_url = f"{base}/app/"
     login_url = f"{base}/login/"
+    register_url = f"{base}/register/"
 
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -235,6 +271,12 @@ def sitemap_xml_view(request):
     <lastmod>{today_iso}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>{register_url}</loc>
+    <lastmod>{today_iso}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
 </urlset>"""
     return HttpResponse(xml, content_type="application/xml; charset=utf-8")

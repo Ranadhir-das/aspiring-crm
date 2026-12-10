@@ -682,6 +682,7 @@
   flex-shrink: 0;
 }
 
+.caller-spotlight-title h2,
 .caller-spotlight-title h3 {
   font-size: 1.18rem;
   font-weight: 800;
