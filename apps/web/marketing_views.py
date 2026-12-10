@@ -5,6 +5,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
@@ -14,6 +15,61 @@ from .app_intro_views import _apk_info, _desktop_tracker_info
 logger = logging.getLogger(__name__)
 
 EMAIL_REGEX = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+MOBILE_UA_REGEX = re.compile(
+    r'android|iphone|ipad|ipod|windows phone|iemobile|blackberry|bb10|opera mini|mobile|webos',
+    re.IGNORECASE,
+)
+
+
+def _detect_device_platform(request):
+    """
+    Determine whether to spotlight the Android Caller App ('mobile') or
+    Windows Desktop Tracker ('desktop') first on /app/.
+
+    Supports explicit ?platform=mobile|desktop query overrides while defaulting
+    to Sec-CH-UA-Mobile / User-Agent detection so mobile visitors immediately
+    see the Android app first and desktop visitors see the Desktop Tracker first.
+    """
+    raw_override = (request.GET.get('platform') or '').strip().lower()
+    ua = request.META.get('HTTP_USER_AGENT', '') or ''
+    ua_lower = ua.lower()
+    ch_mobile = (request.META.get('HTTP_SEC_CH_UA_MOBILE') or '').strip()
+
+    is_ios = any(tok in ua_lower for tok in ('iphone', 'ipad', 'ipod'))
+    is_android = 'android' in ua_lower
+    is_mobile_ua = ch_mobile == '?1' or bool(MOBILE_UA_REGEX.search(ua))
+
+    if raw_override in ('mobile', 'android', 'phone'):
+        platform = 'mobile'
+        override_active = True
+    elif raw_override in ('desktop', 'windows', 'pc'):
+        platform = 'desktop'
+        override_active = True
+    else:
+        platform = 'mobile' if is_mobile_ua else 'desktop'
+        override_active = False
+
+    if is_android:
+        os_label = 'Android Phone'
+    elif is_ios:
+        os_label = 'iPhone / iPad'
+    elif is_mobile_ua:
+        os_label = 'Mobile Device'
+    elif 'windows' in ua_lower:
+        os_label = 'Windows PC'
+    elif 'mac os' in ua_lower or 'macintosh' in ua_lower:
+        os_label = 'macOS Desktop'
+    elif 'linux' in ua_lower or 'cros' in ua_lower:
+        os_label = 'Desktop Computer'
+    else:
+        os_label = 'Mobile Device' if platform == 'mobile' else 'Desktop Computer'
+
+    return {
+        'recommended_platform': platform,
+        'platform_override_active': override_active,
+        'detected_os_label': os_label,
+        'is_ios_visitor': is_ios,
+    }
 
 
 def _canonical_base(request):
@@ -65,15 +121,20 @@ def landing_page(request):
 @ensure_csrf_cookie
 def product_app_page(request):
     """
-    Dedicated Vaani Product, Android Caller App & Windows Desktop Tracker Page at '/app/'.
-    Features live APK & Windows Desktop Tracker downloads, SHA-256 metadata, and 12 deep-dive modules.
+    Unified Vaani Official Employee Apps & Product Page at '/app/'.
+    Auto-detects mobile vs desktop visitors so Android Caller App appears first on mobile
+    and Windows Desktop Tracker appears first on desktop, with live release metadata,
+    SHA-256 checksums, installation guides, and all 12 deep-dive CRM modules.
     """
     base = _canonical_base(request)
+    device_ctx = _detect_device_platform(request)
+    apk_info = _apk_info()
+    desktop_info = _desktop_tracker_info()
     context = {
         'page_title': 'Download Vaani Caller App (Android) & Desktop Tracker (Windows) | Vaani CRM',
         'meta_description': (
-            'Download the Vaani Android Caller APK and Windows Desktop Tracker (.exe). Explore all 12 modules: '
-            'SIM dialing, AI call recordings, floating voice AI bot, desktop shift & work reports, and payroll Excel.'
+            'Download the official Vaani Android Caller APK and Windows Desktop Tracker (.exe). '
+            'Auto-matched for your device with SHA-256 verification, install steps, and all 12 CRM modules.'
         ),
         'meta_keywords': (
             'Vaani Caller App APK download, Vaani Desktop Tracker Windows download, Android telecalling app, '
@@ -89,10 +150,13 @@ def product_app_page(request):
         'current_section': 'app',
         'is_public_marketing': True,
         'user_is_authenticated': request.user.is_authenticated,
-        'apk': _apk_info(),
-        'desktop_tracker': _desktop_tracker_info(),
+        'apk': apk_info,
+        'desktop_tracker': desktop_info,
+        **device_ctx,
     }
-    return render(request, 'web/product_app.html', context)
+    response = render(request, 'web/product_app.html', context)
+    patch_vary_headers(response, ('User-Agent', 'Sec-CH-UA-Mobile'))
+    return response
 
 
 @require_http_methods(["POST"])

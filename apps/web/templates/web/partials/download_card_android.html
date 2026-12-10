@@ -1,0 +1,153 @@
+<article
+  class="tc-dl-card tc-dl-card--android{% if is_primary %} tc-dl-card--primary{% endif %}"
+  id="mobile-caller"
+  data-platform-card="mobile"
+>
+  <div class="tc-dl-rec-row">
+    <span class="tc-dl-rec-badge tc-dl-rec-badge--android" data-rec-badge{% if not is_primary %} hidden{% endif %}>
+      <span class="tc-dl-rec-dot tc-dl-rec-dot--android" aria-hidden="true"></span>
+      Recommended for this Phone
+    </span>
+    <span class="tc-dl-ver-pill tc-dl-ver-pill--android">
+      {% if apk.version %}v{{ apk.version }}{% if apk.version_code %} (Build {{ apk.version_code }}){% endif %}{% else %}Android 8.0+{% endif %}
+    </span>
+  </div>
+
+  <div class="tc-dl-card-head">
+    <div class="tc-dl-title-wrap">
+      <span class="tc-dl-icon-wrap tc-dl-icon-wrap--android" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="2" width="14" height="20" rx="2"/>
+          <line x1="12" y1="18" x2="12.01" y2="18"/>
+        </svg>
+      </span>
+      <div class="tc-dl-title-copy">
+        <h2>Vaani Android Caller App</h2>
+        <p class="tc-dl-sub">Native SIM Auto-Dialer, AI Call Sync, Attendance &amp; Work Reports</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="tc-dl-specs">
+    {% if apk.available %}
+      {% if apk.size_mb %}
+        <span class="tc-dl-spec-pill tc-dl-spec-android">APK · {{ apk.size_mb }} MB</span>
+      {% endif %}
+      {% if apk.built_at %}
+        <span class="tc-dl-spec-pill">Updated {{ apk.built_at|date:'d M Y' }}</span>
+      {% endif %}
+    {% else %}
+      <span class="tc-dl-spec-pill">Enterprise Release</span>
+    {% endif %}
+    <span class="tc-dl-spec-pill">{{ apk.min_os|default:'Android 8.0+' }}</span>
+    <span class="tc-dl-spec-pill">Zero VoIP Cost</span>
+  </div>
+
+  {% if is_ios_visitor %}
+    <div class="tc-dl-callout">
+      <strong>Using iPhone or iPad?</strong> The native SIM dialer app is Android-only right now. You can use the full Vaani Web CRM directly in Safari — <a href="{% url 'web:login' %}" class="tc-dl-text-link">Sign In to Vaani CRM &rarr;</a>
+    </div>
+  {% endif %}
+
+  <ul class="tc-dl-highlights">
+    <li>1-tap cellular SIM outgoing &amp; incoming enquiry call logging with zero VoIP fees</li>
+    <li>Auto-synced OEM call recordings with Hindi, Hinglish &amp; English AI summaries</li>
+    <li>Photo-verified attendance check-in, follow-up reminders, team chat &amp; daily work reports</li>
+    <li>Automatic in-app update notifications for every new Android release</li>
+  </ul>
+
+  <div class="tc-dl-cta-stack">
+    {% if apk.available %}
+      <a
+        href="{{ apk.download_url }}"
+        class="tc-dl-primary-btn tc-dl-primary-btn--android{% if is_primary %} shadow-android-glow{% endif %}"
+        download="{{ apk.file_name|default:'vaani-caller.apk' }}"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Download Caller APK{% if apk.size_mb %} ({{ apk.size_mb }} MB){% endif %}</span>
+      </a>
+      <div class="tc-dl-direct-meta">
+        <span class="tc-dl-filename" title="{{ apk.file_name }}">{{ apk.file_name }}</span>
+        <div class="tc-dl-meta-actions">
+          <a href="{{ apk.stable_download_url }}" download="vaani-caller.apk" class="tc-dl-text-link">Direct Latest Link</a>
+          <button
+            type="button"
+            class="tc-dl-copy-btn"
+            data-copy-text="{{ canonical_base }}{% url 'web:app-intro' %}?platform=mobile#download-hub"
+            data-copy-label="Copy Mobile Link"
+          >Copy Mobile Link</button>
+        </div>
+      </div>
+    {% else %}
+      <a href="#demo" class="tc-dl-primary-btn tc-dl-primary-btn--android shadow-brand-glow">
+        <span>Request Android APK Build</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
+      </a>
+    {% endif %}
+  </div>
+
+  <div class="tc-dl-details-stack">
+    <details class="tc-dl-details">
+      <summary class="tc-dl-summary">
+        <span>Android Installation Steps</span>
+        <svg class="tc-dl-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </summary>
+      <div class="tc-dl-details-body">
+        <ol class="tc-dl-steps">
+          <li>Tap <strong>Download Caller APK</strong> above on your Android phone.</li>
+          <li>Open the downloaded <strong>{{ apk.file_name|default:'vaani-caller.apk' }}</strong> file and allow <strong>Install unknown apps</strong> for your browser if prompted.</li>
+          <li>Install the app and sign in with your Vaani CRM employee credentials.</li>
+        </ol>
+        <div class="tc-dl-callout">
+          <strong>Future updates:</strong> Once installed, Vaani Caller notifies you inside the app whenever a newer Android build is published.
+        </div>
+      </div>
+    </details>
+
+    <details class="tc-dl-details">
+      <summary class="tc-dl-summary">
+        <span>Release Notes &amp; SHA-256 Checksum</span>
+        <svg class="tc-dl-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </summary>
+      <div class="tc-dl-details-body">
+        <div class="tc-dl-rel-meta">
+          <strong>Version:</strong> {{ apk.version|default:'Latest' }}{% if apk.version_code %} (Build {{ apk.version_code }}){% endif %}
+          {% if apk.size_bytes_display %} &middot; <strong>Size:</strong> {{ apk.size_bytes_display }} bytes{% endif %}
+        </div>
+        {% if apk.sha256 %}
+          <div class="tc-dl-hash-row">
+            <code class="tc-dl-hash-code" title="SHA-256 Checksum: {{ apk.sha256 }}">SHA-256: {{ apk.sha256 }}</code>
+            <button
+              type="button"
+              class="tc-dl-copy-btn"
+              data-copy-text="{{ apk.sha256 }}"
+              data-copy-label="Copy SHA-256"
+            >Copy SHA-256</button>
+          </div>
+        {% endif %}
+        {% if apk.release_notes %}
+          <ul class="tc-dl-rel-notes">
+            {% for note in apk.release_notes %}
+              <li>{{ note }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="tc-dl-rel-fallback">Includes incoming enquiry call sync, dual-direction call recording matching, photo attendance, follow-up reminders, team chat, and daily work reports.</p>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+
+  <div class="tc-dl-card-footer">
+    <a href="#module-03" class="tc-dl-module-link">Explore Android App Features ↓</a>
+    {% if apk.available and apk.sha256 %}
+      <span class="tc-dl-sha-short" title="SHA-256 Checksum: {{ apk.sha256 }}">
+        SHA-256: {{ apk.sha256|slice:":24" }}…{{ apk.sha256|slice:"-8:" }}
+      </span>
+    {% endif %}
+  </div>
+</article>

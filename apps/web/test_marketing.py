@@ -217,30 +217,109 @@ class MarketingWebsiteTests(TestCase):
     def test_product_app_page_renders_live_apk_and_desktop_tracker_downloads(self):
         """
         When production APK and Windows Desktop Tracker artifacts exist on disk,
-        /app/ renders direct download buttons, file sizes, version, and SHA-256 verification.
+        /app/ renders direct binary download links, versions, file sizes, release notes,
+        installation guides, and SHA-256 verification.
         """
-        built_dt = timezone.make_aware(datetime(2026, 12, 1, 10, 30))
-        mock_apk = {'available': True, 'size_mb': 48.6, 'built_at': built_dt}
+        built_dt = timezone.make_aware(datetime(2026, 12, 8, 10, 30))
+        mock_apk = {
+            'available': True,
+            'version': '2.5.0',
+            'version_code': 38,
+            'size_bytes': 50423049,
+            'size_bytes_display': '50,423,049',
+            'size_mb': 48.1,
+            'built_at': built_dt,
+            'file_name': 'vaani-caller-2.5.0-38.apk',
+            'download_url': '/app/download/releases/vaani-caller-2.5.0-38.apk',
+            'stable_download_url': '/app/download/vaani-caller.apk',
+            'sha256': 'd4402f3954c7068a3b51d594c370e23d3ed842d3cd2266980982ea1ee58fd460',
+            'release_notes': ['Poco / Xiaomi recording discovery fix'],
+            'min_os': 'Android 8.0+',
+        }
         mock_desktop = {
             'available': True,
-            'version': '1.2.4',
-            'size_mb': 72.3,
+            'version': '1.3.1',
+            'size_bytes': 17006243,
+            'size_bytes_display': '17,006,243',
+            'size_mb': 16.2,
             'built_at': built_dt,
-            'download_url': '/app/download/VaaniTrackerSetup.exe',
-            'sha256': 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+            'file_name': 'VaaniTrackerSetup-1.3.1.exe',
+            'download_url': '/app/download/releases/VaaniTrackerSetup-1.3.1.exe',
+            'stable_download_url': '/app/download/VaaniTrackerSetup.exe',
+            'sha256': 'df3fa389d4a70f7d3a2ae82d2d1dc1e3d22cc495bc3452151614a88af7cfeb2a',
+            'release_notes': ['High-DPI Windows scaling fix & 12:00 AM IST midnight auto-end'],
+            'min_os': 'Windows 10 / 11 (64-bit)',
         }
         with patch('apps.web.marketing_views._apk_info', return_value=mock_apk), patch(
             'apps.web.marketing_views._desktop_tracker_info', return_value=mock_desktop
         ):
-            response = self.client.get('/app/')
+            response = self.client.get(
+                '/app/',
+                HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0',
+            )
         self.assertEqual(response.status_code, 200)
         content = response.content.decode('utf-8')
-        self.assertIn('Download Caller APK (48.6 MB)', content)
-        self.assertIn('href="/app/download/"', content)
-        self.assertIn('Download Windows Installer (72.3 MB)', content)
+        self.assertIn('Download Caller APK (48.1 MB)', content)
+        self.assertIn('href="/app/download/releases/vaani-caller-2.5.0-38.apk"', content)
+        self.assertIn('href="/app/download/vaani-caller.apk"', content)
+        self.assertIn('Download Windows Installer (16.2 MB)', content)
+        self.assertIn('href="/app/download/releases/VaaniTrackerSetup-1.3.1.exe"', content)
         self.assertIn('href="/app/download/VaaniTrackerSetup.exe"', content)
-        self.assertIn('v1.2.4', content)
-        self.assertIn('SHA-256: a1b2c3d4e5f60718293a4b5c', content)
+        self.assertIn('v1.3.1 Latest', content)
+        self.assertIn('v2.5.0 (Build 38)', content)
+        self.assertIn('SHA-256: df3fa389d4a70f7d3a2ae82d', content)
+        self.assertIn('SHA-256: d4402f3954c7068a3b51d594', content)
+        self.assertIn('Windows 11 Error 4551', content)
+        self.assertIn('Poco / Xiaomi recording discovery fix', content)
+        self.assertIn('High-DPI Windows scaling fix', content)
+
+    def test_product_app_device_first_ordering_and_legacy_download_redirect(self):
+        """
+        Verify /app/ automatically puts Android Caller App first for mobile visitors
+        and Windows Desktop Tracker first for desktop visitors, supports ?platform= overrides,
+        emits Vary headers, and /app/download/ permanently redirects to /app/#download-hub.
+        """
+        mobile_ua = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Mobile Safari/537.36'
+        desktop_ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+
+        # 1. Mobile visitor -> Android card rendered FIRST in DOM
+        mob_resp = self.client.get('/app/', HTTP_USER_AGENT=mobile_ua)
+        self.assertEqual(mob_resp.status_code, 200)
+        mob_html = mob_resp.content.decode('utf-8')
+        self.assertIn('data-recommended-platform="mobile"', mob_html)
+        self.assertLess(
+            mob_html.index('data-platform-card="mobile"'),
+            mob_html.index('data-platform-card="desktop"'),
+        )
+        self.assertIn('User-Agent', mob_resp.get('Vary', ''))
+
+        # 2. Desktop visitor -> Desktop Tracker card rendered FIRST in DOM
+        desk_resp = self.client.get('/app/', HTTP_USER_AGENT=desktop_ua)
+        self.assertEqual(desk_resp.status_code, 200)
+        desk_html = desk_resp.content.decode('utf-8')
+        self.assertIn('data-recommended-platform="desktop"', desk_html)
+        self.assertLess(
+            desk_html.index('data-platform-card="desktop"'),
+            desk_html.index('data-platform-card="mobile"'),
+        )
+
+        # 3. Explicit ?platform= override works regardless of UA
+        override_resp = self.client.get('/app/?platform=mobile', HTTP_USER_AGENT=desktop_ua)
+        override_html = override_resp.content.decode('utf-8')
+        self.assertIn('data-recommended-platform="mobile"', override_html)
+        self.assertLess(
+            override_html.index('data-platform-card="mobile"'),
+            override_html.index('data-platform-card="desktop"'),
+        )
+
+        # 4. Legacy /app/download/ permanently redirects to unified /app/#download-hub
+        redir_resp = self.client.get('/app/download/')
+        self.assertEqual(redir_resp.status_code, 301)
+        self.assertEqual(redir_resp['Location'], '/app/#download-hub')
+
+        redir_desk = self.client.get('/app/download/?platform=desktop')
+        self.assertEqual(redir_desk.status_code, 301)
+        self.assertEqual(redir_desk['Location'], '/app/?platform=desktop#download-hub')
 
     def test_book_demo_valid_json_submission(self):
         """

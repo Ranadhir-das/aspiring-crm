@@ -1,0 +1,151 @@
+<article
+  class="tc-dl-card tc-dl-card--desktop{% if is_primary %} tc-dl-card--primary{% endif %}"
+  id="desktop-tracker"
+  data-platform-card="desktop"
+>
+  <div class="tc-dl-rec-row">
+    <span class="tc-dl-rec-badge" data-rec-badge{% if not is_primary %} hidden{% endif %}>
+      <span class="tc-dl-rec-dot" aria-hidden="true"></span>
+      Recommended for this PC
+    </span>
+    <span class="tc-dl-ver-pill">
+      {% if desktop_tracker.version %}v{{ desktop_tracker.version }} Latest{% else %}Windows 10/11{% endif %}
+    </span>
+  </div>
+
+  <div class="tc-dl-card-head">
+    <div class="tc-dl-title-wrap">
+      <span class="tc-dl-icon-wrap tc-dl-icon-wrap--desktop" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <path d="M8 21h8"/>
+          <path d="M12 17v4"/>
+        </svg>
+      </span>
+      <div class="tc-dl-title-copy">
+        <h2>Vaani Desktop Tracker</h2>
+        <p class="tc-dl-sub">Windows PC Work Shifts, Daily Work Reports &amp; Activity</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="tc-dl-specs">
+    {% if desktop_tracker.available %}
+      {% if desktop_tracker.size_mb %}
+        <span class="tc-dl-spec-pill tc-dl-spec-accent">EXE · {{ desktop_tracker.size_mb }} MB</span>
+      {% endif %}
+      {% if desktop_tracker.built_at %}
+        <span class="tc-dl-spec-pill">Updated {{ desktop_tracker.built_at|date:'d M Y' }}</span>
+      {% endif %}
+    {% endif %}
+    <span class="tc-dl-spec-pill">{{ desktop_tracker.min_os|default:'Windows 10 / 11 (64-bit)' }}</span>
+    <span class="tc-dl-spec-pill">No Admin Required</span>
+  </div>
+
+  <ul class="tc-dl-highlights">
+    <li>One-click per-user Windows installer — no Administrator password needed</li>
+    <li>Mobile-parity Login/Logout, Start/Pause/End Shift &amp; 12:00 AM IST midnight auto-end</li>
+    <li>Submit Daily Work Reports, Projects &amp; Due-Date Extensions right from PC (no mobile phone required)</li>
+    <li>Crisp Light &amp; Dark theme + privacy-safe telemetry governed by Vaani CRM</li>
+  </ul>
+
+  <div class="tc-dl-cta-stack">
+    {% if desktop_tracker.available %}
+      <a
+        href="{{ desktop_tracker.download_url }}"
+        class="tc-dl-primary-btn tc-dl-primary-btn--desktop{% if is_primary %} shadow-brand-glow{% endif %}"
+        download="{{ desktop_tracker.file_name|default:'VaaniTrackerSetup.exe' }}"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Download Windows Installer{% if desktop_tracker.size_mb %} ({{ desktop_tracker.size_mb }} MB){% endif %}</span>
+      </a>
+      <div class="tc-dl-direct-meta">
+        <span class="tc-dl-filename" title="{{ desktop_tracker.file_name }}">{{ desktop_tracker.file_name }}</span>
+        <div class="tc-dl-meta-actions">
+          <a href="{{ desktop_tracker.stable_download_url }}" download="VaaniTrackerSetup.exe" class="tc-dl-text-link">Direct Latest Link</a>
+          <button
+            type="button"
+            class="tc-dl-copy-btn"
+            data-copy-text="{{ canonical_base }}{% url 'web:app-intro' %}?platform=desktop#download-hub"
+            data-copy-label="Copy PC Link"
+          >Copy PC Link</button>
+        </div>
+      </div>
+    {% else %}
+      <a href="#demo" class="tc-dl-primary-btn tc-dl-primary-btn--desktop shadow-brand-glow">
+        <span>Request Desktop Tracker Build</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
+      </a>
+    {% endif %}
+  </div>
+
+  <div class="tc-dl-details-stack">
+    <details class="tc-dl-details">
+      <summary class="tc-dl-summary">
+        <span>Installation &amp; First-Time Sign-In</span>
+        <svg class="tc-dl-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </summary>
+      <div class="tc-dl-details-body">
+        <ol class="tc-dl-steps">
+          <li>Download and double-click <strong>{{ desktop_tracker.file_name|default:'VaaniTrackerSetup.exe' }}</strong>.</li>
+          <li>If Windows SmartScreen appears, click <strong>More info</strong> &rarr; <strong>Run anyway</strong> to launch the installer.</li>
+          <li>Complete the setup wizard — Vaani Desktop Tracker opens automatically and connects to <strong>vaaniapp.co.in</strong>.</li>
+          <li>Sign in with your <strong>CRM Username / Email &amp; Password</strong> (or a 6-character Pairing Code from your Admin).</li>
+        </ol>
+        <div class="tc-dl-callout tc-dl-callout--warn">
+          <strong>Windows 11 Error 4551 (&ldquo;Application Control policy blocked this file&rdquo;):</strong>
+          Open <strong>Windows Security</strong> &rarr; <strong>App &amp; browser control</strong> &rarr; <strong>Smart App Control settings</strong> &rarr; switch to <strong>Off</strong>, then run <strong>{{ desktop_tracker.file_name|default:'VaaniTrackerSetup.exe' }}</strong> again.
+        </div>
+        <div class="tc-dl-callout">
+          <strong>Admin note:</strong> Desktop PC Tracking must be enabled on your employee profile in Vaani CRM before signing in.
+        </div>
+      </div>
+    </details>
+
+    <details class="tc-dl-details">
+      <summary class="tc-dl-summary">
+        <span>Release Notes &amp; SHA-256 Checksum</span>
+        <svg class="tc-dl-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </summary>
+      <div class="tc-dl-details-body">
+        <div class="tc-dl-rel-meta">
+          <strong>Version:</strong> {{ desktop_tracker.version|default:'Latest' }}
+          {% if desktop_tracker.size_bytes_display %} &middot; <strong>Size:</strong> {{ desktop_tracker.size_bytes_display }} bytes{% endif %}
+        </div>
+        {% if desktop_tracker.sha256 %}
+          <div class="tc-dl-hash-row">
+            <code class="tc-dl-hash-code" title="SHA-256 Checksum: {{ desktop_tracker.sha256 }}">SHA-256: {{ desktop_tracker.sha256 }}</code>
+            <button
+              type="button"
+              class="tc-dl-copy-btn"
+              data-copy-text="{{ desktop_tracker.sha256 }}"
+              data-copy-label="Copy SHA-256"
+            >Copy SHA-256</button>
+          </div>
+        {% endif %}
+        {% if desktop_tracker.release_notes %}
+          <ul class="tc-dl-rel-notes">
+            {% for note in desktop_tracker.release_notes %}
+              <li>{{ note }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="tc-dl-rel-fallback">Includes mobile-parity Login/Logout, Start/Pause/End Shift, automatic 12:00 AM IST auto-end (Missing Checkout), phone-free Daily Work Reports &amp; Projects, and Light/Dark themes.</p>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+
+  <div class="tc-dl-card-footer">
+    <a href="#module-11" class="tc-dl-module-link">Explore Desktop Tracker Features ↓</a>
+    {% if desktop_tracker.available and desktop_tracker.sha256 %}
+      <span class="tc-dl-sha-short" title="SHA-256 Checksum: {{ desktop_tracker.sha256 }}">
+        SHA-256: {{ desktop_tracker.sha256|slice:":24" }}…{{ desktop_tracker.sha256|slice:"-8:" }}
+      </span>
+    {% endif %}
+  </div>
+</article>

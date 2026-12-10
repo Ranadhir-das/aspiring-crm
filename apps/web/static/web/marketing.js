@@ -22,6 +22,7 @@
     initRoiCalculator();
     initIntegrationsFilter();
     initAppModuleNav();
+    initDownloadHub();
     initAiBotPreview();
     initMarqueePause();
     initScrollReveal();
@@ -1455,5 +1456,113 @@
       btn.textContent = paused ? "▶ Resume testimonials scroll" : "⏸ Pause testimonials scroll";
       btn.setAttribute("aria-label", paused ? "Resume scrolling testimonials" : "Pause scrolling testimonials");
     });
+  }
+  /* ========================================================================
+     24. UNIFIED SMART DOWNLOAD HUB (PLATFORM SWITCHER + CLIPBOARD COPY)
+     ======================================================================== */
+  function initDownloadHub() {
+    var shell = document.getElementById("download-hub");
+    var grid = document.getElementById("dl-cards-grid");
+    if (!shell || !grid) return;
+
+    var statusEl = document.getElementById("dl-detect-status");
+    var copyLive = document.getElementById("dl-copy-status");
+    var switchBtns = shell.querySelectorAll("[data-switch-platform]");
+
+    function setPrimaryPlatform(platform, isUserClick) {
+      var targetCard = grid.querySelector('[data-platform-card="' + platform + '"]');
+      var otherPlatform = platform === "mobile" ? "desktop" : "mobile";
+      var otherCard = grid.querySelector('[data-platform-card="' + otherPlatform + '"]');
+      if (!targetCard || !otherCard) return;
+
+      // Put the chosen platform first in DOM order so mobile & keyboard tab order match visually
+      if (grid.firstElementChild !== targetCard) {
+        grid.insertBefore(targetCard, grid.firstElementChild);
+      }
+
+      targetCard.classList.add("tc-dl-card--primary");
+      otherCard.classList.remove("tc-dl-card--primary");
+
+      var targetRec = targetCard.querySelector("[data-rec-badge]");
+      var otherRec = otherCard.querySelector("[data-rec-badge]");
+      if (targetRec) targetRec.hidden = false;
+      if (otherRec) otherRec.hidden = true;
+
+      switchBtns.forEach(function (btn) {
+        var active = btn.getAttribute("data-switch-platform") === platform;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+
+      if (statusEl && isUserClick) {
+        var label = platform === "mobile" ? "Android Caller App" : "Windows Desktop Tracker";
+        var textSpan = statusEl.querySelector("span:last-child");
+        if (textSpan) {
+          textSpan.innerHTML = "Showing <strong>" + label + "</strong> first";
+        }
+      }
+    }
+
+    switchBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var chosen = btn.getAttribute("data-switch-platform") || "desktop";
+        setPrimaryPlatform(chosen, true);
+      });
+    });
+
+    // Client-side safety net if a proxy served cached desktop HTML to a mobile device
+    var hasOverride = shell.getAttribute("data-platform-override") === "true";
+    var serverPlatform = shell.getAttribute("data-recommended-platform") || "desktop";
+    if (!hasOverride) {
+      var clientIsMobile =
+        (navigator.userAgentData && navigator.userAgentData.mobile === true) ||
+        /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
+      var clientPlatform = clientIsMobile ? "mobile" : "desktop";
+      if (clientPlatform !== serverPlatform) {
+        setPrimaryPlatform(clientPlatform, false);
+      }
+    }
+
+    // 1-click Copy buttons (SHA-256 checksums & cross-device download links)
+    shell.querySelectorAll("[data-copy-text]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var value = btn.getAttribute("data-copy-text") || "";
+        var origLabel = btn.getAttribute("data-copy-label") || btn.textContent;
+        if (!value) return;
+
+        function markCopied() {
+          btn.textContent = "✓ Copied";
+          btn.classList.add("is-copied");
+          if (copyLive) copyLive.textContent = origLabel + " copied to clipboard.";
+          setTimeout(function () {
+            btn.textContent = origLabel;
+            btn.classList.remove("is-copied");
+          }, 2000);
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(markCopied).catch(function () {
+            fallbackCopy(value, markCopied);
+          });
+        } else {
+          fallbackCopy(value, markCopied);
+        }
+      });
+    });
+
+    function fallbackCopy(text, onDone) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        onDone();
+      } catch (e) {}
+    }
   }
 })();

@@ -190,8 +190,8 @@
             <span>COMPLETE SUITE</span>
           </div>
           <div class="hss-roles" aria-label="Explore Vaani platforms">
-            <a href="{% url 'web:app-intro' %}#download-hub" class="hss-role">📱 Android APK</a>
-            <a href="{% url 'web:app-intro' %}#download-hub" class="hss-role">🖥️ Windows PC App</a>
+            <a href="{% url 'web:app-intro' %}?platform=mobile#download-hub" class="hss-role">📱 Android APK</a>
+            <a href="{% url 'web:app-intro' %}?platform=desktop#download-hub" class="hss-role">🖥️ Windows PC App</a>
             <a href="#call-intelligence" class="hss-role">✨ AI Voice Bot</a>
             <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener" class="hss-role">🚀 Live Sandbox ↗</a>
           </div>
@@ -942,7 +942,7 @@
               <li>✓ Auto-synced call recordings + Hindi/English AI summaries</li>
               <li>✓ 1-tap WhatsApp template dispatch &amp; selfie attendance</li>
             </ul>
-            <a href="{% url 'web:app-intro' %}" class="tc-btn-primary" style="margin-top:16px;">Download Android App →</a>
+            <a href="{% url 'web:app-intro' %}?platform=mobile#download-hub" class="tc-btn-primary" style="margin-top:16px;">Download Android App →</a>
           </div>
         </div>
       </div>
@@ -970,7 +970,7 @@
               <li>✓ 3-Sheet Payroll Excel: Payment Summary, Matrix &amp; Daily Audit Log</li>
               <li>✓ Live Excel SUM &amp; Est. Net Pay formulas ready for accountants</li>
             </ul>
-            <a href="{% url 'web:app-intro' %}#module-11" class="tc-btn-primary" style="margin-top:16px;">Download Desktop Tracker →</a>
+            <a href="{% url 'web:app-intro' %}?platform=desktop#download-hub" class="tc-btn-primary" style="margin-top:16px;">Download Desktop Tracker →</a>
           </div>
         </div>
       </div>

@@ -26,8 +26,9 @@
   "@id": "{{ canonical_base }}/app/#android-app",
   "name": "Vaani Android Caller App",
   "operatingSystem": "Android 8.0+",
+  "softwareVersion": "{{ apk.version|default:'2.5.0' }}",
   "applicationCategory": "BusinessApplication",
-  "downloadUrl": "{{ canonical_base }}{% url 'web:app-download' %}",
+  "downloadUrl": "{{ canonical_base }}{{ apk.download_url|default:'/app/download/vaani-caller.apk' }}",
   "installUrl": "{{ canonical_base }}/app/#download-hub",
   "description": "Native Android SIM telecalling app with 1-tap dialing, automatic call duration & recording sync, AI call summaries, selfie attendance, push follow-up reminders, and 1-tap WhatsApp templates.",
   "publisher": {
@@ -39,9 +40,9 @@
   "@id": "{{ canonical_base }}/app/#desktop-tracker",
   "name": "Vaani Windows Desktop Tracker",
   "operatingSystem": "Windows 10, Windows 11 (64-bit)",
-  "softwareVersion": "{{ desktop_tracker.version|default:'1.1.0' }}",
+  "softwareVersion": "{{ desktop_tracker.version|default:'1.3.1' }}",
   "applicationCategory": "BusinessApplication",
-  "downloadUrl": "{{ canonical_base }}{{ desktop_tracker.download_url|default:'/app/' }}",
+  "downloadUrl": "{{ canonical_base }}{{ desktop_tracker.download_url|default:'/app/download/VaaniTrackerSetup.exe' }}",
   "description": "Lightweight Windows desktop workforce client for office and remote staff: start/pause/end shifts, submit daily work reports directly from PC with no mobile phone required, light & dark themes, and locked tamper-proof policies.",
   "publisher": {
     "@id": "{{ canonical_base }}/#organization"
@@ -131,19 +132,100 @@
   <div class="tc-orb tc-orb-hero-right float-medium" aria-hidden="true"></div>
   <div class="ind-grid" aria-hidden="true"></div>
 
-  <div class="tc-container text-center" style="position:relative;z-index:2;max-width:1040px;">
-    <div class="eyebrow" style="margin-bottom:16px;">The Complete 3-App Ecosystem</div>
+  <div class="tc-container text-center" style="position:relative;z-index:2;max-width:1080px;">
+    <div class="eyebrow" style="margin-bottom:14px;">Official Employee Apps · Download Center</div>
 
     <h1 class="tc-hero-h1" style="text-align:center;margin-inline:auto;max-width:900px;">
       Vaani Web CRM, Android Caller App &amp; <span class="tc-text-brand gradient-text">Windows Desktop Tracker</span>
     </h1>
 
     <p class="tc-hero-sub" style="text-align:center;margin-inline:auto;max-width:760px;">
-      Everything your calling, counselling, and office teams need in one unified suite — native Android SIM dialing with AI call recordings, Windows PC shift &amp; daily work reports with zero phone dependency, a floating voice AI Excel assistant, and 3-sheet monthly payroll attendance.
+      Download the official verified installer matched for your device — native Android SIM dialing with AI call recordings, or Windows PC shifts &amp; daily work reports with zero mobile phone dependency.
     </p>
 
+    <!-- SMART DEVICE-FIRST DOWNLOAD HUB TOOLBAR -->
+    <div
+      class="tc-dl-hub-shell"
+      id="download-hub"
+      data-recommended-platform="{{ recommended_platform }}"
+      data-platform-override="{% if platform_override_active %}true{% else %}false{% endif %}"
+      data-detected-os="{{ detected_os_label }}"
+    >
+      <div class="tc-dl-toolbar">
+        <div class="tc-dl-detect-pill" id="dl-detect-status">
+          <span class="tc-dl-detect-dot" aria-hidden="true"></span>
+          <span>
+            {% if platform_override_active %}
+              Viewing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
+            {% else %}
+              Detected <strong>{{ detected_os_label }}</strong> &middot; Showing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
+            {% endif %}
+          </span>
+        </div>
+
+        <div class="tc-dl-switcher" role="group" aria-label="Choose which app appears first">
+          {% if recommended_platform == 'mobile' %}
+            <button
+              type="button"
+              class="tc-dl-switch-btn active"
+              data-switch-platform="mobile"
+              aria-pressed="true"
+            >
+              <span aria-hidden="true">📱</span>
+              <span>Android App</span>
+              <span class="tc-dl-switch-tag">Mobile</span>
+            </button>
+            <button
+              type="button"
+              class="tc-dl-switch-btn"
+              data-switch-platform="desktop"
+              aria-pressed="false"
+            >
+              <span aria-hidden="true">🖥️</span>
+              <span>Desktop Tracker</span>
+              <span class="tc-dl-switch-tag">Windows</span>
+            </button>
+          {% else %}
+            <button
+              type="button"
+              class="tc-dl-switch-btn active"
+              data-switch-platform="desktop"
+              aria-pressed="true"
+            >
+              <span aria-hidden="true">🖥️</span>
+              <span>Desktop Tracker</span>
+              <span class="tc-dl-switch-tag">Windows</span>
+            </button>
+            <button
+              type="button"
+              class="tc-dl-switch-btn"
+              data-switch-platform="mobile"
+              aria-pressed="false"
+            >
+              <span aria-hidden="true">📱</span>
+              <span>Android App</span>
+              <span class="tc-dl-switch-tag">Mobile</span>
+            </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div id="dl-copy-status" class="visually-hidden" role="status" aria-live="polite"></div>
+
+      <!-- DUAL LIVE DOWNLOAD HUB (AUTO-ORDERED FOR MOBILE VS DESKTOP) -->
+      <div class="tc-dl-hub-grid" id="dl-cards-grid" aria-label="Official Employee App Downloads">
+        {% if recommended_platform == 'mobile' %}
+          {% include 'web/partials/download_card_android.html' with is_primary=True %}
+          {% include 'web/partials/download_card_desktop.html' with is_primary=False %}
+        {% else %}
+          {% include 'web/partials/download_card_desktop.html' with is_primary=True %}
+          {% include 'web/partials/download_card_android.html' with is_primary=False %}
+        {% endif %}
+      </div>
+    </div>
+
     <!-- 3-App Synergy Pill -->
-    <div class="app-synergy-pill" aria-label="Ecosystem integration: Web CRM, Android Caller App, and Windows Desktop Tracker">
+    <div class="app-synergy-pill" style="margin-top:26px;" aria-label="Ecosystem integration: Web CRM, Android Caller App, and Windows Desktop Tracker">
       <div class="asp-item">
         <span class="asp-icon" aria-hidden="true">🌐</span>
         <div class="asp-text">
@@ -175,110 +257,7 @@
       </div>
     </div>
 
-    <!-- DUAL LIVE DOWNLOAD HUB -->
-    <div class="tc-dl-hub-grid" id="download-hub" aria-label="Official Employee App Downloads">
-
-      <!-- Card 1: Vaani Android Caller App (APK) -->
-      <article class="tc-dl-card">
-        <div class="tc-dl-card-head">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span class="tc-dl-icon-wrap" aria-hidden="true">📱</span>
-            <div>
-              <h2>Vaani Android Caller App</h2>
-              <p class="tc-dl-sub">Native SIM Auto-Dialer &amp; AI Call Sync</p>
-            </div>
-          </div>
-          <span class="tc-new-badge">Android 8.0+</span>
-        </div>
-
-        <div class="tc-dl-specs">
-          {% if apk.available %}
-            <span class="tc-dl-spec-pill">APK · {{ apk.size_mb }} MB</span>
-            <span class="tc-dl-spec-pill">Updated {{ apk.built_at|date:'d M Y' }}</span>
-          {% else %}
-            <span class="tc-dl-spec-pill">Android 8.0+ APK</span>
-            <span class="tc-dl-spec-pill">Enterprise Release</span>
-          {% endif %}
-          <span class="tc-dl-spec-pill">Zero VoIP Cost</span>
-        </div>
-
-        <ul class="tc-dl-highlights">
-          <li>✓ 1-tap cellular SIM outgoing &amp; incoming call logging</li>
-          <li>✓ Auto-synced call recordings with Hindi/English AI summaries</li>
-          <li>✓ Mandatory post-call outcomes &amp; push callback reminders</li>
-          <li>✓ Biometric selfie check-in &amp; 1-tap WhatsApp templates</li>
-        </ul>
-
-        <div class="tc-dl-card-footer">
-          {% if apk.available %}
-            <a href="{% url 'web:app-download' %}" class="tc-btn-primary shadow-brand-glow" style="flex:1;justify-content:center;">
-              <span aria-hidden="true">⭳</span>
-              <span>Download Caller APK ({{ apk.size_mb }} MB)</span>
-            </a>
-          {% else %}
-            <a href="#demo" class="tc-btn-primary shadow-brand-glow" style="flex:1;justify-content:center;">
-              <span>Request Android APK Build</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
-            </a>
-          {% endif %}
-          <a href="#module-03" class="tc-btn-ghost">Details ↓</a>
-        </div>
-      </article>
-
-      <!-- Card 2: Vaani Windows Desktop Tracker (.exe) -->
-      <article class="tc-dl-card">
-        <div class="tc-dl-card-head">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span class="tc-dl-icon-wrap" aria-hidden="true">🖥️</span>
-            <div>
-              <h2>Vaani Desktop Tracker</h2>
-              <p class="tc-dl-sub">Windows PC Shifts, Work Reports &amp; Activity</p>
-            </div>
-          </div>
-          <span class="tc-new-badge">NEW · v{{ desktop_tracker.version|default:'1.1.0' }}</span>
-        </div>
-
-        <div class="tc-dl-specs">
-          {% if desktop_tracker.available %}
-            <span class="tc-dl-spec-pill">EXE · {{ desktop_tracker.size_mb }} MB</span>
-            <span class="tc-dl-spec-pill">Updated {{ desktop_tracker.built_at|date:'d M Y' }}</span>
-          {% else %}
-            <span class="tc-dl-spec-pill">Windows 10/11 64-bit</span>
-          {% endif %}
-          <span class="tc-dl-spec-pill">No Admin Required</span>
-        </div>
-
-        <ul class="tc-dl-highlights">
-          <li>✓ Login, Start/Pause/End Shift &amp; Daily Work Report right on PC</li>
-          <li>✓ Complete desktop workflow — no mobile phone required</li>
-          <li>✓ Crisp Light &amp; Dark mode toggle + offline sync queue</li>
-          <li>✓ Tamper-proof locked policies &amp; active/idle payroll sync</li>
-        </ul>
-
-        <div class="tc-dl-card-footer">
-          {% if desktop_tracker.available %}
-            <a href="{{ desktop_tracker.download_url }}" class="tc-btn-primary shadow-brand-glow" style="flex:1;justify-content:center;" download>
-              <span aria-hidden="true">⭳</span>
-              <span>Download Windows Installer ({{ desktop_tracker.size_mb }} MB)</span>
-            </a>
-          {% else %}
-            <a href="#demo" class="tc-btn-primary shadow-brand-glow" style="flex:1;justify-content:center;">
-              <span>Request Desktop Tracker Build</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
-            </a>
-          {% endif %}
-          <a href="#module-11" class="tc-btn-ghost">Details ↓</a>
-        </div>
-
-        {% if desktop_tracker.available and desktop_tracker.sha256 %}
-          <div class="tc-dl-sha" title="SHA-256 Checksum: {{ desktop_tracker.sha256 }}">
-            SHA-256: {{ desktop_tracker.sha256|slice:":24" }}…{{ desktop_tracker.sha256|slice:"-12:" }}
-          </div>
-        {% endif %}
-      </article>
-    </div>
-
-    <div class="tc-hero-ctas" style="justify-content:center;margin-top:26px;">
+    <div class="tc-hero-ctas" style="justify-content:center;margin-top:24px;">
       <a href="#app-modules" class="tc-btn-secondary tc-btn-lg">Explore All 12 Modules ↓</a>
       {% if user_is_authenticated %}
         <a href="{% url 'web:dashboard' %}" class="tc-btn-ghost tc-btn-lg">Open CRM Dashboard ↗</a>
