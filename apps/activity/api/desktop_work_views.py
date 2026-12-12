@@ -142,11 +142,29 @@ class DesktopWorkReportView(APIView):
             .order_by("-created_at")[:15]
         ]
 
+        from apps.accounts.capabilities import is_it_team_lead, it_team_members_qs
+        it_lead_active = is_it_team_lead(user)
+        it_team_members = (
+            [
+                {
+                    "id": m.pk,
+                    "username": m.username,
+                    "name": m.get_full_name() or m.username,
+                    "designation": m.designation or "",
+                }
+                for m in it_team_members_qs(user)
+            ]
+            if it_lead_active
+            else []
+        )
+
         return Response(
             {
                 "date": today.isoformat(),
                 "role": user.role,
-                "role_label": user.get_role_display(),
+                "role_label": "IT Team Lead" if it_lead_active else user.get_role_display(),
+                "is_it_team_lead": it_lead_active,
+                "it_team_members": it_team_members,
                 "is_project_worker": is_project_worker,
                 "today_report": serialize_work_report(today_obj),
                 "recent_reports": [serialize_work_report(r) for r in recent_qs],

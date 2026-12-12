@@ -219,10 +219,11 @@ class Project(models.Model):
         return format_minutes_to_duration(self.total_duration_minutes)
 
     def request_completion(self, user):
-        """Allows assigned employee or creator to request project completion review."""
+        """Allows assigned employee, project creator, management, or assigned IT Team Lead to request review."""
+        from apps.accounts.capabilities import can_manage_project
         if user != self.employee and user != self.created_by:
-            if getattr(user, 'role', None) not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-                raise PermissionError("Only assigned employee, project creator, or management can request completion.")
+            if not can_manage_project(user, self):
+                raise PermissionError("Only assigned employee, project creator, or authorized management/team lead can request completion.")
         if not self.can_request_completion:
             raise ValueError(f"Cannot request completion for project in status '{self.status}'.")
         self.status = self.Status.PENDING_REVIEW
@@ -230,12 +231,15 @@ class Project(models.Model):
         self.save(update_fields=['status', 'completion_requested_at', 'updated_at'])
 
     def review_completion(self, reviewer, action, comments=''):
-        """Management review: action in ['APPROVE', 'NEEDS_CHANGES', 'REJECT']."""
+        """Management or IT Team Lead review: action in ['APPROVE', 'NEEDS_CHANGES', 'REJECT']."""
+        from apps.accounts.capabilities import can_manage_project, is_management_user, is_it_team_lead
         role = getattr(reviewer, 'role', None)
-        if role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-            raise PermissionError("Only management can review completion requests.")
+        if not (is_management_user(reviewer) or is_it_team_lead(reviewer)):
+            raise PermissionError("Only management or an assigned IT Team Lead can review completion requests.")
         if reviewer.pk == self.employee_id and role != 'SUPER_ADMIN':
             raise PermissionError("Employees cannot review their own project completion.")
+        if not can_manage_project(reviewer, self):
+            raise PermissionError("You can only review completion requests for your assigned IT team members.")
         if self.status != self.Status.PENDING_REVIEW:
             raise ValueError(f"Project is not pending review (current: '{self.status}').")
 
@@ -255,10 +259,10 @@ class Project(models.Model):
         self.save(update_fields=['status', 'reviewed_by', 'completion_reviewed_at', 'review_comments', 'updated_at'])
 
     def reopen(self, user, reason=''):
-        """Allows management to reopen a completed project."""
-        role = getattr(user, 'role', None)
-        if role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-            raise PermissionError("Only management can reopen completed projects.")
+        """Allows management or an assigned IT Team Lead to reopen a completed project."""
+        from apps.accounts.capabilities import can_manage_project
+        if not can_manage_project(user, self):
+            raise PermissionError("Only management or an assigned IT Team Lead can reopen completed projects.")
         if self.status != self.Status.COMPLETED:
             raise ValueError(f"Only completed projects can be reopened (current: '{self.status}').")
         self.status = self.Status.IN_PROGRESS

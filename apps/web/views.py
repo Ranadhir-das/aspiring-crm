@@ -97,8 +97,15 @@ def visible_followups(user):
 
 
 def page(request, template, section, **context):
-    from apps.accounts.capabilities import can_access_calling_workspace, is_management_user
+    from apps.accounts.capabilities import (
+        can_access_calling_workspace,
+        can_assign_projects,
+        is_it_team_lead,
+        is_management_user,
+    )
     context.update(section=section, can_manage=is_management_user(request.user),
+                   is_it_team_lead=is_it_team_lead(request.user),
+                   can_assign_projects=can_assign_projects(request.user),
                    can_call=can_access_calling_workspace(request.user),
                    can_manage_employees=request.user.role in {'SUPER_ADMIN', 'ADMIN'},
                    can_finance=request.user.role in {'SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'},

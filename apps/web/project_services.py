@@ -456,10 +456,9 @@ def request_project_due_date_extension(
     Enforces ownership, active status, date monotonicity, non-empty reason,
     and single pending request per project under row-level locking.
     """
-    project = Project.objects.select_for_update().get(pk=project_id)
-    role = getattr(user, 'role', None)
-    is_management = role in MANAGEMENT_ROLES
-    if user.pk not in {project.employee_id, project.created_by_id} and not is_management:
+    project = Project.objects.select_for_update().select_related('employee').get(pk=project_id)
+    from apps.accounts.capabilities import can_manage_project
+    if user.pk not in {project.employee_id, project.created_by_id} and not can_manage_project(user, project):
         raise PermissionError("You do not have permission to request a due-date extension for this project.")
 
     if not project.can_request_due_date_extension:
@@ -534,11 +533,11 @@ def cancel_project_due_date_extension(
     request_id: int,
     user: Any,
 ) -> ProjectDueDateExtensionRequest:
-    project = Project.objects.select_for_update().get(pk=project_id)
+    project = Project.objects.select_for_update().select_related('employee').get(pk=project_id)
     ext_req = ProjectDueDateExtensionRequest.objects.select_for_update().get(pk=request_id, project=project)
-    role = getattr(user, 'role', None)
-    if ext_req.requested_by_id != user.pk and role not in MANAGEMENT_ROLES:
-        raise PermissionError("Only the requester or management can cancel this due-date extension request.")
+    from apps.accounts.capabilities import can_manage_project
+    if ext_req.requested_by_id != user.pk and not can_manage_project(user, project):
+        raise PermissionError("Only the requester, management, or assigned IT Team Lead can cancel this due-date extension request.")
     if ext_req.status != ProjectDueDateExtensionRequest.Status.PENDING:
         raise ValueError("Only pending due-date extension requests can be cancelled.")
 
@@ -572,15 +571,21 @@ def review_project_due_date_extension(
       - APPROVE (uses requested_due_date by default, or optional admin-adjusted approved_due_date)
       - REJECT (requires a review_note explaining why)
     """
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
     role = getattr(reviewer, 'role', None)
-    if role not in MANAGEMENT_ROLES:
-        raise PermissionError("Only management can review due-date extension requests.")
+    if not (is_management_user(reviewer) or is_it_team_lead(reviewer)):
+        raise PermissionError("Only management or an assigned IT Team Lead can review due-date extension requests.")
 
-    project = Project.objects.select_for_update().get(pk=project_id)
+    project = Project.objects.select_for_update().select_related('employee').get(pk=project_id)
     ext_req = ProjectDueDateExtensionRequest.objects.select_for_update().get(pk=request_id, project=project)
 
     if reviewer.pk == ext_req.requested_by_id and role != 'SUPER_ADMIN':
         raise PermissionError("Employees cannot review their own due-date extension request.")
+
+    if not can_manage_project(reviewer, project):
+        raise PermissionError("You can only review due-date extension requests for your assigned IT team members.")
+
+    actor_label = 'IT Team Lead' if is_it_team_lead(reviewer) else 'Management'
 
     if ext_req.status != ProjectDueDateExtensionRequest.Status.PENDING:
         raise ValueError(f"This extension request is already {ext_req.get_status_display().lower()}.")
@@ -630,7 +635,7 @@ def review_project_due_date_extension(
             actor=reviewer,
             category='PROJECT',
             description=_safe_audit_description(
-                f'Management {reviewer.username} {verb} for project #{project.pk} '
+                f'{actor_label} {reviewer.username} {verb} for project #{project.pk} '
                 f'({old_label} -> {final_date.isoformat()}, requested {ext_req.requested_due_date.isoformat()}){note_part}'
             ),
         )
@@ -651,7 +656,7 @@ def review_project_due_date_extension(
             actor=reviewer,
             category='PROJECT',
             description=_safe_audit_description(
-                f'Management {reviewer.username} rejected due-date extension for project #{project.pk} '
+                f'{actor_label} {reviewer.username} rejected due-date extension for project #{project.pk} '
                 f'(requested {ext_req.requested_due_date.isoformat()}): "{clean_note}"'
             ),
         )
@@ -700,11 +705,15 @@ def adjust_project_due_date(
     at any time on active projects. If a pending extension request exists on the project,
     it is automatically resolved with the admin's adjusted due date so state stays consistent.
     """
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
     role = getattr(manager, 'role', None)
-    if role not in MANAGEMENT_ROLES:
-        raise PermissionError("Only management can adjust project due dates.")
+    if not (is_management_user(manager) or is_it_team_lead(manager)):
+        raise PermissionError("Only management or an assigned IT Team Lead can adjust project due dates.")
 
-    project = Project.objects.select_for_update().get(pk=project_id)
+    project = Project.objects.select_for_update().select_related('employee').get(pk=project_id)
+    if not can_manage_project(manager, project):
+        raise PermissionError("You can only adjust due dates for your assigned IT team members' projects.")
+    actor_label = 'IT Team Lead' if is_it_team_lead(manager) else 'Management'
     if project.status == Project.Status.CANCELLED:
         raise ValueError("Cannot adjust the due date of a cancelled project.")
     if project.status == Project.Status.COMPLETED:
@@ -755,7 +764,7 @@ def adjust_project_due_date(
         actor=manager,
         category='PROJECT',
         description=_safe_audit_description(
-            f'Management {manager.username} adjusted due date for project #{project.pk} '
+            f'{actor_label} {manager.username} adjusted due date for project #{project.pk} '
             f'({old_label} -> {target_date.isoformat()}){reason_part}'
         ),
     )

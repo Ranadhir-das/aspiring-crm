@@ -16,6 +16,7 @@ class Notification(models.Model):
         ATTENDANCE_CORRECTION = 'ATTENDANCE_CORRECTION', 'Attendance correction request'
         WORK_REPORT_REMINDER = 'WORK_REPORT_REMINDER', 'Work report reminder'
         PROJECT_DUE_DATE = 'PROJECT_DUE_DATE', 'Project due date update'
+        PROJECT_ASSIGNED = 'PROJECT_ASSIGNED', 'Project assigned'
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                   related_name='notifications')

@@ -24,11 +24,25 @@ class EmployeeForm(forms.ModelForm):
         label="Assigned Services",
         help_text="Services this caller/employee is eligible to handle.",
     )
+    it_team_members = forms.ModelMultipleChoiceField(
+        queryset=User.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label="Assigned IT Team Members",
+        help_text="Select the active IT employees who report to this IT Team Lead and can be assigned projects by them.",
+    )
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'email', 'phone', 'designation', 'role', 'manager', 'is_active', 'services', 'can_act_as_caller', 'can_act_as_counselor', 'can_contact_via_message', 'shift_workflow_enabled', 'shift_geofence_enforced', 'location_tracking_enabled']
+        fields = [
+            'first_name', 'last_name', 'email', 'phone', 'designation', 'role', 'manager', 'is_active',
+            'services', 'is_it_team_lead', 'can_act_as_caller', 'can_act_as_counselor',
+            'can_contact_via_message', 'shift_workflow_enabled', 'shift_geofence_enforced',
+            'location_tracking_enabled',
+        ]
         labels = {
+            'manager': 'Reporting Manager / IT Team Lead',
+            'is_it_team_lead': 'IT Team Lead (Assign & Review IT Team Projects)',
             'can_act_as_caller': 'Additional Capability: Caller',
             'can_act_as_counselor': 'Additional Capability: Counselor',
             'can_contact_via_message': 'Counselor: Allow Contact via Message',
@@ -37,6 +51,7 @@ class EmployeeForm(forms.ModelForm):
             'location_tracking_enabled': 'Continuous GPS Location Tracking',
         }
         help_texts = {
+            'is_it_team_lead': 'Available for IT role employees. Enables assigning projects, reviewing completion requests, and managing due-date extensions for IT employees assigned under this Team Lead.',
             'can_act_as_caller': 'Grants access to the caller workspace, calling, leads, and follow-ups. Daily face verification is required.',
             'can_act_as_counselor': 'Grants access to the counselor workspace, counselling workflows, and admission requests.',
             'can_contact_via_message': 'Approved by administrator to mark next-year/deferred leads as contacted via text/WhatsApp message without calling.',
@@ -47,6 +62,7 @@ class EmployeeForm(forms.ModelForm):
 
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
+        from django.db.models import Q
         from apps.leads.models import Service
         self.fields['services'].queryset = Service.objects.all().order_by('name')
         if self.instance and self.instance.pk:
@@ -54,21 +70,60 @@ class EmployeeForm(forms.ModelForm):
         if actor.role != 'SUPER_ADMIN':
             self.fields['role'].choices = [c for c in User.Role.choices if c[0] not in {'SUPER_ADMIN', 'ADMIN'}]
         if actor.role not in {'SUPER_ADMIN', 'ADMIN'}:
+            self.fields.pop('is_it_team_lead', None)
+            self.fields.pop('it_team_members', None)
             self.fields.pop('can_act_as_caller', None)
             self.fields.pop('can_act_as_counselor', None)
             self.fields.pop('can_contact_via_message', None)
             self.fields.pop('shift_workflow_enabled', None)
             self.fields.pop('shift_geofence_enforced', None)
             self.fields.pop('location_tracking_enabled', None)
-        self.fields['manager'].queryset = User.objects.filter(role__in=['ADMIN', 'MANAGER', 'SUPER_ADMIN'], is_active=True).exclude(pk=self.instance.pk)
+        else:
+            it_candidates = User.objects.filter(
+                role=User.Role.IT,
+                is_active=True,
+                registration_pending=False,
+            ).order_by('first_name', 'username')
+            if self.instance and self.instance.pk:
+                it_candidates = it_candidates.exclude(pk=self.instance.pk)
+                self.fields['it_team_members'].initial = it_candidates.filter(manager=self.instance)
+            self.fields['it_team_members'].queryset = it_candidates
+
+        manager_qs = User.objects.filter(
+            Q(role__in=['ADMIN', 'MANAGER', 'SUPER_ADMIN'])
+            | Q(role=User.Role.IT, is_it_team_lead=True),
+            is_active=True,
+        ).order_by('first_name', 'username')
+        if self.instance and self.instance.pk:
+            manager_qs = manager_qs.exclude(pk=self.instance.pk)
+        self.fields['manager'].queryset = manager_qs
 
     def clean(self):
         cleaned_data = super().clean()
         role = cleaned_data.get('role')
+        manager = cleaned_data.get('manager')
+
         if 'can_act_as_caller' in self.fields and role == 'CALLER':
             cleaned_data['can_act_as_caller'] = False
         if 'can_act_as_counselor' in self.fields and role == 'COUNSELOR':
             cleaned_data['can_act_as_counselor'] = False
+
+        if 'is_it_team_lead' in self.fields and role != User.Role.IT:
+            cleaned_data['is_it_team_lead'] = False
+            if 'it_team_members' in self.fields:
+                cleaned_data['it_team_members'] = User.objects.none()
+
+        if manager:
+            if self.instance and self.instance.pk and manager.manager_id == self.instance.pk:
+                self.add_error(
+                    'manager',
+                    'Cannot select a reporting manager who already reports to this employee.',
+                )
+            elif manager.role == User.Role.IT and role != User.Role.IT:
+                self.add_error(
+                    'manager',
+                    'An IT Team Lead can only be assigned as Reporting Manager for IT employees.',
+                )
 
         shift_wf = cleaned_data.get('shift_workflow_enabled')
         shift_geo = cleaned_data.get('shift_geofence_enforced')
@@ -81,8 +136,27 @@ class EmployeeForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=commit)
-        if commit and 'services' in self.cleaned_data:
-            user.services.set(self.cleaned_data['services'])
+        if commit:
+            if 'services' in self.cleaned_data:
+                user.services.set(self.cleaned_data['services'])
+
+            is_active_lead = user.role == User.Role.IT and bool(user.is_it_team_lead) and user.is_active
+            if 'it_team_members' in self.cleaned_data:
+                if is_active_lead:
+                    selected_ids = set(self.cleaned_data['it_team_members'].values_list('pk', flat=True)) - {user.pk}
+                    if selected_ids:
+                        User.objects.filter(
+                            pk__in=selected_ids,
+                            role=User.Role.IT,
+                        ).exclude(pk=user.pk).update(manager=user)
+                    User.objects.filter(
+                        role=User.Role.IT,
+                        manager=user,
+                    ).exclude(pk__in=selected_ids).update(manager=None)
+                else:
+                    User.objects.filter(role=User.Role.IT, manager=user).update(manager=None)
+            elif not is_active_lead:
+                User.objects.filter(role=User.Role.IT, manager=user).update(manager=None)
         return user
 
 
@@ -154,9 +228,26 @@ class ProjectForm(forms.ModelForm):
         model = Project
         fields = ['title', 'description', 'employee', 'due_date', 'priority']
         widgets = {'description': forms.Textarea(attrs={'rows': 3}), 'due_date': DATE}
-    def __init__(self, *args, **kwargs):
+
+    def __init__(self, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['employee'].queryset = User.objects.filter(is_active=True)
+        self.actor = actor
+        if actor is not None:
+            from apps.accounts.capabilities import assignable_project_employees_qs, is_it_team_lead
+            self.fields['employee'].queryset = assignable_project_employees_qs(actor)
+            if is_it_team_lead(actor):
+                self.fields['employee'].label = 'Assign to IT Team Member'
+                self.fields['employee'].help_text = 'Showing active IT employees assigned to your team.'
+        else:
+            self.fields['employee'].queryset = User.objects.filter(is_active=True).order_by('first_name', 'username')
+
+    def clean_employee(self):
+        employee = self.cleaned_data.get('employee')
+        if self.actor is not None and employee is not None:
+            from apps.accounts.capabilities import assignable_project_employees_qs
+            if not assignable_project_employees_qs(self.actor).filter(pk=employee.pk).exists():
+                raise forms.ValidationError('You can only assign projects to eligible members of your team.')
+        return employee
 
 
 class ExpenseForm(forms.ModelForm):

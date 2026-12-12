@@ -189,16 +189,26 @@ def notify_admins_about_attendance_correction(correction):
 
 def notify_admins_about_project_due_date_request(extension_request):
     """
-    Notifies active administrators and managers when an employee requests
-    a project due-date extension.
+    Notifies active administrators, managers, and (for IT employees) their assigned
+    IT Team Lead when an employee requests a project due-date extension.
     """
     from apps.accounts.models import User
+    from apps.accounts.capabilities import is_it_team_lead
     from .models import Notification
 
     admin_qs = User.objects.filter(
         role__in=[User.Role.ADMIN, User.Role.SUPER_ADMIN, User.Role.MANAGER],
         is_active=True,
     ).exclude(pk=extension_request.requested_by_id)
+
+    recipients_by_id = {u.pk: u for u in admin_qs}
+
+    # Also notify the employee's assigned IT Team Lead (if applicable)
+    proj_emp = getattr(extension_request.project, 'employee', None)
+    if proj_emp and getattr(proj_emp, 'role', None) == User.Role.IT and getattr(proj_emp, 'manager_id', None):
+        lead = User.objects.filter(pk=proj_emp.manager_id, is_active=True).first()
+        if lead and is_it_team_lead(lead) and lead.pk != extension_request.requested_by_id:
+            recipients_by_id[lead.pk] = lead
 
     employee_name = extension_request.requested_by.get_full_name() or extension_request.requested_by.username
     req_date = (
@@ -220,20 +230,72 @@ def notify_admins_about_project_due_date_request(extension_request):
         'requested_due_date': extension_request.requested_due_date.isoformat(),
     }
 
-    for admin in admin_qs:
+    for recipient in recipients_by_id.values():
         create_notification(
-            recipient=admin,
+            recipient=recipient,
             notification_type=Notification.Type.PROJECT_DUE_DATE,
             title=title,
             body=body,
             data=data,
         )
         send_push_to_user(
-            user=admin,
+            user=recipient,
             title=title,
             body=body,
             data=data,
         )
+
+
+def notify_employee_about_project_assigned(project, *, assigned_by=None):
+    """
+    Notifies an employee when a project is assigned to them by Management or their IT Team Lead.
+    """
+    from .models import Notification
+
+    recipient = getattr(project, 'employee', None)
+    if not recipient or not recipient.is_active:
+        return
+    if assigned_by and assigned_by.pk == recipient.pk:
+        return
+
+    assigner_name = (
+        (assigned_by.get_full_name() or assigned_by.username)
+        if assigned_by
+        else 'Management'
+    )
+    due_str = (
+        project.due_date.strftime('%d %b %Y')
+        if getattr(project, 'due_date', None) and hasattr(project.due_date, 'strftime')
+        else ''
+    )
+    title = f"New Project Assigned: {project.title[:60]}"
+    body = f"{assigner_name} assigned you \"{project.title}\""
+    if due_str:
+        body = f"{body} (Due {due_str})"
+    body = f"{body} · Priority: {project.get_priority_display()}."
+
+    data = {
+        'type': Notification.Type.PROJECT_ASSIGNED,
+        'project_id': project.pk,
+        'assigned_by_id': assigned_by.pk if assigned_by else None,
+        'assigned_by_name': assigner_name,
+        'due_date': project.due_date.isoformat() if project.due_date else None,
+        'priority': project.priority,
+    }
+
+    create_notification(
+        recipient=recipient,
+        notification_type=Notification.Type.PROJECT_ASSIGNED,
+        title=title,
+        body=body,
+        data=data,
+    )
+    send_push_to_user(
+        user=recipient,
+        title=title,
+        body=body,
+        data=data,
+    )
 
 
 def notify_employee_about_project_due_date_update(

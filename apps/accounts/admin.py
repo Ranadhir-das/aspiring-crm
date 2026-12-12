@@ -31,6 +31,7 @@ class CustomUserAdmin(UserAdmin):
         "email",
         "get_full_name",
         "role",
+        "is_it_team_lead",
         "designation",
         "manager",
         "desktop_tracking_enabled",
@@ -46,6 +47,7 @@ class CustomUserAdmin(UserAdmin):
         "can_act_as_caller",
         "can_act_as_counselor",
         "can_contact_via_message",
+        "is_it_team_lead",
         "desktop_tracking_enabled",
         "location_tracking_enabled",
     )
@@ -74,6 +76,7 @@ class CustomUserAdmin(UserAdmin):
                     "can_act_as_caller",
                     "can_act_as_counselor",
                     "can_contact_via_message",
+                    "is_it_team_lead",
                     "desktop_tracking_enabled",
                     "location_tracking_enabled",
                 )
@@ -93,6 +96,7 @@ class CustomUserAdmin(UserAdmin):
                     "can_act_as_caller",
                     "can_act_as_counselor",
                     "can_contact_via_message",
+                    "is_it_team_lead",
                     "desktop_tracking_enabled",
                     "location_tracking_enabled",
                 )

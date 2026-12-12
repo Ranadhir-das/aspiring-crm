@@ -8,14 +8,22 @@
   <div>
     <div class="eyebrow">YOUR DAY, CONNECTED</div>
     <h1>Welcome, {% employee_link request.user %}<span class="accent">.</span></h1>
-    <p>{{ request.user.get_role_display }}{% if primary_branch %} · 📍 {{ primary_branch }}{% endif %} · Your shifts, payable attendance, PC activity, work reports and tasks in one place.</p>
+    <p>{{ request.user.get_role_display }}{% if is_it_team_lead %} · <strong>IT Team Lead</strong>{% endif %}{% if primary_branch %} · 📍 {{ primary_branch }}{% endif %} · Your shifts, payable attendance, PC activity, work reports and tasks in one place.</p>
   </div>
-  <a class="button primary" href="{% url 'web:report-new' %}">＋ Submit work report</a>
+  <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+    {% if is_it_team_lead %}
+      <a class="button" href="{% url 'web:project-new' %}">＋ Assign Team Project</a>
+    {% endif %}
+    <a class="button primary" href="{% url 'web:report-new' %}">＋ Submit work report</a>
+  </div>
 </div>
 
 <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;">
   <a class="button" href="{% url 'web:attendance' %}?view=payroll">📅 My Attendance &amp; Payable Days</a>
   <a class="button" href="{% url 'web:leave-apply' %}">Apply for leave</a>
+  {% if is_it_team_lead %}
+  <a class="button" href="{% url 'web:projects' %}?scope=team">👥 My IT Team Projects ({{ it_team_members|length }}){% if it_team_pending_reviews or it_team_pending_due_requests %} · ⚠️ {{ it_team_pending_reviews|add:it_team_pending_due_requests }}{% endif %}</a>
+  {% endif %}
   <a class="button" href="{% url 'web:feedback' %}">My feedback statistics</a>
   <a class="button" href="{% url 'web:payroll' %}">My salary records</a>
   {% if is_caller_capable %}

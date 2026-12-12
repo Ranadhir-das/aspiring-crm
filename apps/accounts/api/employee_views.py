@@ -72,6 +72,7 @@ class EmployeeView(APIView):
 
 class EmployeeHomeView(EmployeeView):
     def get(self, request):
+        from apps.accounts.capabilities import can_manage_project, is_it_team_lead, it_team_members_qs, visible_projects_qs
         from apps.web.attendance_services import build_employee_attendance_overview
 
         user = request.user
@@ -79,10 +80,14 @@ class EmployeeHomeView(EmployeeView):
         today = timezone.localdate(now)
         attendance_overview = build_employee_attendance_overview(user=user, now=now)
         shift_attendance = attendance_overview.get('daily_records', [])
+        it_lead_active = is_it_team_lead(user)
+        team_members = list(it_team_members_qs(user)) if it_lead_active else []
         home_projects = list(
-            Project.objects.filter(Q(employee=user) | Q(created_by=user))
-            .select_related('employee')
-            .distinct()
+            visible_projects_qs(
+                user,
+                Project.objects.select_related('employee', 'assigned_by'),
+                include_created_by=True,
+            )
             .order_by('status', 'due_date')[:100]
         )
         attach_due_date_request_summaries(home_projects)
@@ -91,7 +96,18 @@ class EmployeeHomeView(EmployeeView):
             'enrolled': AttendancePhotoRequest.objects.filter(employee=user, action='ENROLL', status='APPROVED').exists(),
             'photo_requests': list(AttendancePhotoRequest.objects.filter(employee=user).order_by('-created_at').values('id', 'action', 'status', 'created_at', 'review_note')[:20]),
             'sessions': list(user.app_sessions.order_by('-logged_in_at').values('id', 'logged_in_at', 'logged_out_at', 'expires_at', 'end_reason', 'active_seconds')[:30]),
-            'role': user.role, 'role_label': user.get_role_display(),
+            'role': user.role,
+            'role_label': 'IT Team Lead' if it_lead_active else user.get_role_display(),
+            'is_it_team_lead': it_lead_active,
+            'it_team_members': [
+                {
+                    'id': m.pk,
+                    'username': m.username,
+                    'name': m.get_full_name() or m.username,
+                    'designation': m.designation or '',
+                }
+                for m in team_members
+            ],
             'date': today,
             'attendance': shift_attendance,
             'attendance_overview': attendance_overview,
@@ -107,6 +123,10 @@ class EmployeeHomeView(EmployeeView):
                     'id': p.id,
                     'title': p.title,
                     'description': p.description,
+                    'employee_id': p.employee_id,
+                    'employee_name': p.employee.get_full_name() or p.employee.username,
+                    'assigned_by_name': (p.assigned_by.get_full_name() or p.assigned_by.username) if p.assigned_by_id else None,
+                    'can_manage_project': can_manage_project(user, p),
                     'due_date': p.due_date.isoformat() if p.due_date else None,
                     'status': p.status,
                     'status_display': p.get_status_display(),
@@ -166,11 +186,32 @@ class EmployeeLeaveView(EmployeeView):
 
 class EmployeeProjectListView(EmployeeView):
     def get(self, request):
-        query = (
-            Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
-            .select_related('employee')
-            .distinct()
+        from apps.accounts.capabilities import (
+            assignable_project_employees_qs,
+            can_assign_projects,
+            can_manage_project,
+            is_it_team_lead,
+            visible_projects_qs,
         )
+
+        query = visible_projects_qs(
+            request.user,
+            Project.objects.select_related('employee', 'assigned_by'),
+            include_created_by=True,
+        )
+        scope = (request.GET.get('scope') or 'all').strip().lower()
+        if scope == 'mine':
+            query = query.filter(employee=request.user)
+        elif scope == 'team' and is_it_team_lead(request.user):
+            query = query.filter(employee__role='IT', employee__manager=request.user).exclude(employee=request.user)
+
+        emp_param = request.GET.get('employee_id') or request.GET.get('employee')
+        if emp_param and can_assign_projects(request.user):
+            try:
+                query = query.filter(employee_id=int(emp_param))
+            except (TypeError, ValueError):
+                pass
+
         status_param = request.GET.get('status')
         if status_param and status_param in dict(Project.Status.choices):
             query = query.filter(status=status_param)
@@ -182,6 +223,10 @@ class EmployeeProjectListView(EmployeeView):
                 'id': p.id,
                 'title': p.title,
                 'description': p.description,
+                'employee_id': p.employee_id,
+                'employee_name': p.employee.get_full_name() or p.employee.username,
+                'assigned_by_name': (p.assigned_by.get_full_name() or p.assigned_by.username) if p.assigned_by_id else None,
+                'can_manage_project': can_manage_project(request.user, p),
                 'status': p.status,
                 'status_display': p.get_status_display(),
                 'priority': p.priority,
@@ -197,40 +242,109 @@ class EmployeeProjectListView(EmployeeView):
                 'pending_due_date_request': serialize_due_date_request(getattr(p, 'pending_due_date_request_obj', None)),
                 'latest_due_date_request': serialize_due_date_request(getattr(p, 'latest_due_date_request_obj', None)),
             })
-        return Response({'projects': projects_data})
+        assignable = (
+            [
+                {
+                    'id': m.pk,
+                    'username': m.username,
+                    'name': m.get_full_name() or m.username,
+                    'role': m.role,
+                    'designation': m.designation or '',
+                }
+                for m in assignable_project_employees_qs(request.user)
+            ]
+            if can_assign_projects(request.user)
+            else []
+        )
+        return Response({
+            'projects': projects_data,
+            'is_it_team_lead': is_it_team_lead(request.user),
+            'can_assign_projects': can_assign_projects(request.user),
+            'assignable_employees': assignable,
+        })
 
     @transaction.atomic
     def post(self, request):
+        from apps.accounts.capabilities import assignable_project_employees_qs, can_assign_projects, is_it_team_lead
+        from apps.notifications.services import notify_employee_about_project_assigned
+
         class Input(serializers.Serializer):
             title = serializers.CharField(max_length=180)
             description = serializers.CharField(required=False, allow_blank=True, default='')
             due_date = serializers.DateField(required=False, allow_null=True)
             priority = serializers.ChoiceField(choices=Project.Priority.choices, default=Project.Priority.MEDIUM)
+            employee_id = serializers.IntegerField(required=False, allow_null=True)
 
         data = Input(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
 
-        project = Project.objects.create(
-            title=v['title'],
-            description=v.get('description', ''),
-            employee=request.user,
-            created_by=request.user,
-            assigned_by=request.user,
-            due_date=v.get('due_date'),
-            priority=v.get('priority', Project.Priority.MEDIUM),
-            status=Project.Status.STARTED,
-            self_created=True,
-        )
-        AuditEvent.objects.create(
-            actor=request.user,
-            category='PROJECT',
-            description=f'Self-created project #{project.pk} ("{project.title}") by {request.user.username}'
-        )
+        target_emp_id = v.get('employee_id')
+        if target_emp_id and target_emp_id != request.user.pk:
+            if not can_assign_projects(request.user):
+                return Response(
+                    {'detail': 'Only management or an IT Team Lead can assign projects to other employees.'},
+                    status=403,
+                )
+            assignee = assignable_project_employees_qs(request.user).filter(pk=target_emp_id).first()
+            if not assignee:
+                return Response(
+                    {'detail': 'You can only assign projects to active members of your team.'},
+                    status=403,
+                )
+            project = Project.objects.create(
+                title=v['title'],
+                description=v.get('description', ''),
+                employee=assignee,
+                created_by=request.user,
+                assigned_by=request.user,
+                due_date=v.get('due_date'),
+                priority=v.get('priority', Project.Priority.MEDIUM),
+                status=Project.Status.ASSIGNED,
+                self_created=False,
+            )
+            actor_label = 'IT Team Lead' if is_it_team_lead(request.user) else 'Management'
+            AuditEvent.objects.create(
+                actor=request.user,
+                category='PROJECT',
+                description=f'{actor_label} {request.user.username} assigned project #{project.pk} ("{project.title}") to employee #{assignee.pk}',
+            )
+            proj_pk = project.pk
+            actor_pk = request.user.pk
+
+            def _notify():
+                from apps.accounts.models import User as UserModel
+                fresh_proj = Project.objects.select_related('employee').filter(pk=proj_pk).first()
+                actor_obj = UserModel.objects.filter(pk=actor_pk).first()
+                if fresh_proj:
+                    notify_employee_about_project_assigned(fresh_proj, assigned_by=actor_obj)
+
+            transaction.on_commit(_notify)
+        else:
+            project = Project.objects.create(
+                title=v['title'],
+                description=v.get('description', ''),
+                employee=request.user,
+                created_by=request.user,
+                assigned_by=request.user,
+                due_date=v.get('due_date'),
+                priority=v.get('priority', Project.Priority.MEDIUM),
+                status=Project.Status.STARTED,
+                self_created=True,
+            )
+            AuditEvent.objects.create(
+                actor=request.user,
+                category='PROJECT',
+                description=f'Self-created project #{project.pk} ("{project.title}") by {request.user.username}'
+            )
+
         return Response({
             'id': project.id,
             'title': project.title,
             'description': project.description,
+            'employee_id': project.employee_id,
+            'employee_name': project.employee.get_full_name() or project.employee.username,
+            'assigned_by_name': request.user.get_full_name() or request.user.username,
             'status': project.status,
             'status_display': project.get_status_display(),
             'priority': project.priority,
@@ -250,12 +364,14 @@ class EmployeeProjectListView(EmployeeView):
 
 class EmployeeProjectView(EmployeeView):
     def get(self, request, pk):
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
-        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
-        project = get_object_or_404(
-            base_query.select_related('employee', 'created_by', 'assigned_by'),
-            pk=pk
+        from apps.accounts.capabilities import can_manage_project, can_review_due_date_request, can_review_project_completion, visible_projects_qs
+        base_query = visible_projects_qs(
+            request.user,
+            Project.objects.select_related('employee', 'created_by', 'assigned_by'),
+            include_created_by=True,
         )
+        project = get_object_or_404(base_query, pk=pk)
+        can_manage_this = can_manage_project(request.user, project)
         recent_work = list(
             project.work_reports.select_related('employee')
             .order_by('-work_date', '-created_at')[:20]
@@ -285,15 +401,19 @@ class EmployeeProjectView(EmployeeView):
             'due_date': project.due_date.isoformat() if project.due_date else None,
             'self_created': project.self_created,
             'created_at': project.created_at.isoformat(),
+            'employee_id': project.employee_id,
             'employee_name': project.employee.get_full_name() or project.employee.username,
+            'can_manage_project': can_manage_this,
+            'can_review_completion': bool(
+                project.status == Project.Status.PENDING_REVIEW and can_review_project_completion(request.user, project)
+            ),
             'can_request_completion': project.can_request_completion,
             'can_request_due_date_extension': project.can_request_due_date_extension,
-            'can_adjust_due_date': is_management and project.can_request_due_date_extension,
+            'can_adjust_due_date': can_manage_this and project.can_request_due_date_extension,
             'can_review_due_date_request': bool(
-                is_management
-                and project.can_request_due_date_extension
+                project.can_request_due_date_extension
                 and pending_req is not None
-                and (pending_req.requested_by_id != request.user.pk or request.user.role == 'SUPER_ADMIN')
+                and can_review_due_date_request(request.user, project, pending_req)
             ),
             'is_overdue': project.is_overdue,
             'review_comments': project.review_comments,
@@ -306,6 +426,8 @@ class EmployeeProjectView(EmployeeView):
 
     @transaction.atomic
     def patch(self, request, pk):
+        from apps.accounts.capabilities import can_manage_project, is_it_team_lead, visible_projects_qs
+
         class Input(serializers.Serializer):
             status = serializers.ChoiceField(choices=[
                 'STARTED', 'IN_PROGRESS', 'COMPLETED', 'PENDING_REVIEW', 'NEEDS_CHANGES', 'ON_HOLD', 'CANCELLED'
@@ -314,30 +436,27 @@ class EmployeeProjectView(EmployeeView):
 
         data = Input(data=request.data)
         data.is_valid(raise_exception=True)
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
-        base_query = (
-            Project.objects.select_for_update()
-            if is_management
-            else Project.objects.select_for_update().filter(Q(employee=request.user) | Q(created_by=request.user))
+        base_query = visible_projects_qs(
+            request.user,
+            Project.objects.select_for_update().select_related('employee'),
+            include_created_by=True,
         )
-        project = get_object_or_404(
-            base_query,
-            pk=pk
-        )
+        project = get_object_or_404(base_query, pk=pk)
         target_status = data.validated_data['status']
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
+        is_project_manager = can_manage_project(request.user, project)
 
-        # Terminal check: completed or cancelled projects cannot be modified by employees
-        if project.status in {Project.Status.COMPLETED, Project.Status.CANCELLED} and not is_management:
+        # Terminal check: completed or cancelled projects cannot be modified by non-managers
+        if project.status in {Project.Status.COMPLETED, Project.Status.CANCELLED} and not is_project_manager:
             return Response({'detail': f'Cannot modify a project in {project.get_status_display()} status.'}, status=400)
 
-        # Reopening a completed project: management only
+        # Reopening a completed project: management or IT Team Lead for their team
         if project.status == Project.Status.COMPLETED and target_status in {'STARTED', 'IN_PROGRESS'}:
-            if not is_management:
-                return Response({'detail': 'Only management can reopen completed projects.'}, status=403)
+            if not is_project_manager:
+                return Response({'detail': 'Only management or an assigned IT Team Lead can reopen completed projects.'}, status=403)
 
             reason = data.validated_data.get('reopen_reason', '').strip()
-            audit_prefix = f'Management {request.user.username} reopened project #{project.pk}: '
+            actor_label = 'IT Team Lead' if is_it_team_lead(request.user) else 'Management'
+            audit_prefix = f'{actor_label} {request.user.username} reopened project #{project.pk}: '
             max_audit_desc_len = AuditEvent._meta.get_field('description').max_length or 500
             max_reason_len = max_audit_desc_len - len(audit_prefix)
 
@@ -350,7 +469,7 @@ class EmployeeProjectView(EmployeeView):
             if reason:
                 desc = f'{audit_prefix}{reason}'
             else:
-                desc = f'Management {request.user.username} reopened project #{project.pk}'
+                desc = f'{actor_label} {request.user.username} reopened project #{project.pk}'
             AuditEvent.objects.create(
                 actor=request.user,
                 category='PROJECT',
@@ -360,12 +479,12 @@ class EmployeeProjectView(EmployeeView):
 
         # Employee completion request
         if target_status == 'COMPLETED':
-            if not is_management:
+            if not is_project_manager:
                 if project.status == Project.Status.PENDING_REVIEW:
                     return Response({'status': project.status, 'detail': 'Project completion has already been requested and is pending review.'})
                 try:
                     project.request_completion(request.user)
-                    return Response({'status': project.status, 'detail': 'Project completion requested and pending management approval.'})
+                    return Response({'status': project.status, 'detail': 'Project completion requested and pending review approval.'})
                 except (ValueError, PermissionError) as e:
                     return Response({'detail': str(e)}, status=400)
             else:
@@ -375,7 +494,7 @@ class EmployeeProjectView(EmployeeView):
                 )
 
         if target_status == 'PENDING_REVIEW':
-            if not is_management:
+            if not is_project_manager:
                 if project.status == Project.Status.PENDING_REVIEW:
                     return Response({'status': project.status, 'detail': 'Project completion has already been requested.'})
                 try:
@@ -384,12 +503,12 @@ class EmployeeProjectView(EmployeeView):
                 except (ValueError, PermissionError) as e:
                     return Response({'detail': str(e)}, status=400)
 
-        # If project is in PENDING_REVIEW, employee cannot cancel/change it without manager review
-        if not is_management and project.status == Project.Status.PENDING_REVIEW and target_status != Project.Status.PENDING_REVIEW:
+        # If project is in PENDING_REVIEW, employee cannot cancel/change it without manager/lead review
+        if not is_project_manager and project.status == Project.Status.PENDING_REVIEW and target_status != Project.Status.PENDING_REVIEW:
             return Response({'detail': 'Project is pending review and cannot be modified until reviewed by management.'}, status=400)
 
-        # Management-only statuses: ON_HOLD, CANCELLED, NEEDS_CHANGES
-        if target_status in {'ON_HOLD', 'CANCELLED', 'NEEDS_CHANGES'} and not is_management:
+        # Management/Team Lead only statuses: ON_HOLD, CANCELLED, NEEDS_CHANGES
+        if target_status in {'ON_HOLD', 'CANCELLED', 'NEEDS_CHANGES'} and not is_project_manager:
             return Response({'detail': f'Setting status to {target_status} requires management authorization.'}, status=403)
 
         project.status = target_status
@@ -400,10 +519,10 @@ class EmployeeProjectView(EmployeeView):
 class EmployeeProjectRequestCompletionView(EmployeeView):
     @transaction.atomic
     def post(self, request, pk):
+        from apps.accounts.capabilities import visible_projects_qs
         project = get_object_or_404(
-            Project.objects.select_for_update(),
-            Q(employee=request.user) | Q(created_by=request.user),
-            pk=pk
+            visible_projects_qs(request.user, Project.objects.select_for_update().select_related('employee'), include_created_by=True),
+            pk=pk,
         )
         try:
             project.request_completion(request.user)
@@ -422,9 +541,10 @@ class EmployeeProjectRequestCompletionView(EmployeeView):
 class EmployeeProjectReviewCompletionView(EmployeeView):
     @transaction.atomic
     def post(self, request, pk):
-        if request.user.role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-            return Response({'detail': 'Only management can review project completion.'}, status=403)
-        project = get_object_or_404(Project.objects.select_for_update(), pk=pk)
+        from apps.accounts.capabilities import is_it_team_lead, is_management_user
+        if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+            return Response({'detail': 'Only management or an assigned IT Team Lead can review project completion.'}, status=403)
+        project = get_object_or_404(Project.objects.select_for_update().select_related('employee'), pk=pk)
 
         class Input(serializers.Serializer):
             action = serializers.ChoiceField(choices=['APPROVE', 'NEEDS_CHANGES', 'REJECT'])
@@ -435,10 +555,11 @@ class EmployeeProjectReviewCompletionView(EmployeeView):
 
         try:
             project.review_completion(request.user, data.validated_data['action'], data.validated_data.get('comments', ''))
+            actor_label = 'IT Team Lead' if is_it_team_lead(request.user) else 'Management'
             AuditEvent.objects.create(
                 actor=request.user,
                 category='PROJECT',
-                description=f'Management {request.user.username} reviewed project #{project.pk} with action {data.validated_data["action"]}'
+                description=f'{actor_label} {request.user.username} reviewed project #{project.pk} with action {data.validated_data["action"]}'
             )
             return Response({'id': project.pk, 'status': project.status, 'detail': f'Project review completed with status {project.status}.'})
         except PermissionError as e:
@@ -449,9 +570,8 @@ class EmployeeProjectReviewCompletionView(EmployeeView):
 
 class EmployeeProjectDueDateRequestListCreateView(EmployeeView):
     def get(self, request, pk):
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
-        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
-        project = get_object_or_404(base_query, pk=pk)
+        from apps.accounts.capabilities import visible_projects_qs
+        project = get_object_or_404(visible_projects_qs(request.user, include_created_by=True), pk=pk)
         reqs = list(
             project.due_date_requests.select_related('requested_by', 'reviewed_by')
             .order_by('-created_at', '-id')[:30]
@@ -464,9 +584,8 @@ class EmployeeProjectDueDateRequestListCreateView(EmployeeView):
         })
 
     def post(self, request, pk):
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
-        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
-        get_object_or_404(base_query, pk=pk)
+        from apps.accounts.capabilities import visible_projects_qs
+        get_object_or_404(visible_projects_qs(request.user, include_created_by=True), pk=pk)
 
         class Input(serializers.Serializer):
             requested_due_date = serializers.DateField()
@@ -489,7 +608,7 @@ class EmployeeProjectDueDateRequestListCreateView(EmployeeView):
             return Response({
                 'project_id': pk,
                 'request': serialize_due_date_request(ext_req),
-                'detail': 'Due-date extension request submitted for admin review.',
+                'detail': 'Due-date extension request submitted for review.',
             }, status=201)
         except PermissionError as e:
             return Response({'detail': str(e)}, status=403)
@@ -499,9 +618,8 @@ class EmployeeProjectDueDateRequestListCreateView(EmployeeView):
 
 class EmployeeProjectDueDateRequestDetailView(EmployeeView):
     def delete(self, request, pk, req_id):
-        is_management = request.user.role in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}
-        base_query = Project.objects.all() if is_management else Project.objects.filter(Q(employee=request.user) | Q(created_by=request.user))
-        get_object_or_404(base_query, pk=pk)
+        from apps.accounts.capabilities import visible_projects_qs
+        get_object_or_404(visible_projects_qs(request.user, include_created_by=True), pk=pk)
         get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
 
         try:
@@ -523,8 +641,9 @@ class EmployeeProjectDueDateRequestDetailView(EmployeeView):
 
 class EmployeeProjectDueDateRequestReviewView(EmployeeView):
     def post(self, request, pk, req_id):
-        if request.user.role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-            return Response({'detail': 'Only management can review due-date extension requests.'}, status=403)
+        from apps.accounts.capabilities import is_it_team_lead, is_management_user
+        if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+            return Response({'detail': 'Only management or an assigned IT Team Lead can review due-date extension requests.'}, status=403)
         get_object_or_404(Project, pk=pk)
         get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
 
@@ -568,8 +687,9 @@ class EmployeeProjectDueDateRequestReviewView(EmployeeView):
 
 class EmployeeProjectAdjustDueDateView(EmployeeView):
     def post(self, request, pk):
-        if request.user.role not in {'SUPER_ADMIN', 'ADMIN', 'MANAGER'}:
-            return Response({'detail': 'Only management can adjust project due dates.'}, status=403)
+        from apps.accounts.capabilities import is_it_team_lead, is_management_user
+        if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+            return Response({'detail': 'Only management or an assigned IT Team Lead can adjust project due dates.'}, status=403)
         get_object_or_404(Project, pk=pk)
 
         raw_date = request.data.get('due_date') or request.data.get('new_due_date')
@@ -856,8 +976,9 @@ class EmployeeProjectWorkReportPhotoView(APIView):
         if ticket_action == 'get':
             if not request.user or not request.user.is_authenticated:
                 return Response({'detail': 'Authentication credentials were not provided.'}, status=401)
-            pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project'), pk=pk)
-            if request.user.role not in MANAGEMENT and pwr.employee_id != request.user.id and pwr.project.employee_id != request.user.id:
+            pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project', 'project__employee'), pk=pk)
+            from apps.accounts.capabilities import can_manage_project
+            if not can_manage_project(request.user, pwr.project) and pwr.employee_id != request.user.id and pwr.project.employee_id != request.user.id:
                 return Response({'detail': 'You do not have permission to view this project photo.'}, status=403)
             ticket = generate_photo_ticket(request.user, 'project_work_report', pk)
             return Response({
@@ -881,8 +1002,9 @@ class EmployeeProjectWorkReportPhotoView(APIView):
             return HttpResponse("Unauthorized", status=401, content_type="text/plain")
 
         # 3. Object-level authorization
-        pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project'), pk=pk)
-        if user.role not in MANAGEMENT and pwr.employee_id != user.id and pwr.project.employee_id != user.id:
+        pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project', 'project__employee'), pk=pk)
+        from apps.accounts.capabilities import can_manage_project
+        if not can_manage_project(user, pwr.project) and pwr.employee_id != user.id and pwr.project.employee_id != user.id:
             return HttpResponse("Forbidden: You do not have permission to view this photo.", status=403, content_type="text/plain")
 
         if not pwr.photo:

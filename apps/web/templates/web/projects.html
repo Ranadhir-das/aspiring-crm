@@ -6,12 +6,39 @@
 <div class="page-heading">
   <div>
     <h1>Projects<span class="accent">.</span></h1>
-    <p>Departmental projects, assignment tracking, due-date extensions, and completion review queue.</p>
+    <p>
+      {% if is_it_team_lead %}
+        IT Team Lead Workspace &middot; Assign projects, track team progress, review completions, and manage due dates for your IT team ({{ it_team_members|length }} member{{ it_team_members|length|pluralize }}).
+      {% else %}
+        Departmental projects, assignment tracking, due-date extensions, and completion review queue.
+      {% endif %}
+    </p>
   </div>
-  {% if can_manage %}
+  {% if can_assign_projects %}
     <a class="button primary" href="{% url 'web:project-new' %}">＋ Assign project</a>
   {% endif %}
 </div>
+
+{% if is_it_team_lead %}
+<section class="panel spaced" style="padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+    <span class="badge blue">IT Team Lead</span>
+    <span class="muted" style="font-size: 0.84rem;">
+      {% if it_team_members %}
+        Managing <strong>{{ it_team_members|length }}</strong> IT team member{{ it_team_members|length|pluralize }}:
+        {% for m in it_team_members|slice:":5" %}{{ m.get_full_name|default:m.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if it_team_members|length > 5 %} +{{ it_team_members|length|add:"-5" }} more{% endif %}
+      {% else %}
+        No IT team members assigned to you yet. Ask an Admin to assign IT employees under you in Manage Employee.
+      {% endif %}
+    </span>
+  </div>
+  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+    <a class="button small {% if scope_filter == 'all' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=all">All Visible</a>
+    <a class="button small {% if scope_filter == 'team' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=team">My IT Team</a>
+    <a class="button small {% if scope_filter == 'mine' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=mine">My Projects</a>
+  </div>
+</section>
+{% endif %}
 
 <!-- Overview Metrics -->
 {% if metrics %}
@@ -83,7 +110,7 @@
         <option value="PENDING" {% if extension_filter == 'PENDING' %}selected{% endif %}>⏳ Extension Requested ({{ metrics.pending_due_date_requests }})</option>
       </select>
     </div>
-    {% if can_manage and assignable_employees %}
+    {% if assignable_employees %}
     <div style="min-width: 160px;">
       <label for="id_employee" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Assigned Employee</label>
       <select id="id_employee" name="employee" onchange="this.form.submit()" style="width: 100%;">
@@ -93,6 +120,9 @@
         {% endfor %}
       </select>
     </div>
+    {% endif %}
+    {% if is_it_team_lead and scope_filter != 'all' %}
+      <input type="hidden" name="scope" value="{{ scope_filter }}">
     {% endif %}
     <div style="display: flex; gap: 8px;">
       <button type="submit" class="button primary">Filter</button>
@@ -172,9 +202,8 @@
           </td>
           <td style="text-align: right; white-space: nowrap;">
             <div class="project-row-actions">
-              {% if can_manage %}
-                {% if project.pending_due_date_request_obj %}
-                  {% if request.user.role == 'SUPER_ADMIN' or project.pending_due_date_request_obj.requested_by_id != request.user.pk %}
+              {% if project.user_can_manage %}
+                {% if project.user_can_review_ext %}
                   <button
                     type="button"
                     class="button small primary"
@@ -189,8 +218,7 @@
                   >
                     📅 Review Ext.
                   </button>
-                  {% endif %}
-                {% elif project.can_request_due_date_extension %}
+                {% elif project.user_can_adjust_due %}
                   <button
                     type="button"
                     class="button small"
@@ -202,11 +230,11 @@
                     🗓️ Adjust Due
                   </button>
                 {% endif %}
-                {% if project.status == 'PENDING_REVIEW' %}
+                {% if project.user_can_review_completion %}
                   <a class="button small primary" href="{% url 'web:project-detail' project.pk %}#review" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
                     ⚡ Review
                   </a>
-                {% elif project.status == 'COMPLETED' %}
+                {% elif project.user_can_reopen %}
                   <a class="button small" href="{% url 'web:project-detail' project.pk %}#reopen">
                     ↺ Reopen
                   </a>
@@ -216,7 +244,7 @@
                   </a>
                 {% endif %}
               {% else %}
-                {% if project.can_request_due_date_extension %}
+                {% if project.user_can_request_ext %}
                   {% if project.pending_due_date_request_obj %}
                     <a class="button small" href="{% url 'web:project-detail' project.pk %}#due-date-history">
                       ⏳ Pending Ext.
@@ -288,8 +316,8 @@
   {% include 'web/pagination.html' %}
 </section>
 
-{% if can_manage %}
-<!-- Admin: Quick Review Extension Dialog -->
+{% if can_manage or is_it_team_lead %}
+<!-- Management / IT Team Lead: Quick Review Extension Dialog -->
 <dialog id="projectsReviewExtDialog" class="ws-dialog" closedby="any" aria-labelledby="projectsReviewExtTitle">
   <div class="ws-dialog-header">
     <h2 id="projectsReviewExtTitle" class="ws-dialog-title">Review Due-Date Extension</h2>
@@ -398,8 +426,10 @@
     </div>
   </form>
 </dialog>
-{% else %}
-<!-- Employee: Quick Request Due-Date Extension Dialog -->
+{% endif %}
+
+{% if not can_manage %}
+<!-- Employee / IT Team Lead (for own projects): Quick Request Due-Date Extension Dialog -->
 <dialog id="projectsRequestExtDialog" class="ws-dialog" closedby="any" aria-labelledby="projectsRequestExtTitle">
   <div class="ws-dialog-header">
     <h2 id="projectsRequestExtTitle" class="ws-dialog-title">Request Due-Date Extension</h2>

@@ -167,6 +167,19 @@ def employee_home(request):
 
     today_work_report_submitted = WorkReport.objects.filter(employee=request.user, date=today).exists()
 
+    from apps.accounts.capabilities import is_it_team_lead, it_team_members_qs
+    it_lead_active = is_it_team_lead(request.user)
+    it_team_members = list(it_team_members_qs(request.user)) if it_lead_active else []
+    it_team_pending_reviews = 0
+    it_team_pending_due_requests = 0
+    if it_lead_active and it_team_members:
+        team_projects_qs = Project.objects.filter(employee__in=it_team_members)
+        it_team_pending_reviews = team_projects_qs.filter(status=Project.Status.PENDING_REVIEW).count()
+        it_team_pending_due_requests = ProjectDueDateExtensionRequest.objects.filter(
+            project__in=team_projects_qs,
+            status=ProjectDueDateExtensionRequest.Status.PENDING,
+        ).count()
+
     return page(
         request,
         'employee_home',
@@ -186,6 +199,9 @@ def employee_home(request):
         is_caller_capable=caller_capable,
         today_call_stats=today_call_stats,
         today_work_report_submitted=today_work_report_submitted,
+        it_team_members=it_team_members,
+        it_team_pending_reviews=it_team_pending_reviews,
+        it_team_pending_due_requests=it_team_pending_due_requests,
         leave_counts=LeaveRequest.objects.filter(employee=request.user).values('status').annotate(count=Count('id')),
         projects=Project.objects.filter(employee=request.user).exclude(status='COMPLETED').order_by('due_date')[:8],
         recent_reports=WorkReport.objects.filter(employee=request.user).defer('photo').order_by('-date')[:5],
@@ -203,7 +219,7 @@ def employee_home(request):
 
 @workspace(management=True)
 def employees(request):
-    query = User.objects.all().order_by('is_active', 'first_name', 'username')
+    query = User.objects.select_related('manager').order_by('is_active', 'first_name', 'username')
     if request.GET.get('status') == 'inactive':
         query = query.filter(is_active=False)
     if request.GET.get('q'):
@@ -215,19 +231,26 @@ def employees(request):
     rows = []
     for user in records:
         can_edit = request.user.role in ADMINS and user.pk != request.user.pk and (request.user.role == 'SUPER_ADMIN' or user.role not in ADMINS)
-        rows.append({'cells': [user, user.username, user.email, user.get_role_display(), 'Active' if user.is_active else 'Inactive / awaiting approval'],
+        role_display = 'IT · Team Lead' if user.is_it_team_lead_active else user.get_role_display()
+        manager_display = (
+            f"{employee_name(user.manager)} (IT Lead)" if user.manager and user.manager.is_it_team_lead_active
+            else (employee_name(user.manager) if user.manager else '—')
+        )
+        rows.append({'cells': [user, user.username, user.email, role_display, manager_display, 'Active' if user.is_active else 'Inactive / awaiting approval'],
                      'url': reverse('web:employee-edit', args=[user.pk]) if can_edit else '', 'label': 'Manage'})
-    return table_page(request, 'All employees', 'employees', ['Name', 'Username', 'Email', 'Role', 'Account'], rows, records=records,
-                      search=True, subtitle='All departments, employee approvals and account roles.')
+    return table_page(request, 'All employees', 'employees', ['Name', 'Username', 'Email', 'Role', 'Reports To', 'Account'], rows, records=records,
+                      search=True, subtitle='All departments, employee approvals, IT team leadership and account roles.')
 
 
 @roles(ADMINS)
 def employee_edit(request, pk):
+    from apps.accounts.capabilities import it_team_members_qs
     employee = get_object_or_404(User, pk=pk)
     if employee.pk == request.user.pk or (request.user.role != 'SUPER_ADMIN' and employee.role in ADMINS):
         raise PermissionDenied
     old_shift_workflow_enabled = employee.shift_workflow_enabled
     old_geofence_enforced = employee.shift_geofence_enforced
+    old_is_it_team_lead = employee.is_it_team_lead
     form = EmployeeForm(request.POST or None, instance=employee, actor=request.user)
     if request.method == 'POST' and form.is_valid():
         form.save()
@@ -239,7 +262,10 @@ def employee_edit(request, pk):
             new_geofence_enforced = form.cleaned_data['shift_geofence_enforced']
             if old_geofence_enforced != new_geofence_enforced:
                 audit(request, 'POLICY', f'Admin {request.user.username} changed shift_geofence_enforced for {employee.username} (id={employee.pk}) from {old_geofence_enforced} to {new_geofence_enforced}')
-        audit(request, 'EMPLOYEE', f'Updated account {employee.pk}; role {employee.role}; caller_cap={employee.can_act_as_caller}; counselor_cap={employee.can_act_as_counselor}; message_cap={employee.can_contact_via_message}; shift_workflow_enabled={employee.shift_workflow_enabled}; shift_geofence_enforced={employee.shift_geofence_enforced}; active {employee.is_active}')
+        if 'is_it_team_lead' in form.cleaned_data and old_is_it_team_lead != employee.is_it_team_lead:
+            audit(request, 'POLICY', f'Admin {request.user.username} changed is_it_team_lead for {employee.username} (id={employee.pk}) from {old_is_it_team_lead} to {employee.is_it_team_lead}')
+        team_count = it_team_members_qs(employee).count()
+        audit(request, 'EMPLOYEE', f'Updated account {employee.pk}; role {employee.role}; it_team_lead={employee.is_it_team_lead}; it_team_members={team_count}; caller_cap={employee.can_act_as_caller}; counselor_cap={employee.can_act_as_counselor}; message_cap={employee.can_contact_via_message}; shift_workflow_enabled={employee.shift_workflow_enabled}; shift_geofence_enforced={employee.shift_geofence_enforced}; active {employee.is_active}')
         messages.success(request, 'Employee account updated.')
         return redirect('web:employees')
 
@@ -258,6 +284,7 @@ def employee_edit(request, pk):
         title=f'Manage {employee_name(employee)}',
         form=form,
         employee=employee,
+        direct_it_team_members=list(it_team_members_qs(employee)),
         primary_office=primary_assignment.office if primary_assignment else None,
         additional_offices=[a.office for a in additional_assignments],
         subtitle='Activate an approved employee account and assign their department role.',
@@ -1222,21 +1249,45 @@ def holiday_remove(request, pk):
 
 @workspace(employee=True)
 def projects(request):
+    from apps.accounts.capabilities import (
+        assignable_project_employees_qs,
+        can_manage_project,
+        can_review_due_date_request,
+        can_review_project_completion,
+        is_it_team_lead,
+        is_management_user,
+        it_team_members_qs,
+        visible_projects_qs,
+    )
     from apps.web.project_services import attach_due_date_request_summaries, format_minutes_to_duration
+
+    is_mgmt = is_management_user(request.user)
+    is_lead = is_it_team_lead(request.user)
     base_query = (
         Project.objects.select_related('employee', 'created_by', 'assigned_by', 'reviewed_by')
         .annotate(
             total_duration_minutes=Coalesce(Sum('work_reports__duration_minutes'), Value(0))
         )
     )
-    query = scoped(base_query, request.user).order_by('-created_at')
+    query = visible_projects_qs(request.user, base_query).order_by('-created_at')
+
+    scope_filter = (request.GET.get('scope') or 'all').strip().lower()
+    if is_lead:
+        if scope_filter == 'team':
+            query = query.filter(employee__role=User.Role.IT, employee__manager=request.user).exclude(employee=request.user)
+        elif scope_filter == 'mine':
+            query = query.filter(employee=request.user)
+        else:
+            scope_filter = 'all'
+    else:
+        scope_filter = 'all'
 
     status_filter = request.GET.get('status')
     if status_filter in dict(Project.Status.choices):
         query = query.filter(status=status_filter)
 
     emp_filter = request.GET.get('employee')
-    if emp_filter and request.user.role in MANAGEMENT:
+    if emp_filter and (is_mgmt or is_lead):
         query = query.filter(employee_id=emp_filter)
 
     priority_filter = request.GET.get('priority')
@@ -1254,7 +1305,7 @@ def projects(request):
         query = query.filter(Q(title__icontains=q) | Q(description__icontains=q))
 
     # Calculate overview metrics for workspace
-    accessible_projects = scoped(Project.objects.all(), request.user)
+    accessible_projects = visible_projects_qs(request.user, Project.objects.all())
     metrics_agg = accessible_projects.aggregate(
         total=Count('id'),
         pending_review=Count('id', filter=Q(status=Project.Status.PENDING_REVIEW)),
@@ -1282,13 +1333,36 @@ def projects(request):
         'total_hours': round(total_minutes / 60.0, 1),
     }
 
-    assignable_employees = (
-        User.objects.filter(is_active=True).order_by('first_name', 'username')
-        if request.user.role in MANAGEMENT else []
-    )
+    it_team_members = list(it_team_members_qs(request.user)) if is_lead else []
+    if is_mgmt:
+        assignable_employees = list(assignable_project_employees_qs(request.user))
+    elif is_lead:
+        assignable_employees = [request.user] + it_team_members
+    else:
+        assignable_employees = []
 
     records_page = paginate(request, query)
-    attach_due_date_request_summaries(list(records_page.object_list))
+    page_projects = list(records_page.object_list)
+    attach_due_date_request_summaries(page_projects)
+    for proj in page_projects:
+        proj_can_manage = can_manage_project(request.user, proj)
+        proj.user_can_manage = proj_can_manage
+        proj.user_can_review_ext = bool(
+            proj.pending_due_date_request_obj
+            and proj.can_request_due_date_extension
+            and can_review_due_date_request(request.user, proj, proj.pending_due_date_request_obj)
+        )
+        proj.user_can_adjust_due = bool(proj_can_manage and proj.can_request_due_date_extension)
+        proj.user_can_review_completion = bool(
+            proj.status == Project.Status.PENDING_REVIEW
+            and can_review_project_completion(request.user, proj)
+        )
+        proj.user_can_reopen = bool(proj.status == Project.Status.COMPLETED and proj_can_manage)
+        proj.user_can_request_ext = bool(
+            not proj_can_manage
+            and proj.can_request_due_date_extension
+            and (proj.employee_id == request.user.pk or proj.created_by_id == request.user.pk)
+        )
 
     return page(
         request, 'projects', 'projects',
@@ -1298,32 +1372,69 @@ def projects(request):
         emp_filter=emp_filter,
         priority_filter=priority_filter,
         extension_filter=extension_filter,
+        scope_filter=scope_filter,
         q=q,
         assignable_employees=assignable_employees,
+        it_team_members=it_team_members,
         status_choices=Project.Status.choices,
         priority_choices=Project.Priority.choices,
         today_iso=timezone.localdate().isoformat(),
     )
 
 
-@workspace(management=True)
+@workspace(employee=True)
 def project_new(request):
-    form = ProjectForm(request.POST or None)
+    from apps.accounts.capabilities import can_assign_projects, is_it_team_lead, it_team_members_qs
+    from apps.notifications.services import notify_employee_about_project_assigned
+
+    if not can_assign_projects(request.user):
+        raise PermissionDenied
+
+    is_lead = is_it_team_lead(request.user)
+    team_members = list(it_team_members_qs(request.user)) if is_lead else []
+    form = ProjectForm(request.POST or None, actor=request.user)
+
     if request.method == 'POST' and form.is_valid():
         project = form.save(commit=False)
         project.assigned_by = request.user
         project.created_by = request.user
         project.save()
-        audit(request, 'PROJECT', f'Assigned project #{project.pk} to employee #{project.employee_id}')
+        actor_label = 'IT Team Lead' if is_lead else 'Management'
+        audit(
+            request,
+            'PROJECT',
+            f'{actor_label} {request.user.username} assigned project #{project.pk} ("{project.title}") to employee #{project.employee_id}',
+        )
+        notify_employee_about_project_assigned(project, assigned_by=request.user)
+        messages.success(request, f'Project "{project.title}" assigned to {employee_name(project.employee)}.')
         return redirect('web:projects')
-    return form_page(request, 'Assign a project', form, 'projects')
+
+    subtitle = (
+        f'Assign a new IT project to one of your {len(team_members)} assigned IT team member(s).'
+        if is_lead and team_members
+        else (
+            'No IT team members are assigned to you yet. Ask an Administrator to assign IT employees under you in Manage Employee.'
+            if is_lead
+            else 'Assign a new project, priority, and target due date to an employee.'
+        )
+    )
+    return form_page(request, 'Assign a project', form, 'projects', subtitle=subtitle)
 
 
 @workspace(employee=True)
 def project_detail(request, pk):
+    from apps.accounts.capabilities import (
+        can_manage_project,
+        can_review_due_date_request as can_review_ext_fn,
+        can_review_project_completion,
+        is_it_team_lead,
+        is_management_user,
+        visible_projects_qs,
+    )
     from apps.web.project_services import format_minutes_to_duration
+
     base_query = Project.objects.select_related('employee', 'assigned_by', 'created_by', 'reviewed_by')
-    project = get_object_or_404(scoped(base_query, request.user), pk=pk)
+    project = get_object_or_404(visible_projects_qs(request.user, base_query), pk=pk)
 
     work_sessions = project.work_reports.select_related('employee').order_by('-work_date', '-created_at')
     total_duration_minutes = work_sessions.aggregate(total=Coalesce(Sum('duration_minutes'), Value(0)))['total']
@@ -1345,11 +1456,13 @@ def project_detail(request, pk):
         .order_by('-created_at')[:50]
     )
 
-    is_management = request.user.role in MANAGEMENT
+    is_management = is_management_user(request.user)
+    is_lead = is_it_team_lead(request.user)
+    can_manage_this = can_manage_project(request.user, project)
     is_self = project.employee_id == request.user.id
-    can_review = is_management and project.status == Project.Status.PENDING_REVIEW and (not is_self or request.user.role == 'SUPER_ADMIN')
-    can_reopen = is_management and project.status == Project.Status.COMPLETED
-    self_review_blocked = is_management and project.status == Project.Status.PENDING_REVIEW and is_self and request.user.role != 'SUPER_ADMIN'
+    can_review = project.status == Project.Status.PENDING_REVIEW and can_review_project_completion(request.user, project)
+    can_reopen = can_manage_this and project.status == Project.Status.COMPLETED
+    self_review_blocked = (is_management or is_lead) and project.status == Project.Status.PENDING_REVIEW and is_self and request.user.role != 'SUPER_ADMIN'
 
     due_date_requests = list(
         project.due_date_requests.select_related('requested_by', 'reviewed_by')
@@ -1366,21 +1479,20 @@ def project_detail(request, pk):
     )
     can_cancel_due_date_request = (
         pending_due_date_request is not None
-        and (pending_due_date_request.requested_by_id == request.user.id or is_management)
+        and (pending_due_date_request.requested_by_id == request.user.id or can_manage_this)
     )
     can_review_due_date_request = (
-        is_management
-        and project.can_request_due_date_extension
+        project.can_request_due_date_extension
         and pending_due_date_request is not None
-        and (pending_due_date_request.requested_by_id != request.user.id or request.user.role == 'SUPER_ADMIN')
+        and can_review_ext_fn(request.user, project, pending_due_date_request)
     )
     due_date_self_review_blocked = (
-        is_management
+        (is_management or is_lead)
         and pending_due_date_request is not None
         and pending_due_date_request.requested_by_id == request.user.id
         and request.user.role != 'SUPER_ADMIN'
     )
-    can_adjust_due_date = is_management and project.can_request_due_date_extension
+    can_adjust_due_date = can_manage_this and project.can_request_due_date_extension
 
     today = timezone.localdate()
     min_extension_date = (
@@ -1391,7 +1503,8 @@ def project_detail(request, pk):
 
     # Compute remaining characters for comments and reopen reasons based on AuditEvent.description (max 500)
     audit_desc_max = AuditEvent._meta.get_field('description').max_length or 500
-    review_prefix_len = len(f'Management {request.user.username} reviewed project #{project.pk} (NEEDS_CHANGES): "')
+    actor_label = 'IT Team Lead' if is_lead else 'Management'
+    review_prefix_len = len(f'{actor_label} {request.user.username} reviewed project #{project.pk} (NEEDS_CHANGES): "')
     max_comment_length = max(0, audit_desc_max - review_prefix_len - 1)
     reopen_prefix_len = len(f"Project #{project.pk} reopened by {request.user.username}: ")
     max_reason_length = max(0, audit_desc_max - reopen_prefix_len)
@@ -1403,6 +1516,7 @@ def project_detail(request, pk):
         total_duration_minutes=total_duration_minutes,
         total_duration_formatted=total_duration_formatted,
         audit_events=audit_events,
+        can_manage_this_project=can_manage_this,
         can_review=can_review,
         can_reopen=can_reopen,
         self_review_blocked=self_review_blocked,
@@ -1421,8 +1535,13 @@ def project_detail(request, pk):
 
 
 @require_POST
-@workspace(management=True)
+@workspace(employee=True)
 def project_review(request, pk):
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
+
+    if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+        raise PermissionDenied
+
     action = request.POST.get('action', '').strip().upper()
     comments = request.POST.get('comments', '').strip()
 
@@ -1434,8 +1553,8 @@ def project_review(request, pk):
         messages.error(request, "Feedback comments are required when requesting changes.")
         return redirect('web:project-detail', pk=pk)
 
-    # Build audit prefix first and calculate exact remaining space for comments to guarantee fitting in AuditEvent.description (500 chars)
-    audit_prefix = f'Management {request.user.username} reviewed project #{pk} ({action}): "'
+    actor_label = 'IT Team Lead' if is_it_team_lead(request.user) else 'Management'
+    audit_prefix = f'{actor_label} {request.user.username} reviewed project #{pk} ({action}): "'
     audit_suffix = '"'
     max_audit_desc_len = AuditEvent._meta.get_field('description').max_length or 500
     max_comment_length = max_audit_desc_len - len(audit_prefix) - len(audit_suffix)
@@ -1445,13 +1564,15 @@ def project_review(request, pk):
         return redirect('web:project-detail', pk=pk)
 
     with transaction.atomic():
-        project = get_object_or_404(Project.objects.select_for_update(), pk=pk)
+        project = get_object_or_404(Project.objects.select_for_update().select_related('employee'), pk=pk)
+        if not can_manage_project(request.user, project) and project.employee_id != request.user.pk:
+            raise PermissionDenied
         try:
             project.review_completion(request.user, action, comments)
             if comments:
                 desc = f'{audit_prefix}{comments}{audit_suffix}'
             else:
-                desc = f"Management {request.user.username} reviewed project #{pk} ({action})"
+                desc = f"{actor_label} {request.user.username} reviewed project #{pk} ({action})"
             audit(request, 'PROJECT', desc)
             action_display = 'Approved' if action == 'APPROVE' else ('Changes Requested' if action == 'NEEDS_CHANGES' else 'Rejected')
             messages.success(request, f"Project review submitted: {action_display} (Status: {project.get_status_display()}).")
@@ -1462,14 +1583,18 @@ def project_review(request, pk):
 
 
 @require_POST
-@workspace(management=True)
+@workspace(employee=True)
 def project_reopen(request, pk):
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
+
+    if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+        raise PermissionDenied
+
     reason = request.POST.get('reopen_reason', '').strip()
     if not reason:
         messages.error(request, "A non-empty reopening reason is required to reopen a completed project.")
         return redirect('web:project-detail', pk=pk)
 
-    # Build audit prefix first and calculate exact remaining space for reopening reason to guarantee fitting in AuditEvent.description (500 chars)
     audit_prefix = f"Project #{pk} reopened by {request.user.username}: "
     max_audit_desc_len = AuditEvent._meta.get_field('description').max_length or 500
     max_reason_length = max_audit_desc_len - len(audit_prefix)
@@ -1479,7 +1604,9 @@ def project_reopen(request, pk):
         return redirect('web:project-detail', pk=pk)
 
     with transaction.atomic():
-        project = get_object_or_404(Project.objects.select_for_update(), pk=pk)
+        project = get_object_or_404(Project.objects.select_for_update().select_related('employee'), pk=pk)
+        if not can_manage_project(request.user, project):
+            raise PermissionDenied
         try:
             project.reopen(request.user, reason=reason)
             desc = f"{audit_prefix}{reason}"
@@ -1494,18 +1621,22 @@ def project_reopen(request, pk):
 @require_POST
 @workspace(employee=True)
 def project_update(request, pk):
+    from apps.accounts.capabilities import can_manage_project, visible_projects_qs
+
     status = request.POST.get('status')
     if not status or status not in dict(Project.Status.choices):
         messages.error(request, "Invalid project status selected.")
         return redirect('web:projects')
 
-    is_management = request.user.role in MANAGEMENT
-
     with transaction.atomic():
-        project = get_object_or_404(scoped(Project.objects.select_for_update(), request.user), pk=pk)
+        project = get_object_or_404(
+            visible_projects_qs(request.user, Project.objects.select_for_update().select_related('employee')),
+            pk=pk,
+        )
+        is_project_manager = can_manage_project(request.user, project)
 
         # Guard: Non-management cannot modify terminal projects
-        if project.status in {Project.Status.COMPLETED, Project.Status.CANCELLED} and not is_management:
+        if project.status in {Project.Status.COMPLETED, Project.Status.CANCELLED} and not is_project_manager:
             messages.error(request, f"Cannot modify a project in {project.get_status_display()} status.")
             return redirect('web:projects')
 
@@ -1516,7 +1647,7 @@ def project_update(request, pk):
 
         # Guard: Setting COMPLETED must use dedicated review view
         if status == Project.Status.COMPLETED:
-            if not is_management:
+            if not is_project_manager:
                 try:
                     project.request_completion(request.user)
                     audit(request, 'PROJECT', f'Project #{pk} completion requested by {request.user.username}')
@@ -1534,7 +1665,7 @@ def project_update(request, pk):
             return redirect('web:project-detail', pk=pk)
 
         # Employee completion request
-        if status == Project.Status.PENDING_REVIEW and not is_management:
+        if status == Project.Status.PENDING_REVIEW and not is_project_manager:
             if project.status == Project.Status.PENDING_REVIEW:
                 messages.info(request, "Project completion has already been requested and is pending review.")
             else:
@@ -1548,7 +1679,7 @@ def project_update(request, pk):
 
         # Guard: Cannot modify project while pending review
         if project.status == Project.Status.PENDING_REVIEW and status != Project.Status.PENDING_REVIEW:
-            if not is_management:
+            if not is_project_manager:
                 messages.error(request, "Project is pending review and cannot be modified until reviewed by management.")
                 return redirect('web:projects')
             else:
@@ -1556,7 +1687,7 @@ def project_update(request, pk):
                 return redirect('web:project-detail', pk=pk)
 
         # Guard: Non-management cannot assign management-only statuses
-        if status in {Project.Status.ON_HOLD, Project.Status.CANCELLED} and not is_management:
+        if status in {Project.Status.ON_HOLD, Project.Status.CANCELLED} and not is_project_manager:
             messages.error(request, f"Setting status to {status} requires management authorization.")
             return redirect('web:projects')
 
@@ -1572,9 +1703,10 @@ def project_update(request, pk):
 @require_POST
 @workspace(employee=True)
 def project_due_date_request(request, pk):
+    from apps.accounts.capabilities import visible_projects_qs
     from apps.web.project_services import request_project_due_date_extension
 
-    get_object_or_404(scoped(Project.objects.all(), request.user), pk=pk)
+    get_object_or_404(visible_projects_qs(request.user, Project.objects.all()), pk=pk)
     requested_due_date = request.POST.get('requested_due_date', '').strip()
     reason = request.POST.get('reason', '').strip()
 
@@ -1587,7 +1719,7 @@ def project_due_date_request(request, pk):
         )
         messages.success(
             request,
-            f"Due-date extension to {ext_req.requested_due_date.strftime('%d %b %Y')} requested for admin review.",
+            f"Due-date extension to {ext_req.requested_due_date.strftime('%d %b %Y')} requested for review.",
         )
     except (ValueError, PermissionError) as e:
         messages.error(request, str(e))
@@ -1600,9 +1732,10 @@ def project_due_date_request(request, pk):
 @require_POST
 @workspace(employee=True)
 def project_due_date_cancel(request, pk, req_id):
+    from apps.accounts.capabilities import visible_projects_qs
     from apps.web.project_services import cancel_project_due_date_extension
 
-    get_object_or_404(scoped(Project.objects.all(), request.user), pk=pk)
+    get_object_or_404(visible_projects_qs(request.user, Project.objects.all()), pk=pk)
     get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
 
     try:
@@ -1617,12 +1750,18 @@ def project_due_date_cancel(request, pk, req_id):
 
 
 @require_POST
-@workspace(management=True)
+@workspace(employee=True)
 def project_due_date_review(request, pk, req_id):
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
     from apps.web.project_services import review_project_due_date_extension
 
-    get_object_or_404(Project, pk=pk)
-    get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+    if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+        raise PermissionDenied
+
+    project = get_object_or_404(Project.objects.select_related('employee'), pk=pk)
+    ext_req_obj = get_object_or_404(ProjectDueDateExtensionRequest, pk=req_id, project_id=pk)
+    if not can_manage_project(request.user, project) and ext_req_obj.requested_by_id != request.user.pk:
+        raise PermissionDenied
 
     action = request.POST.get('action', '').strip().upper()
     approved_due_date = request.POST.get('approved_due_date', '').strip() or None
@@ -1659,11 +1798,18 @@ def project_due_date_review(request, pk, req_id):
 
 
 @require_POST
-@workspace(management=True)
+@workspace(employee=True)
 def project_adjust_due_date(request, pk):
+    from apps.accounts.capabilities import can_manage_project, is_it_team_lead, is_management_user
     from apps.web.project_services import adjust_project_due_date
 
-    get_object_or_404(Project, pk=pk)
+    if not (is_management_user(request.user) or is_it_team_lead(request.user)):
+        raise PermissionDenied
+
+    project = get_object_or_404(Project.objects.select_related('employee'), pk=pk)
+    if not can_manage_project(request.user, project):
+        raise PermissionDenied
+
     new_due_date = request.POST.get('due_date', '').strip()
     reason = request.POST.get('reason', '').strip()
 
@@ -1688,6 +1834,7 @@ def project_adjust_due_date(request, pk):
 
 
 def project_work_report_photo(request, pk):
+    from apps.accounts.capabilities import can_manage_project
     user = request.user if (hasattr(request, 'user') and request.user.is_authenticated) else None
     ticket = request.GET.get('ticket')
     if ticket:
@@ -1699,8 +1846,8 @@ def project_work_report_photo(request, pk):
     elif not user:
         raise PermissionDenied
 
-    pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project'), pk=pk)
-    if user.role not in MANAGEMENT and pwr.employee_id != user.id and pwr.project.employee_id != user.id:
+    pwr = get_object_or_404(ProjectWorkReport.objects.select_related('project', 'project__employee'), pk=pk)
+    if not can_manage_project(user, pwr.project) and pwr.employee_id != user.id and pwr.project.employee_id != user.id:
         raise PermissionDenied
     if not pwr.photo:
         raise Http404

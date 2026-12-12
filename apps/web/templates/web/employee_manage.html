@@ -135,7 +135,7 @@
 
           <div class="form-field">
             <label for="{{ form.manager.id_for_label }}">
-              <span>Reporting Manager</span>
+              <span>Reporting Manager / IT Team Lead</span>
               {% if form.manager.field.required %}<span class="req">*</span>{% endif %}
             </label>
             {{ form.manager }}
@@ -200,19 +200,61 @@
       {% endif %}
 
       <!-- Section 4: Workforce Capabilities -->
-      {% if 'can_act_as_caller' in form.fields or 'can_act_as_counselor' in form.fields or 'can_contact_via_message' in form.fields %}
+      {% if 'is_it_team_lead' in form.fields or 'can_act_as_caller' in form.fields or 'can_act_as_counselor' in form.fields or 'can_contact_via_message' in form.fields %}
       <section class="manage-card">
         <div class="manage-card-header">
           <div class="header-info">
             <div class="icon-wrap">⚡</div>
             <div>
               <h2>Workforce Capabilities</h2>
-              <p>Additional cross-functional permissions and channel authorizations.</p>
+              <p>Department leadership, cross-functional permissions, and channel authorizations.</p>
             </div>
           </div>
         </div>
 
         <div class="toggles-stack">
+          {% if 'is_it_team_lead' in form.fields %}
+          <div id="it-team-lead-wrap">
+            <label class="toggle-card" for="{{ form.is_it_team_lead.id_for_label }}">
+              {{ form.is_it_team_lead }}
+              <div class="toggle-content">
+                <div class="toggle-title-row">
+                  <span class="toggle-title">{{ form.is_it_team_lead.label }}</span>
+                  <span class="toggle-badge">IT TEAM LEAD</span>
+                </div>
+                <div class="toggle-desc">{{ form.is_it_team_lead.help_text }}</div>
+              </div>
+            </label>
+            {% if form.is_it_team_lead.errors %}
+            <span class="field-error">{{ form.is_it_team_lead.errors.0 }}</span>
+            {% endif %}
+
+            {% if 'it_team_members' in form.fields %}
+            <div id="it-team-members-panel" style="margin-top: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface, rgba(113, 101, 227, 0.05));">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                <strong style="font-size: 0.88rem;">Assigned IT Team Members</strong>
+                <span class="muted" style="font-size: 0.76rem;">Applies when Role is IT &amp; IT Team Lead is enabled</span>
+              </div>
+              {% if form.fields.it_team_members.queryset.exists %}
+              <div class="services-selector">
+                {% for choice in form.it_team_members %}
+                <label class="service-pill-item" for="{{ choice.id_for_label }}">
+                  {{ choice.tag }}
+                  <span>{{ choice.choice_label }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              {% else %}
+              <p class="muted" style="font-size: 0.82rem; margin: 0;">No other active IT employees available yet. Assign an employee the <strong>IT</strong> role first to add them to this team.</p>
+              {% endif %}
+              {% if form.it_team_members.errors %}
+              <span class="field-error">{{ form.it_team_members.errors.0 }}</span>
+              {% endif %}
+              <span class="field-help" style="display: block; margin-top: 8px;">{{ form.it_team_members.help_text }}</span>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
           {% if 'can_act_as_caller' in form.fields %}
           <label class="toggle-card" for="{{ form.can_act_as_caller.id_for_label }}">
             {{ form.can_act_as_caller }}
@@ -355,19 +397,37 @@
 
           <div class="meta-item">
             <span class="meta-label">Role</span>
-            <span class="meta-value">{{ employee.get_role_display }}</span>
+            <span class="meta-value">
+              {{ employee.get_role_display }}
+              {% if employee.is_it_team_lead_active %}
+                <span class="badge-pill status-active" style="margin-left: 6px;">Team Lead</span>
+              {% endif %}
+            </span>
           </div>
 
           <div class="meta-item">
             <span class="meta-label">Reporting Manager</span>
             <span class="meta-value">
               {% if employee.manager %}
-                {{ employee.manager.get_full_name|default:employee.manager.username }}
+                {{ employee.manager.get_full_name|default:employee.manager.username }}{% if employee.manager.is_it_team_lead_active %} (IT Team Lead){% endif %}
               {% else %}
                 None assigned
               {% endif %}
             </span>
           </div>
+
+          {% if direct_it_team_members %}
+          <div class="meta-item" style="flex-direction: column; align-items: flex-start; gap: 6px;">
+            <span class="meta-label">IT Team Members ({{ direct_it_team_members|length }})</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+              {% for m in direct_it_team_members %}
+                <a class="badge-pill" href="{% url 'web:employee-edit' m.pk %}" style="text-decoration: none;">
+                  {{ m.get_full_name|default:m.username }}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
 
           <div class="meta-item">
             <span class="meta-label">Joined</span>
@@ -424,4 +484,29 @@
     </aside>
   </div>
 </div>
+
+<script>
+(function () {
+  var roleSel = document.getElementById("id_role");
+  var leadChk = document.getElementById("id_is_it_team_lead");
+  var leadWrap = document.getElementById("it-team-lead-wrap");
+  var membersPanel = document.getElementById("it-team-members-panel");
+  if (!roleSel || !leadChk || !leadWrap) return;
+
+  function syncItLeadVisibility() {
+    var isIt = roleSel.value === "IT";
+    leadWrap.hidden = !isIt;
+    if (!isIt) {
+      leadChk.checked = false;
+    }
+    if (membersPanel) {
+      membersPanel.hidden = !(isIt && leadChk.checked);
+    }
+  }
+
+  roleSel.addEventListener("change", syncItLeadVisibility);
+  leadChk.addEventListener("change", syncItLeadVisibility);
+  syncItLeadVisibility();
+})();
+</script>
 {% endblock %}

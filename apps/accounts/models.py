@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
 from .location_models import EmployeeLocationPoint
 
@@ -106,18 +107,20 @@ class User(AbstractUser):
         help_text="Approved by administrator for continuous GPS location tracking via the Vaani mobile app.",
     )
 
+    is_it_team_lead = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Approved by administrator to act as IT Team Lead and assign/review projects for assigned IT team members.",
+    )
+
     manager = models.ForeignKey(
         "self",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="team_members",
-        limit_choices_to={
-            "role__in": [
-                "ADMIN",
-                "MANAGER",
-            ]
-        },
+        limit_choices_to=Q(role__in=["SUPER_ADMIN", "ADMIN", "MANAGER"])
+        | Q(role="IT", is_it_team_lead=True),
     )
 
     phone = models.CharField(
@@ -148,13 +151,19 @@ class User(AbstractUser):
         from .capabilities import is_dual_role
         return is_dual_role(self)
 
+    @property
+    def is_it_team_lead_active(self):
+        from .capabilities import is_it_team_lead
+        return is_it_team_lead(self)
+
     def __str__(self):
         name = self.get_full_name()
+        role_label = "IT Team Lead" if self.is_it_team_lead_active else self.get_role_display()
 
         if name:
-            return f"{name} ({self.get_role_display()})"
+            return f"{name} ({role_label})"
 
-        return f"{self.username} ({self.get_role_display()})"
+        return f"{self.username} ({role_label})"
 
 
 class EmployeeService(models.Model):
