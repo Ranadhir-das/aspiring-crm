@@ -20,7 +20,7 @@
 </div>
 
 {% if summary.is_capped %}
-<div class="notice" style="background:var(--surface-muted, #1e293b);border-left:4px solid var(--warning, #f59e0b);color:var(--text);padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:12px;border:1px solid var(--border);">
+<div class="notice notice-warning">
   ℹ️ <strong>Telemetry cap active:</strong> Summary cards reflect the latest {{ summary.analyzed_count }} sessions out of {{ summary.total_matching }} total matching records. Please apply a date range filter to view complete un-capped period totals.
 </div>
 {% endif %}

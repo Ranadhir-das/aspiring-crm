@@ -220,6 +220,7 @@ class Project(models.Model):
 
     def request_completion(self, user):
         """Allows assigned employee, project creator, management, or assigned IT Team Lead to request review."""
+        from django.db import transaction
         from apps.accounts.capabilities import can_manage_project
         if user != self.employee and user != self.created_by:
             if not can_manage_project(user, self):
@@ -230,8 +231,22 @@ class Project(models.Model):
         self.completion_requested_at = timezone.now()
         self.save(update_fields=['status', 'completion_requested_at', 'updated_at'])
 
+        proj_pk = self.pk
+        requester_pk = getattr(user, 'pk', None)
+
+        def _notify_requested():
+            from apps.accounts.models import User as AccountUser
+            from apps.notifications.services import notify_project_completion_requested
+            fresh_proj = Project.objects.select_related('employee__manager').filter(pk=proj_pk).first()
+            req_user = AccountUser.objects.filter(pk=requester_pk).first() if requester_pk else None
+            if fresh_proj:
+                notify_project_completion_requested(fresh_proj, requested_by=req_user)
+
+        transaction.on_commit(_notify_requested)
+
     def review_completion(self, reviewer, action, comments=''):
         """Management or IT Team Lead review: action in ['APPROVE', 'NEEDS_CHANGES', 'REJECT']."""
+        from django.db import transaction
         from apps.accounts.capabilities import can_manage_project, is_management_user, is_it_team_lead
         role = getattr(reviewer, 'role', None)
         if not (is_management_user(reviewer) or is_it_team_lead(reviewer)):
@@ -258,8 +273,29 @@ class Project(models.Model):
         self.review_comments = comments
         self.save(update_fields=['status', 'reviewed_by', 'completion_reviewed_at', 'review_comments', 'updated_at'])
 
+        proj_pk = self.pk
+        reviewer_pk = getattr(reviewer, 'pk', None)
+        decision = action
+        review_note = comments
+
+        def _notify_reviewed():
+            from apps.accounts.models import User as AccountUser
+            from apps.notifications.services import notify_employee_about_project_review
+            fresh_proj = Project.objects.select_related('employee').filter(pk=proj_pk).first()
+            rev_user = AccountUser.objects.filter(pk=reviewer_pk).first() if reviewer_pk else None
+            if fresh_proj:
+                notify_employee_about_project_review(
+                    fresh_proj,
+                    action=decision,
+                    comments=review_note,
+                    reviewer=rev_user,
+                )
+
+        transaction.on_commit(_notify_reviewed)
+
     def reopen(self, user, reason=''):
         """Allows management or an assigned IT Team Lead to reopen a completed project."""
+        from django.db import transaction
         from apps.accounts.capabilities import can_manage_project
         if not can_manage_project(user, self):
             raise PermissionError("Only management or an assigned IT Team Lead can reopen completed projects.")
@@ -272,6 +308,25 @@ class Project(models.Model):
             reopen_note += f": {reason}"
         self.review_comments = f"{self.review_comments}\n{reopen_note}".strip()
         self.save(update_fields=['status', 'completion_reviewed_at', 'review_comments', 'updated_at'])
+
+        proj_pk = self.pk
+        actor_pk = getattr(user, 'pk', None)
+        reopen_reason = reason
+
+        def _notify_reopened():
+            from apps.accounts.models import User as AccountUser
+            from apps.notifications.services import notify_employee_about_project_review
+            fresh_proj = Project.objects.select_related('employee').filter(pk=proj_pk).first()
+            actor_obj = AccountUser.objects.filter(pk=actor_pk).first() if actor_pk else None
+            if fresh_proj:
+                notify_employee_about_project_review(
+                    fresh_proj,
+                    action='REOPENED',
+                    comments=reopen_reason,
+                    reviewer=actor_obj,
+                )
+
+        transaction.on_commit(_notify_reopened)
 
 
 class ProjectDueDateExtensionRequest(models.Model):

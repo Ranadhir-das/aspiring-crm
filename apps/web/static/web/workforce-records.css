@@ -45,23 +45,23 @@
   text-transform: uppercase;
   letter-spacing: 0.8px;
   white-space: nowrap;
-  background: #f4f6fb !important;
-  color: #505c73 !important;
-  box-shadow: inset 0 -1px 0 var(--border), 0 2px 6px rgba(0, 0, 0, 0.03) !important;
+  background: var(--ws-th-bg, #171d2c) !important;
+  color: var(--ws-muted, #9aa4bc) !important;
+  box-shadow: inset 0 -1px 0 var(--ws-border, var(--border)), 0 3px 8px rgba(0, 0, 0, 0.18) !important;
 }
 
-[data-theme="dark"] .records-table thead th {
-  background: #171b26 !important;
-  color: #9aa4bc !important;
-  box-shadow: inset 0 -1px 0 var(--border), 0 3px 8px rgba(0, 0, 0, 0.25) !important;
+[data-theme="light"] .records-table thead th {
+  background: #f4f6fb !important;
+  color: #505c73 !important;
+  box-shadow: inset 0 -1px 0 var(--ws-border, #e2e8f0), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
 }
 
 .records-table tbody td {
   padding: 12px 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ws-border, var(--border));
   vertical-align: middle;
   font-size: 13px;
-  color: var(--text);
+  color: var(--ws-text, var(--text));
   background: transparent;
 }
 
@@ -70,10 +70,22 @@
 }
 
 .records-table tbody tr:hover td {
-  background: rgba(103, 81, 185, 0.04);
+  background: rgba(99, 102, 241, 0.06);
+}
+
+[data-theme="light"] .records-table tbody tr:hover td {
+  background: rgba(79, 70, 229, 0.04);
 }
 
 .records-table tbody tr:last-child td {
   border-bottom: none;
+}
+
+@media (max-width: 760px) {
+  .records-table thead th,
+  .records-table tbody td {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
 }
 

@@ -286,6 +286,7 @@ navSearchClear?.addEventListener('click', () => {
 });
 
 /* Notifications dropdown */
+const notifWrap = document.querySelector('.notif-wrap');
 const notifToggle = document.getElementById('notif-toggle');
 const notifPanel = document.getElementById('notif-panel');
 function closeNotifications() {
@@ -298,6 +299,28 @@ notifToggle?.addEventListener('click', event => {
   const open = notifPanel.hidden;
   notifPanel.hidden = !open;
   notifToggle.setAttribute('aria-expanded', String(open));
+});
+notifPanel?.addEventListener('click', event => {
+  const link = event.target.closest('a[data-notif-id]');
+  if (!link) return;
+  const notifId = link.getAttribute('data-notif-id');
+  const markUrl = notifWrap?.getAttribute('data-mark-read-url');
+  if (!notifId || !markUrl) return;
+  const csrfMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+  const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : '';
+  const body = new URLSearchParams({ notif_id: notifId });
+  fetch(markUrl, {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true,
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-CSRFToken': csrf,
+      'X-Requested-With': 'XMLHttpRequest',
+      'Accept': 'application/json',
+    },
+    body: body.toString(),
+  }).catch(() => {});
 });
 document.addEventListener('click', event => {
   if (notifPanel && !notifPanel.hidden && !notifPanel.contains(event.target) && event.target !== notifToggle) closeNotifications();

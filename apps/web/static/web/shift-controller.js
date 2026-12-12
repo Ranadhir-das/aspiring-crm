@@ -470,9 +470,18 @@
     }
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function bootShiftController() {
+    if (!document.querySelector('.shift-controls-scope') && !document.getElementById('shift-topbar-pill')) {
+      return;
+    }
     ShiftController.init();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootShiftController);
+  } else {
+    bootShiftController();
+  }
 
   window.ShiftController = ShiftController;
 })();

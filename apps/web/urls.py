@@ -75,6 +75,7 @@ urlpatterns = [
     path('leads/quick-entry/', views.quick_leads, name='lead-quick-entry'),
     path('register/', workforce.register, name='register'),
     path('employee/', workforce.employee_home, name='employee-home'),
+    path('notifications/mark-read/', workforce.notifications_mark_read, name='notifications-mark-read'),
     path('employees/', workforce.employees, name='employees'),
     path('workforce/employees/', workforce.employees, name='workforce-employees'),
     path('people/', workforce.people_overview, name='people-overview'),

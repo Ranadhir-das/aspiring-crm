@@ -3,27 +3,33 @@
 {% block title %}Projects{% endblock %}
 {% block breadcrumb %}Projects{% endblock %}
 {% block content %}
+<div class="proj-page">
 <div class="page-heading">
   <div>
+    <div class="eyebrow">
+      {% if is_it_team_lead %}IT TEAM LEAD PROJECT HUB{% else %}PROJECT OPERATIONS &amp; REVIEW QUEUE{% endif %}
+    </div>
     <h1>Projects<span class="accent">.</span></h1>
     <p>
       {% if is_it_team_lead %}
-        IT Team Lead Workspace &middot; Assign projects, track team progress, review completions, and manage due dates for your IT team ({{ it_team_members|length }} member{{ it_team_members|length|pluralize }}).
+        Assign projects, track team progress, review completions, and manage due dates for your IT team ({{ it_team_members|length }} member{{ it_team_members|length|pluralize }}).
       {% else %}
         Departmental projects, assignment tracking, due-date extensions, and completion review queue.
       {% endif %}
     </p>
   </div>
   {% if can_assign_projects %}
-    <a class="button primary" href="{% url 'web:project-new' %}">＋ Assign project</a>
+    <div class="actions">
+      <a class="button primary" href="{% url 'web:project-new' %}">＋ Assign Project</a>
+    </div>
   {% endif %}
 </div>
 
 {% if is_it_team_lead %}
-<section class="panel spaced" style="padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-    <span class="badge blue">IT Team Lead</span>
-    <span class="muted" style="font-size: 0.84rem;">
+<section class="proj-lead-bar" aria-label="IT Team Lead scope">
+  <div class="proj-lead-info">
+    <span class="badge blue">★ IT Team Lead</span>
+    <span class="proj-lead-summary">
       {% if it_team_members %}
         Managing <strong>{{ it_team_members|length }}</strong> IT team member{{ it_team_members|length|pluralize }}:
         {% for m in it_team_members|slice:":5" %}{{ m.get_full_name|default:m.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if it_team_members|length > 5 %} +{{ it_team_members|length|add:"-5" }} more{% endif %}
@@ -32,88 +38,84 @@
       {% endif %}
     </span>
   </div>
-  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-    <a class="button small {% if scope_filter == 'all' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=all">All Visible</a>
-    <a class="button small {% if scope_filter == 'team' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=team">My IT Team</a>
-    <a class="button small {% if scope_filter == 'mine' %}primary{% endif %}" href="{% url 'web:projects' %}?scope=mine">My Projects</a>
+  <div class="proj-scope-tabs" role="tablist" aria-label="Project view scope">
+    <a class="proj-scope-tab {% if scope_filter == 'all' %}is-active{% endif %}" href="{% url 'web:projects' %}?scope=all">All Visible</a>
+    <a class="proj-scope-tab {% if scope_filter == 'team' %}is-active{% endif %}" href="{% url 'web:projects' %}?scope=team">My IT Team</a>
+    <a class="proj-scope-tab {% if scope_filter == 'mine' %}is-active{% endif %}" href="{% url 'web:projects' %}?scope=mine">My Projects</a>
   </div>
 </section>
 {% endif %}
 
 <!-- Overview Metrics -->
 {% if metrics %}
-<section class="metrics" style="margin-bottom: 20px;">
-  <div class="metric">
-    <div class="metric-top">Total Projects</div>
-    <strong>{{ metrics.total }}</strong>
+<section class="proj-kpi-grid" aria-label="Project metrics">
+  <div class="proj-kpi-card">
+    <div class="proj-kpi-top"><span>Total Projects</span></div>
+    <strong class="proj-kpi-val">{{ metrics.total }}</strong>
+    <span class="proj-kpi-sub">{{ metrics.total_duration_display }} logged ({{ metrics.total_hours }}h)</span>
   </div>
-  <div class="metric">
-    <div class="metric-top">Pending Review</div>
-    <strong style="color: var(--warning, #d97706);">{{ metrics.pending_review }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">Awaiting management</span>
-  </div>
-  <a class="metric metric-link {% if metrics.pending_due_date_requests %}has-alert{% endif %}" href="{% url 'web:projects' %}?extension=PENDING">
-    <div class="metric-top">Due Date Requests</div>
-    <strong style="color: var(--warning, #d97706);">{{ metrics.pending_due_date_requests }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">
+  <a class="proj-kpi-card is-amber {% if metrics.pending_review %}has-alert{% endif %}" href="{% url 'web:projects' %}?status=PENDING_REVIEW{% if is_it_team_lead and scope_filter != 'all' %}&amp;scope={{ scope_filter }}{% endif %}">
+    <div class="proj-kpi-top"><span>Pending Review</span></div>
+    <strong class="proj-kpi-val">{{ metrics.pending_review }}</strong>
+    <span class="proj-kpi-sub">{% if metrics.pending_review %}Click to review queue{% else %}Awaiting completion check{% endif %}</span>
+  </a>
+  <a class="proj-kpi-card is-amber {% if metrics.pending_due_date_requests %}has-alert{% endif %}" href="{% url 'web:projects' %}?extension=PENDING{% if is_it_team_lead and scope_filter != 'all' %}&amp;scope={{ scope_filter }}{% endif %}">
+    <div class="proj-kpi-top"><span>Due Date Requests</span></div>
+    <strong class="proj-kpi-val">{{ metrics.pending_due_date_requests }}</strong>
+    <span class="proj-kpi-sub">
       {% if metrics.pending_due_date_requests %}Click to review queue{% else %}No pending extensions{% endif %}
     </span>
   </a>
-  <div class="metric">
-    <div class="metric-top">Needs Changes</div>
-    <strong style="color: var(--danger, #dc2626);">{{ metrics.needs_changes }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">Revision requested</span>
-  </div>
-  <div class="metric">
-    <div class="metric-top">In Progress</div>
-    <strong style="color: var(--accent, #3b82f6);">{{ metrics.in_progress }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">Active tasks</span>
-  </div>
-  <div class="metric">
-    <div class="metric-top">Completed</div>
-    <strong style="color: #10b981;">{{ metrics.completed }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">Successfully delivered</span>
-  </div>
-  <div class="metric">
-    <div class="metric-top">Total Logged Time</div>
-    <strong>{{ metrics.total_duration_display }}</strong>
-    <span class="muted" style="font-size: 11px; display: block; margin-top: 4px;">{{ metrics.total_hours }}h across projects</span>
-  </div>
+  <a class="proj-kpi-card is-rose" href="{% url 'web:projects' %}?status=NEEDS_CHANGES{% if is_it_team_lead and scope_filter != 'all' %}&amp;scope={{ scope_filter }}{% endif %}">
+    <div class="proj-kpi-top"><span>Needs Changes</span></div>
+    <strong class="proj-kpi-val">{{ metrics.needs_changes }}</strong>
+    <span class="proj-kpi-sub">Revision requested</span>
+  </a>
+  <a class="proj-kpi-card is-indigo" href="{% url 'web:projects' %}?status=IN_PROGRESS{% if is_it_team_lead and scope_filter != 'all' %}&amp;scope={{ scope_filter }}{% endif %}">
+    <div class="proj-kpi-top"><span>In Progress</span></div>
+    <strong class="proj-kpi-val">{{ metrics.in_progress }}</strong>
+    <span class="proj-kpi-sub">Active tasks</span>
+  </a>
+  <a class="proj-kpi-card is-emerald" href="{% url 'web:projects' %}?status=COMPLETED{% if is_it_team_lead and scope_filter != 'all' %}&amp;scope={{ scope_filter }}{% endif %}">
+    <div class="proj-kpi-top"><span>Completed</span></div>
+    <strong class="proj-kpi-val">{{ metrics.completed }}</strong>
+    <span class="proj-kpi-sub">Successfully delivered</span>
+  </a>
 </section>
 {% endif %}
 
 <!-- Filter Panel -->
-<section class="panel spaced" style="padding: 14px 18px; margin-bottom: 20px;">
-  <form method="get" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;">
-    <div style="flex: 1; min-width: 200px;">
-      <label for="id_q" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Search Projects</label>
-      <input type="text" id="id_q" name="q" value="{{ q }}" placeholder="Search title or description..." style="width: 100%;">
+<section class="panel proj-filter-card">
+  <form method="get" class="proj-filter-form">
+    <div class="proj-filter-field is-search">
+      <label for="id_q">Search Projects</label>
+      <input type="text" id="id_q" name="q" value="{{ q }}" placeholder="Search title or description...">
     </div>
-    <div style="min-width: 160px;">
-      <label for="id_status" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Status Filter</label>
-      <select id="id_status" name="status" onchange="this.form.submit()" style="width: 100%;">
+    <div class="proj-filter-field">
+      <label for="id_status">Status Filter</label>
+      <select id="id_status" name="status" onchange="this.form.submit()">
         <option value="">All Statuses</option>
         <option value="PENDING_REVIEW" {% if status_filter == 'PENDING_REVIEW' %}selected{% endif %}>⚠️ Pending Review ({{ metrics.pending_review }})</option>
         <option value="NEEDS_CHANGES" {% if status_filter == 'NEEDS_CHANGES' %}selected{% endif %}>Needs Changes</option>
         <option value="IN_PROGRESS" {% if status_filter == 'IN_PROGRESS' %}selected{% endif %}>In Progress</option>
         <option value="STARTED" {% if status_filter == 'STARTED' %}selected{% endif %}>Started</option>
         <option value="ASSIGNED" {% if status_filter == 'ASSIGNED' %}selected{% endif %}>Assigned</option>
-        <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Completed (Approve)</option>
+        <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Completed (Approved)</option>
         <option value="ON_HOLD" {% if status_filter == 'ON_HOLD' %}selected{% endif %}>On Hold</option>
         <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
       </select>
     </div>
-    <div style="min-width: 175px;">
-      <label for="id_extension" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Due Date Queue</label>
-      <select id="id_extension" name="extension" onchange="this.form.submit()" style="width: 100%;">
+    <div class="proj-filter-field">
+      <label for="id_extension">Due Date Queue</label>
+      <select id="id_extension" name="extension" onchange="this.form.submit()">
         <option value="">All Due Dates</option>
         <option value="PENDING" {% if extension_filter == 'PENDING' %}selected{% endif %}>⏳ Extension Requested ({{ metrics.pending_due_date_requests }})</option>
       </select>
     </div>
     {% if assignable_employees %}
-    <div style="min-width: 160px;">
-      <label for="id_employee" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px;">Assigned Employee</label>
-      <select id="id_employee" name="employee" onchange="this.form.submit()" style="width: 100%;">
+    <div class="proj-filter-field">
+      <label for="id_employee">Assigned Employee</label>
+      <select id="id_employee" name="employee" onchange="this.form.submit()">
         <option value="">All Employees</option>
         {% for emp in assignable_employees %}
           <option value="{{ emp.pk }}" {% if emp_filter == emp.pk|stringformat:'s' %}selected{% endif %}>{{ emp.get_full_name|default:emp.username }}</option>
@@ -124,10 +126,10 @@
     {% if is_it_team_lead and scope_filter != 'all' %}
       <input type="hidden" name="scope" value="{{ scope_filter }}">
     {% endif %}
-    <div style="display: flex; gap: 8px;">
+    <div class="proj-filter-actions">
       <button type="submit" class="button primary">Filter</button>
       {% if q or status_filter or emp_filter or priority_filter or extension_filter %}
-        <a class="button" href="{% url 'web:projects' %}">Reset</a>
+        <a class="button" href="{% url 'web:projects' %}{% if is_it_team_lead and scope_filter != 'all' %}?scope={{ scope_filter }}{% endif %}">Reset</a>
       {% endif %}
     </div>
   </form>
@@ -206,8 +208,7 @@
                 {% if project.user_can_review_ext %}
                   <button
                     type="button"
-                    class="button small primary"
-                    style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;"
+                    class="button small warning"
                     data-project-title="{{ project.title }}"
                     data-current-due="{{ project.due_date|date:'Y-m-d'|default:'' }}"
                     data-requested-due="{{ project.pending_due_date_request_obj.requested_due_date|date:'Y-m-d' }}"
@@ -231,7 +232,7 @@
                   </button>
                 {% endif %}
                 {% if project.user_can_review_completion %}
-                  <a class="button small primary" href="{% url 'web:project-detail' project.pk %}#review" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+                  <a class="button small warning" href="{% url 'web:project-detail' project.pk %}#review">
                     ⚡ Review
                   </a>
                 {% elif project.user_can_reopen %}
@@ -315,6 +316,7 @@
   </div>
   {% include 'web/pagination.html' %}
 </section>
+</div>
 
 {% if can_manage or is_it_team_lead %}
 <!-- Management / IT Team Lead: Quick Review Extension Dialog -->

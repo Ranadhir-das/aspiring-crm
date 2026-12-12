@@ -1409,16 +1409,31 @@ def project_new(request):
         messages.success(request, f'Project "{project.title}" assigned to {employee_name(project.employee)}.')
         return redirect('web:projects')
 
+    info_banner = (
+        'No IT team members are assigned to you yet. Ask an Administrator to assign IT employees under you in Manage Employee.'
+        if is_lead and not team_members
+        else ''
+    )
     subtitle = (
         f'Assign a new IT project to one of your {len(team_members)} assigned IT team member(s).'
         if is_lead and team_members
         else (
-            'No IT team members are assigned to you yet. Ask an Administrator to assign IT employees under you in Manage Employee.'
+            'Manage project assignments for your IT team.'
             if is_lead
             else 'Assign a new project, priority, and target due date to an employee.'
         )
     )
-    return form_page(request, 'Assign a project', form, 'projects', subtitle=subtitle)
+    return form_page(
+        request,
+        'Assign a project',
+        form,
+        'projects',
+        subtitle=subtitle,
+        back_url=reverse('web:projects'),
+        back_label='Back to Projects',
+        submit_label='Assign Project →',
+        info_banner=info_banner,
+    )
 
 
 @workspace(employee=True)
@@ -2556,3 +2571,29 @@ def finance_overview(request):
         ],
         subtitle='Recorded finance, admission fees, and monthly payment attendance summary. This workspace does not initiate bank transfers.',
     )
+
+
+@login_required
+@require_POST
+def notifications_mark_read(request):
+    """Marks either a single in-app Notification (via notif_id) or all unread
+    notifications for the signed-in user as read."""
+    from django.http import JsonResponse
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from apps.notifications.models import Notification
+
+    now = timezone.now()
+    qs = Notification.objects.filter(recipient=request.user, is_read=False)
+    notif_id = (request.POST.get('notif_id') or '').strip()
+    if notif_id.isdigit():
+        qs = qs.filter(pk=int(notif_id))
+    updated = qs.update(is_read=True, read_at=now)
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or 'application/json' in request.headers.get('accept', ''):
+        remaining = Notification.objects.filter(recipient=request.user, is_read=False).count()
+        return JsonResponse({'ok': True, 'marked': updated, 'remaining_unread': remaining})
+
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or ''
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(next_url)
+    return redirect('web:employee-home')

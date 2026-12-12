@@ -1,15 +1,17 @@
-{% load web_tags %}
+{% load static web_tags %}
+<link rel="stylesheet" href="{% static 'web/shift-controls.css' %}?v=3">
+<script src="{% static 'web/shift-controller.js' %}?v=3" defer></script>
 <!-- Vaani Employee Shift & Attendance Controls Card -->
 <section class="shift-card-container">
   <div class="shift-hero-panel shift-controls-scope">
     <div class="shift-hero-header">
       <div class="shift-hero-title-group">
         <h2>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
             <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
           </svg>
-          Today's Shift & Attendance
+          Today's Shift &amp; Attendance
         </h2>
         <p>{{ current_time|date:"l, d F Y" }} · Live workspace tracking</p>
       </div>
@@ -30,20 +32,16 @@
       <div class="shift-metric-tile primary-tile">
         <span class="tile-label">Net Work Time</span>
         <span class="tile-value" data-shift-timer="net">
-          {% if user_active_shift %}--:--:--{% elif user_completed_shift %}--:--:--{% else %}00:00:00{% endif %}
+          {% if user_active_shift or user_completed_shift %}00:00:00{% else %}00:00:00{% endif %}
         </span>
       </div>
       <div class="shift-metric-tile">
         <span class="tile-label">Total Break Time</span>
-        <span class="tile-value" data-shift-timer="break">
-          {% if user_active_shift %}--:--:--{% elif user_completed_shift %}--:--:--{% else %}00:00:00{% endif %}
-        </span>
+        <span class="tile-value" data-shift-timer="break">00:00:00</span>
       </div>
       <div class="shift-metric-tile">
         <span class="tile-label">Gross Elapsed</span>
-        <span class="tile-value" data-shift-timer="gross">
-          {% if user_active_shift %}--:--:--{% elif user_completed_shift %}--:--:--{% else %}00:00:00{% endif %}
-        </span>
+        <span class="tile-value" data-shift-timer="gross">00:00:00</span>
       </div>
       <div class="shift-metric-tile">
         <span class="tile-label">Shift Started</span>
@@ -66,7 +64,7 @@
 
     <!-- Interactive Actions Area -->
     <!-- 1. Not Started View -->
-    <div data-shift-view="not-started" style="{% if user_active_shift %}display:none;{% endif %}">
+    <div data-shift-view="not-started" style="{% if user_active_shift or user_completed_shift %}display:none;{% endif %}">
       <form method="post" action="{% url 'web:shift-start' %}" class="shift-actions-row">
         {% csrf_token %}
         <select name="category_id" class="shift-input-field" aria-label="Activity Category">
@@ -101,7 +99,7 @@
 
     <!-- 3. Paused View -->
     <div data-shift-view="paused" style="{% if not user_active_shift or user_active_shift.status != 'PAUSED' %}display:none;{% endif %}">
-      <div style="font-size: 14px; color: #fbbf24; margin-bottom: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+      <div class="shift-paused-banner">
         <span class="shift-status-dot paused"></span>
         <span>Shift is currently paused on break: <strong data-current-break-name>Break</strong></span>
       </div>
@@ -120,9 +118,9 @@
 
     <!-- 4. Completed View -->
     <div data-shift-view="completed" style="{% if not user_completed_shift or user_active_shift %}display:none;{% endif %}">
-      <div style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 10px; padding: 14px 18px; color: #bae6fd;">
-        <strong style="display: block; font-size: 15px; margin-bottom: 4px;">✓ Shift Completed for Today</strong>
-        <p style="margin: 0; font-size: 13px;">Your work session has been finalized. Daily attendance records have been synchronized.</p>
+      <div class="shift-completed-banner">
+        <strong>✓ Shift Completed for Today</strong>
+        <p>Your work session has been finalized. Daily attendance records have been synchronized.</p>
       </div>
     </div>
 
@@ -130,37 +128,37 @@
     <div class="shift-alert"></div>
 
     <!-- Manual Mode / WFH / Week Off Option -->
-    <details style="margin-top: 16px; font-size: 13px; color: var(--muted, #94a3b8);">
-      <summary style="cursor: pointer; padding: 4px 0; user-select: none;">Need to record Work From Home (WFH) or Week Off?</summary>
-      <div style="margin-top: 10px; padding: 12px; background: var(--bg-hover, rgba(255, 255, 255, 0.04)); border: 1px solid var(--border, rgba(255, 255, 255, 0.08)); border-radius: 8px;">
-        <form method="post" action="{% url 'web:attendance-action' %}" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+    <details class="shift-manual-details">
+      <summary>Need to record Work From Home (WFH) or Week Off?</summary>
+      <div class="shift-manual-box">
+        <form method="post" action="{% url 'web:attendance-action' %}" class="shift-manual-form">
           {% csrf_token %}
-          <select name="status" class="shift-input-field" style="width: auto;" aria-label="Attendance mode">
+          <select name="status" class="shift-input-field is-select" aria-label="Attendance mode">
             <option value="WFH">Work from home (WFH)</option>
             <option value="WEEK_OFF">Week off</option>
             <option value="PRESENT">Present in office (Simple)</option>
           </select>
-          <input type="text" name="login_remark" class="shift-input-field" placeholder="Remark (Optional)" maxlength="500" style="flex: 1; min-width: 180px;">
-          <button type="submit" name="action" value="in" class="button primary" style="font-size: 13px; padding: 6px 14px;">Mark day</button>
+          <input type="text" name="login_remark" class="shift-input-field is-remark" placeholder="Remark (Optional)" maxlength="500">
+          <button type="submit" name="action" value="in" class="button primary">Mark day</button>
           {% if user_today_attendance and not user_today_attendance.checked_out %}
-            <button type="submit" name="action" value="out" class="button" style="font-size: 13px; padding: 6px 14px;">Check out</button>
+            <button type="submit" name="action" value="out" class="button">Check out</button>
           {% endif %}
         </form>
       </div>
     </details>
 
     <!-- Geofence & Pilot Status Banner -->
-    <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08)); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-      <div style="font-size: 12px; color: var(--muted, #94a3b8);">
+    <div class="shift-footer-bar">
+      <div>
         {% if user_geofence_enforced %}
-          <span style="color: #10b981; font-weight: 600;">● Office Geofence: Enforced</span> (Strict 50m satellite radius required)
+          <span class="shift-geofence-ok">● Office Geofence: Enforced</span> (Strict 50m satellite radius required)
         {% else %}
-          <span style="color: #60a5fa; font-weight: 600;">● Web Shift Management: Active</span>
+          <span class="shift-geofence-web">● Web Shift Management: Active</span>
         {% endif %}
       </div>
-      <div style="display: flex; gap: 14px; font-size: 12px;">
-        <a href="{% url 'web:attendance' %}" style="color: var(--muted, #94a3b8); text-decoration: underline;">View Attendance History</a>
-        <a href="{% url 'web:attendance-correction-submit' %}?date={{ current_time|date:'Y-m-d' }}&type=EARLY_SHIFT_END" style="color: #38bdf8; text-decoration: underline;">Request Early Departure Approval ↗</a>
+      <div class="shift-footer-links">
+        <a href="{% url 'web:attendance' %}">View Attendance History</a>
+        <a href="{% url 'web:attendance-correction-submit' %}?date={{ current_time|date:'Y-m-d' }}&type=EARLY_SHIFT_END" class="is-accent">Request Early Departure Approval ↗</a>
       </div>
     </div>
   </div>

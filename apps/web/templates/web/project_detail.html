@@ -31,7 +31,7 @@
   <div class="actions project-header-actions">
     <a class="button" href="{% url 'web:projects' %}">← Back to Projects</a>
     {% if can_review_due_date_request %}
-      <button type="button" class="button primary" id="openDueDateReviewBtn" onclick="openDueDateReviewDialog()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+      <button type="button" class="button warning" id="openDueDateReviewBtn" onclick="openDueDateReviewDialog()">
         📅 Review Due Date Request
       </button>
     {% endif %}
@@ -46,7 +46,7 @@
       </button>
     {% endif %}
     {% if can_review %}
-      <button type="button" class="button primary" id="openReviewBtn" onclick="openReviewModal()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+      <button type="button" class="button warning" id="openReviewBtn" onclick="openReviewModal()">
         ⚡ Review Completion
       </button>
     {% endif %}
@@ -62,7 +62,7 @@
 {% if project.status == 'NEEDS_CHANGES' %}
 <div class="notice notice-danger">
   <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-    <span>⚠️</span> <span>Revisions Requested by Management</span>
+    <span>⚠️</span> <span>Revisions Requested</span>
   </div>
   <p style="margin: 0 0 6px 0; font-size: 0.9rem;">{{ project.review_comments }}</p>
   <div style="font-size: 0.78rem; opacity: 0.85;">
@@ -118,7 +118,7 @@
   </div>
   <div class="due-ext-banner-actions">
     {% if can_review_due_date_request %}
-      <button type="button" class="button primary" onclick="openDueDateReviewDialog()" style="background: var(--warning, #d97706); border-color: var(--warning, #d97706); color: #fff;">
+      <button type="button" class="button warning" onclick="openDueDateReviewDialog()">
         ✓ Approve / Adjust / Reject
       </button>
     {% endif %}

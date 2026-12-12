@@ -477,3 +477,109 @@ class ITTeamLeadTests(TestCase):
         self.assertEqual(review_resp.status_code, 200)
         proj.refresh_from_db()
         self.assertEqual(proj.status, Project.Status.COMPLETED)
+
+    # ------------------------------------------------------------------
+    # 5. Notification Bell, Completion Notifications & Workspace UI
+    # ------------------------------------------------------------------
+    def test_completion_request_review_reopen_notifications_and_topbar_bell(self):
+        today = timezone.localdate()
+        team_proj = Project.objects.create(
+            title='Cloud Backup Scheduler',
+            employee=self.it_member,
+            assigned_by=self.it_lead,
+            created_by=self.it_lead,
+            due_date=today + timedelta(days=3),
+            status=Project.Status.IN_PROGRESS,
+        )
+
+        # 1. Team member requests completion -> IT Team Lead & Admin both get PROJECT_COMPLETION notification
+        self.client.force_login(self.it_member)
+        with self.captureOnCommitCallbacks(execute=True):
+            req_resp = self.client.post(
+                reverse('web:project-update', args=[team_proj.pk]),
+                {'status': Project.Status.PENDING_REVIEW},
+            )
+        self.assertEqual(req_resp.status_code, 302)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.it_lead,
+                type=Notification.Type.PROJECT_COMPLETION,
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.admin,
+                type=Notification.Type.PROJECT_COMPLETION,
+            ).exists()
+        )
+
+        # 2. Team member also requests due-date extension -> IT Team Lead notified
+        with self.captureOnCommitCallbacks(execute=True):
+            ext_resp = self.client.post(
+                reverse('web:project-due-date-request', args=[team_proj.pk]),
+                {
+                    'requested_due_date': (today + timedelta(days=6)).isoformat(),
+                    'reason': 'Waiting for S3 IAM credentials',
+                },
+            )
+        self.assertEqual(ext_resp.status_code, 302)
+
+        # 3. IT Team Lead loads /employee/ -> topbar notification bell is visible with BOTH live requests
+        self.client.force_login(self.it_lead)
+        emp_resp = self.client.get(reverse('web:employee-home'))
+        self.assertEqual(emp_resp.status_code, 200)
+        emp_html = emp_resp.content.decode('utf-8')
+        self.assertIn('id="notif-toggle"', emp_html)
+        self.assertIn('Approve completion: Cloud Backup Scheduler', emp_html)
+        self.assertIn('Due-date extension: Cloud Backup Scheduler', emp_html)
+        # Shift CSS + JS loaded properly & IT Team Lead workspace polish present
+        self.assertIn('shift-controls.css', emp_html)
+        self.assertIn('shift-controller.js', emp_html)
+        self.assertIn('IT · Team Lead', emp_html)
+        self.assertIn('Team Operations &amp; Approval Queue', emp_html)
+        # Caller-only links hidden from IT Team Lead
+        self.assertNotIn('Feedback Statistics', emp_html)
+        self.assertNotIn('href="/performance/"', emp_html)
+
+        # 4. IT Team Lead reviews (NEEDS_CHANGES) -> IT member receives notification
+        with self.captureOnCommitCallbacks(execute=True):
+            rev_resp = self.client.post(
+                reverse('web:project-review', args=[team_proj.pk]),
+                {'action': 'NEEDS_CHANGES', 'comments': 'Add unit test for retry backoff.'},
+            )
+        self.assertEqual(rev_resp.status_code, 302)
+        member_notif = Notification.objects.filter(
+            recipient=self.it_member,
+            type=Notification.Type.PROJECT_COMPLETION,
+        ).first()
+        self.assertIsNotNone(member_notif)
+        self.assertIn('Revisions Requested', member_notif.title)
+        self.assertIn('retry backoff', member_notif.body)
+
+        # 5. Member loads /employee/ -> sees notification bell with unread review update, then marks all read
+        self.client.force_login(self.it_member)
+        member_resp = self.client.get(reverse('web:employee-home'))
+        self.assertEqual(member_resp.status_code, 200)
+        member_html = member_resp.content.decode('utf-8')
+        self.assertIn('id="notif-toggle"', member_html)
+        self.assertIn('Revisions Requested: Cloud Backup Scheduler', member_html)
+
+        mark_resp = self.client.post(
+            reverse('web:notifications-mark-read'),
+            {'notif_id': str(member_notif.pk)},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(mark_resp.status_code, 200)
+        self.assertTrue(mark_resp.json()['ok'])
+        member_notif.refresh_from_db()
+        self.assertTrue(member_notif.is_read)
+
+        # 6. Projects & Assign Project pages render cleanly for IT Team Lead
+        self.client.force_login(self.it_lead)
+        proj_list_resp = self.client.get(reverse('web:projects'))
+        self.assertEqual(proj_list_resp.status_code, 200)
+        self.assertIn('IT TEAM LEAD PROJECT HUB', proj_list_resp.content.decode('utf-8'))
+
+        proj_new_resp = self.client.get(reverse('web:project-new'))
+        self.assertEqual(proj_new_resp.status_code, 200)
+        self.assertIn('Assign Project', proj_new_resp.content.decode('utf-8'))

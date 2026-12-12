@@ -352,3 +352,130 @@ def notify_employee_about_project_due_date_update(
         body=body,
         data=data,
     )
+
+
+def notify_project_completion_requested(project, *, requested_by=None):
+    """
+    Notifies active Management (SUPER_ADMIN, ADMIN, MANAGER) AND the assigned
+    IT Team Lead (when the project belongs to an IT team member) whenever an
+    employee submits a project for completion review.
+    """
+    from apps.accounts.capabilities import is_it_team_lead
+    from apps.accounts.models import User
+    from .models import Notification
+
+    requester = requested_by or project.employee
+    requester_name = (
+        (requester.get_full_name() or requester.username)
+        if requester
+        else 'An employee'
+    )
+    title = f"Completion Review: {project.title[:58]}"
+    body = f'{requester_name} requested completion approval for "{project.title}".'
+
+    data = {
+        'type': Notification.Type.PROJECT_COMPLETION,
+        'event': 'REQUESTED',
+        'project_id': project.pk,
+        'requester_id': requester.pk if requester else None,
+        'requester_name': requester_name,
+    }
+
+    recipients = {}
+    mgmt_qs = User.objects.filter(
+        role__in=[User.Role.SUPER_ADMIN, User.Role.ADMIN, User.Role.MANAGER],
+        is_active=True,
+    )
+    if requester:
+        mgmt_qs = mgmt_qs.exclude(pk=requester.pk)
+    for mgr in mgmt_qs:
+        recipients[mgr.pk] = mgr
+
+    emp = getattr(project, 'employee', None)
+    emp_manager = getattr(emp, 'manager', None) if emp else None
+    if (
+        emp
+        and getattr(emp, 'role', None) == User.Role.IT
+        and emp_manager
+        and emp_manager.is_active
+        and is_it_team_lead(emp_manager)
+        and (not requester or emp_manager.pk != requester.pk)
+    ):
+        recipients[emp_manager.pk] = emp_manager
+
+    for recipient in recipients.values():
+        create_notification(
+            recipient=recipient,
+            notification_type=Notification.Type.PROJECT_COMPLETION,
+            title=title,
+            body=body,
+            data=data,
+        )
+        send_push_to_user(
+            user=recipient,
+            title=title,
+            body=body,
+            data=data,
+        )
+
+
+def notify_employee_about_project_review(project, *, action, comments='', reviewer=None):
+    """
+    Notifies the assigned employee when Management or their IT Team Lead
+    approves, requests changes on, rejects completion of, or reopens a project.
+    """
+    from apps.accounts.capabilities import is_it_team_lead
+    from .models import Notification
+
+    recipient = project.employee
+    if not recipient or not recipient.is_active:
+        return
+    if reviewer and reviewer.pk == recipient.pk:
+        return
+
+    norm_action = (action or '').strip().upper()
+    reviewer_name = (
+        (reviewer.get_full_name() or reviewer.username)
+        if reviewer
+        else 'Management'
+    )
+    if reviewer and is_it_team_lead(reviewer):
+        reviewer_label = f"{reviewer_name} (IT Team Lead)"
+    else:
+        reviewer_label = reviewer_name
+
+    label_map = {
+        'APPROVE': ('Project Approved', f'{reviewer_label} approved "{project.title}" as Completed.'),
+        'NEEDS_CHANGES': ('Revisions Requested', f'{reviewer_label} requested changes on "{project.title}".'),
+        'REJECT': ('Completion Returned', f'{reviewer_label} returned "{project.title}" to In Progress.'),
+        'REOPENED': ('Project Reopened', f'{reviewer_label} reopened "{project.title}" for further work.'),
+    }
+    heading, default_body = label_map.get(
+        norm_action,
+        ('Project Review Update', f'{reviewer_label} updated "{project.title}".'),
+    )
+    title = f"{heading}: {project.title[:54]}"
+    clean_comments = (comments or '').strip()[:140]
+    body = f"{default_body} Note: {clean_comments}" if clean_comments else default_body
+
+    data = {
+        'type': Notification.Type.PROJECT_COMPLETION,
+        'event': norm_action,
+        'project_id': project.pk,
+        'reviewer_id': reviewer.pk if reviewer else None,
+        'reviewer_name': reviewer_name,
+    }
+
+    create_notification(
+        recipient=recipient,
+        notification_type=Notification.Type.PROJECT_COMPLETION,
+        title=title,
+        body=body,
+        data=data,
+    )
+    send_push_to_user(
+        user=recipient,
+        title=title,
+        body=body,
+        data=data,
+    )
