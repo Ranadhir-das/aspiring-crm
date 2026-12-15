@@ -19,6 +19,7 @@ urlpatterns = [
     path('api/v1/public/', include('apps.leads.api.public_urls')),
     path('api/v1/points/', include('apps.performance.urls')),
     path('', include('apps.messaging.urls')),
+    path('', include('apps.quizzes.urls')),
     path('', include('apps.web.urls')),
     path('admin/', admin.site.urls),
 
@@ -50,6 +51,10 @@ urlpatterns = [
     path(
         "api/v1/mobile/",
         include("apps.chat.api.mobile_urls"),
+    ),
+    path(
+        "api/v1/mobile/",
+        include("apps.quizzes.api_urls"),
     ),
     path(
         "api/v1/mobile/activity/",

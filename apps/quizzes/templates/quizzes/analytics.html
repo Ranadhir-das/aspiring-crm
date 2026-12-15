@@ -1,0 +1,237 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}Analytics &amp; Leaderboard · {{ quiz.title }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'quizzes:hub' %}">Employee Quizzes</a> / {{ quiz.title }} / Analytics{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+
+<div class="qz-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">RESULTS, LEADERBOARD &amp; AI PROCTORING ANALYTICS</div>
+      <h1>{{ quiz.title }}<span class="accent">.</span></h1>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;">
+        <span class="badge {% if quiz.status == 'PUBLISHED' %}completed{% elif quiz.status == 'DRAFT' %}amber{% else %}slate{% endif %}">{{ quiz.get_status_display }}</span>
+        {% if quiz.camera_proctoring_enabled %}
+          <span class="qz-proctor-pill is-on">📷 Camera &amp; AI Monitored</span>
+        {% else %}
+          <span class="qz-proctor-pill is-off">Standard Exam</span>
+        {% endif %}
+        <span class="badge blue">Pass Mark: {{ quiz.pass_percentage }}%</span>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="button" href="{% url 'quizzes:manage' quiz.pk %}">⚙️ Manage Quiz</a>
+      <a class="button primary" href="{% url 'quizzes:export-xlsx' quiz.pk %}">⬇ Export Excel (.xlsx)</a>
+    </div>
+  </div>
+
+  <!-- Executive KPI Strip -->
+  <section class="qz-kpi-grid" aria-label="Quiz analytics summary">
+    <div class="qz-kpi-card">
+      <span class="qz-kpi-label">Completion Rate</span>
+      <strong class="qz-kpi-value">{{ analytics.completion_rate }}%</strong>
+      <span class="qz-kpi-sub">{{ analytics.completed_count }} / {{ analytics.total_assigned }} finished</span>
+    </div>
+    <div class="qz-kpi-card is-emerald">
+      <span class="qz-kpi-label">Average Score</span>
+      <strong class="qz-kpi-value">{{ analytics.avg_score }}%</strong>
+      <span class="qz-kpi-sub">{{ analytics.passed_count }} passed ({{ analytics.pass_rate }}%)</span>
+    </div>
+    <div class="qz-kpi-card is-sky">
+      <span class="qz-kpi-label">Avg Time Taken</span>
+      <strong class="qz-kpi-value">{{ analytics.avg_duration_display }}</strong>
+      <span class="qz-kpi-sub">Fastest: {{ analytics.fastest_duration_display }}</span>
+    </div>
+    <div class="qz-kpi-card is-amber">
+      <span class="qz-kpi-label">Pending Staff</span>
+      <strong class="qz-kpi-value">{{ analytics.pending_count }}</strong>
+      <span class="qz-kpi-sub">Not yet submitted</span>
+    </div>
+    <div class="qz-kpi-card is-violet">
+      <span class="qz-kpi-label">Avg Integrity</span>
+      <strong class="qz-kpi-value">{% if quiz.camera_proctoring_enabled %}{{ analytics.avg_integrity }}%{% else %}N/A{% endif %}</strong>
+      <span class="qz-kpi-sub">{% if quiz.camera_proctoring_enabled %}AI proctored score{% else %}Standard quiz{% endif %}</span>
+    </div>
+    <div class="qz-kpi-card {% if analytics.flagged_count %}is-rose{% else %}is-emerald{% endif %}">
+      <span class="qz-kpi-label">Flagged Attempts</span>
+      <strong class="qz-kpi-value">{{ analytics.flagged_count }}</strong>
+      <span class="qz-kpi-sub">{% if analytics.flagged_count %}Inspect snapshots below{% else %}Zero flags{% endif %}</span>
+    </div>
+  </section>
+
+  <!-- Top-3 Leaderboard Podium -->
+  {% if podium %}
+  <section aria-label="Top performers podium">
+    <div class="qz-podium">
+      {% for row in podium %}
+      <article class="qz-podium-card rank-{{ row.rank }}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="qz-podium-medal">{% if row.rank == 1 %}🥇{% elif row.rank == 2 %}🥈{% else %}🥉{% endif %}</span>
+          <span class="badge {% if row.passed %}completed{% else %}rose{% endif %}">{% if row.passed %}PASS{% else %}FAIL{% endif %}</span>
+        </div>
+        <div>
+          <div class="qz-podium-name">{{ row.employee_name }}</div>
+          <small class="muted">{{ row.employee_role }} · @{{ row.employee_username }}</small>
+        </div>
+        <div class="qz-podium-stats">
+          <span class="qz-podium-score">{{ row.score_percentage }}%</span>
+          <span class="muted" style="font-size:0.8rem;">{{ row.correct_count }}/{{ row.total_questions }} right · ⏱ {{ row.total_duration_display }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+          {% if row.proctoring_enabled %}
+            <span class="qz-integrity {% if row.proctor_status == 'CLEAN' %}is-clean{% elif row.proctor_status == 'FLAGGED' %}is-flagged{% else %}is-risk{% endif %}">
+              🛡 {{ row.integrity_score }}%
+            </span>
+          {% else %}
+            <span class="muted" style="font-size:0.75rem;">Avg {{ row.avg_seconds_per_question }}s/Q</span>
+          {% endif %}
+          <a class="text-link" href="{% url 'quizzes:attempt-detail' quiz.pk row.attempt_id %}">Inspect Report ↗</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- Full Ranked Leaderboard Table -->
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>🏆 Full Leaderboard &amp; Proctoring Summary</h2>
+        <p>Ranked by highest score %, most right answers, fastest completion time, and highest integrity score.</p>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Employee</th>
+            <th>Score</th>
+            <th>Right / Wrong</th>
+            <th>Total Time</th>
+            <th>Avg / Q</th>
+            {% if quiz.camera_proctoring_enabled %}
+            <th>AI Integrity</th>
+            <th>Warnings</th>
+            {% endif %}
+            <th>Result</th>
+            <th style="text-align:right;">Audit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.leaderboard %}
+          <tr>
+            <td><strong>#{{ row.rank }}</strong></td>
+            <td>
+              <strong>{{ row.employee_name }}</strong>
+              <small class="muted" style="display:block;">{{ row.employee_role }} · {{ row.submitted_at|date:'d M, h:i A' }}</small>
+            </td>
+            <td><strong>{{ row.score_percentage }}%</strong> <small class="muted">({{ row.score_points }}/{{ row.max_points }})</small></td>
+            <td style="white-space:nowrap;">
+              <span style="color:#10b981;font-weight:700;">✓ {{ row.correct_count }}</span> ·
+              <span style="color:#ef4444;font-weight:700;">✕ {{ row.wrong_count }}</span>
+              {% if row.skipped_count %} · <span class="muted">{{ row.skipped_count }} skip</span>{% endif %}
+            </td>
+            <td style="white-space:nowrap;font-variant-numeric:tabular-nums;"><strong>{{ row.total_duration_display }}</strong></td>
+            <td style="white-space:nowrap;">{{ row.avg_seconds_per_question }}s</td>
+            {% if quiz.camera_proctoring_enabled %}
+            <td>
+              <span class="qz-integrity {% if row.proctor_status == 'CLEAN' %}is-clean{% elif row.proctor_status == 'FLAGGED' %}is-flagged{% else %}is-risk{% endif %}">
+                {{ row.integrity_score }}% · {{ row.proctor_status_display }}
+              </span>
+            </td>
+            <td>
+              {{ row.warning_count }}
+              {% if row.submission_reason == 'MAX_WARNINGS_AUTO_SUBMIT' %}
+                <span class="badge rose" style="margin-left:4px;">Auto-Submit</span>
+              {% endif %}
+            </td>
+            {% endif %}
+            <td>
+              <span class="badge {% if row.passed %}completed{% else %}rose{% endif %}">{% if row.passed %}Pass{% else %}Fail{% endif %}</span>
+            </td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a class="button small" href="{% url 'quizzes:attempt-detail' quiz.pk row.attempt_id %}">Inspect →</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="10" class="empty" style="padding:36px 20px;text-align:center;">
+              No employees have submitted this quiz yet.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Per-Question Accuracy & Time Analytics -->
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>📊 Question-by-Question Accuracy &amp; Timing</h2>
+        <p>Identify which concepts employees answered fastest and where additional training is needed.</p>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Question</th>
+            <th>Correct Answer</th>
+            <th>Right / Wrong / Skip</th>
+            <th>Accuracy</th>
+            <th>Avg Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for qs in analytics.question_stats %}
+          <tr>
+            <td><strong>Q{{ qs.number }}</strong></td>
+            <td class="notes-cell" style="max-width:360px;">{{ qs.question_text }}</td>
+            <td style="font-size:0.8rem;"><strong>{{ qs.correct_option }}.</strong> {{ qs.correct_text|truncatechars:45 }}</td>
+            <td style="white-space:nowrap;">
+              <span style="color:#10b981;font-weight:700;">{{ qs.right_count }}</span> /
+              <span style="color:#ef4444;font-weight:700;">{{ qs.wrong_count }}</span> /
+              <span class="muted">{{ qs.skipped_count }}</span>
+            </td>
+            <td>
+              <div class="qz-acc-bar">
+                <div class="qz-acc-track">
+                  <div class="qz-acc-fill {% if qs.accuracy_pct < 45 %}is-low{% elif qs.accuracy_pct < 75 %}is-mid{% endif %}" style="width:{{ qs.accuracy_pct }}%;"></div>
+                </div>
+                <strong style="font-size:0.78rem;min-width:42px;text-align:right;">{{ qs.accuracy_pct }}%</strong>
+              </div>
+            </td>
+            <td style="white-space:nowrap;font-variant-numeric:tabular-nums;">{{ qs.avg_seconds_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {% if analytics.pending_employees %}
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>⏳ Pending Employees ({{ analytics.pending_employees|length }})</h2>
+        <p>Assigned staff who have not completed this quiz yet.</p>
+      </div>
+    </div>
+    <div class="padded" style="display:flex;flex-wrap:wrap;gap:8px;">
+      {% for p in analytics.pending_employees %}
+      <span class="badge {% if p.status == 'IN_PROGRESS' %}blue{% else %}amber{% endif %}">
+        {{ p.employee_name }} ({{ p.employee_role }}) · {{ p.status_display }}
+      </span>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

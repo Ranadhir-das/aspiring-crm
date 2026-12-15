@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "apps.chat",
     "apps.performance",
     "apps.messaging",
+    "apps.quizzes",
 
 ]
 

@@ -62,6 +62,9 @@ def _notification_icon_and_url(notif):
     if ntype == 'ADMISSION_REQUESTED':
         return '🎓', reverse('web:admission-requests')
 
+    if ntype == 'QUIZ_ASSIGNED':
+        return '🧠', reverse('quizzes:hub')
+
     return '🔔', reverse('web:employee-home')
 
 

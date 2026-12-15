@@ -1,0 +1,86 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}My Quizzes{% endblock %}
+{% block breadcrumb %}Employee Quizzes{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+
+<div class="qz-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">EMPLOYEE ASSESSMENTS</div>
+      <h1>My Assigned Quizzes<span class="accent">.</span></h1>
+      <p>Take assigned quizzes directly inside the Vaani Android App to record live timings and AI camera proctoring (when required).</p>
+    </div>
+    <div class="actions">
+      <a class="button primary" href="{% url 'web:app-intro' %}">📱 Open / Download Vaani App</a>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Quiz</th>
+            <th>Questions</th>
+            <th>Mode</th>
+            <th>Status</th>
+            <th>Score</th>
+            <th>Time Taken</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for asgn in assignments %}
+          <tr>
+            <td>
+              <strong>{{ asgn.quiz.title }}</strong>
+              {% if asgn.quiz.description %}
+                <small class="muted" style="display:block;">{{ asgn.quiz.description|truncatewords:16 }}</small>
+              {% endif %}
+            </td>
+            <td>{{ asgn.quiz.questions.count }} Qs</td>
+            <td>
+              {% if asgn.quiz.camera_proctoring_enabled %}
+                <span class="qz-proctor-pill is-on">📷 Camera &amp; AI Monitored</span>
+              {% else %}
+                <span class="qz-proctor-pill is-off">Standard Quiz</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if asgn.status == 'COMPLETED' %}completed{% elif asgn.status == 'AUTO_SUBMITTED' %}amber{% elif asgn.status == 'IN_PROGRESS' %}blue{% else %}violet{% endif %}">
+                {{ asgn.get_status_display }}
+              </span>
+            </td>
+            <td>
+              {% if asgn.attempt_obj and asgn.attempt_obj.is_submitted %}
+                <strong>{{ asgn.attempt_obj.score_percentage }}%</strong>
+                <small class="muted">({{ asgn.attempt_obj.correct_count }}/{{ asgn.attempt_obj.total_questions }} right)</small>
+              {% else %}
+                <span class="muted">Pending in Vaani App</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if asgn.attempt_obj and asgn.attempt_obj.is_submitted %}
+                {{ asgn.attempt_obj.duration_display }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="empty" style="padding:44px 20px;text-align:center;">
+              <span class="empty-icon" aria-hidden="true">🧠</span>
+              <strong>No quizzes assigned to you right now</strong>
+              <p>When your admin assigns a new quiz, you'll get a push alert in Vaani App and see it here.</p>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

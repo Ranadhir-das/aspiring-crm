@@ -1,0 +1,155 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}Employee Quizzes{% endblock %}
+{% block breadcrumb %}Employee Quizzes{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+
+<div class="qz-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">KNOWLEDGE ASSESSMENTS &amp; AI PROCTORING</div>
+      <h1>Employee Quizzes<span class="accent">.</span></h1>
+      <p>Import questions from Excel/CSV, assign employees, toggle AI Camera Monitoring, and review live leaderboards &amp; integrity analytics.</p>
+    </div>
+    <div class="actions">
+      <a class="button" href="{% url 'quizzes:template-xlsx' %}">⬇ Excel Template</a>
+      <a class="button primary" href="{% url 'quizzes:create' %}">＋ Create Quiz</a>
+    </div>
+  </div>
+
+  <!-- Executive KPI Strip -->
+  <section class="qz-kpi-grid" aria-label="Quiz overview metrics">
+    <div class="qz-kpi-card">
+      <span class="qz-kpi-label">Total Quizzes</span>
+      <strong class="qz-kpi-value">{{ metrics.total_quizzes }}</strong>
+      <span class="qz-kpi-sub">{{ metrics.published_quizzes }} live published</span>
+    </div>
+    <div class="qz-kpi-card is-violet">
+      <span class="qz-kpi-label">AI Camera Exams</span>
+      <strong class="qz-kpi-value">{{ metrics.proctored_quizzes }}</strong>
+      <span class="qz-kpi-sub">Face &amp; focus monitored</span>
+    </div>
+    <div class="qz-kpi-card is-sky">
+      <span class="qz-kpi-label">Completed Attempts</span>
+      <strong class="qz-kpi-value">{{ metrics.total_completions }}</strong>
+      <span class="qz-kpi-sub">Submitted via Vaani APK</span>
+    </div>
+    <div class="qz-kpi-card is-emerald">
+      <span class="qz-kpi-label">Avg Score</span>
+      <strong class="qz-kpi-value">{{ metrics.avg_accuracy }}%</strong>
+      <span class="qz-kpi-sub">Across all completions</span>
+    </div>
+    <div class="qz-kpi-card is-amber">
+      <span class="qz-kpi-label">Active Live</span>
+      <strong class="qz-kpi-value">{{ metrics.published_quizzes }}</strong>
+      <span class="qz-kpi-sub">Open to assigned staff</span>
+    </div>
+    <div class="qz-kpi-card {% if metrics.flagged_attempts %}is-rose{% else %}is-emerald{% endif %}">
+      <span class="qz-kpi-label">Proctoring Flags</span>
+      <strong class="qz-kpi-value">{{ metrics.flagged_attempts }}</strong>
+      <span class="qz-kpi-sub">{% if metrics.flagged_attempts %}Requires review{% else %}All clean{% endif %}</span>
+    </div>
+  </section>
+
+  <!-- Filter & Search -->
+  <section class="panel">
+    <div class="qz-toolbar">
+      <form method="get" class="qz-search-form">
+        <input type="text" name="q" value="{{ q_search }}" placeholder="Search quizzes by title or description..." aria-label="Search quizzes">
+        <select name="status" onchange="this.form.submit()" aria-label="Filter by status">
+          <option value="">All Statuses</option>
+          <option value="PUBLISHED" {% if status_filter == 'PUBLISHED' %}selected{% endif %}>Published</option>
+          <option value="DRAFT" {% if status_filter == 'DRAFT' %}selected{% endif %}>Draft</option>
+          <option value="ARCHIVED" {% if status_filter == 'ARCHIVED' %}selected{% endif %}>Archived</option>
+        </select>
+        <button type="submit" class="button primary">Filter</button>
+        {% if q_search or status_filter %}
+          <a class="button" href="{% url 'quizzes:hub' %}">Reset</a>
+        {% endif %}
+      </form>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Quiz Title</th>
+            <th>Questions</th>
+            <th>AI Camera</th>
+            <th>Progress</th>
+            <th>Flags</th>
+            <th>Status</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in quizzes %}
+          <tr>
+            <td>
+              <a href="{% url 'quizzes:manage' q.pk %}" style="text-decoration:none;">
+                <strong style="color:var(--ws-text);font-size:0.9rem;">{{ q.title }}</strong>
+              </a>
+              {% if q.description %}
+                <small class="muted" style="display:block;margin-top:2px;">{{ q.description|truncatewords:14 }}</small>
+              {% endif %}
+              {% if q.due_at %}
+                <small class="muted" style="display:block;margin-top:2px;">Due: {{ q.due_at|date:'d M Y, h:i A' }}</small>
+              {% endif %}
+            </td>
+            <td style="white-space:nowrap;"><strong>{{ q.question_count }}</strong> Qs</td>
+            <td>
+              {% if q.camera_proctoring_enabled %}
+                <span class="qz-proctor-pill is-on">📷 AI Monitored{% if q.max_warnings %} · Max {{ q.max_warnings }}{% endif %}</span>
+              {% else %}
+                <span class="qz-proctor-pill is-off">Standard</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="qz-mini-progress">
+                <span style="font-size:0.78rem;font-weight:650;">{{ q.completed_count }} / {{ q.assigned_count }} completed</span>
+                <div class="qz-mini-track">
+                  <div class="qz-mini-fill" style="width:{% if q.assigned_count %}{% widthratio q.completed_count q.assigned_count 100 %}%{% else %}0%{% endif %};"></div>
+                </div>
+              </div>
+            </td>
+            <td>
+              {% if q.flagged_count %}
+                <span class="qz-integrity is-risk">⚠️ {{ q.flagged_count }}</span>
+              {% elif q.camera_proctoring_enabled and q.completed_count %}
+                <span class="qz-integrity is-clean">✓ Clean</span>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if q.status == 'PUBLISHED' %}completed{% elif q.status == 'DRAFT' %}amber{% else %}slate{% endif %}">
+                {{ q.get_status_display }}
+              </span>
+            </td>
+            <td style="text-align:right;white-space:nowrap;">
+              <div class="actions" style="justify-content:flex-end;">
+                <a class="button small" href="{% url 'quizzes:manage' q.pk %}">Manage</a>
+                <a class="button small primary" href="{% url 'quizzes:analytics' q.pk %}">🏆 Analytics</a>
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="empty" style="padding:48px 20px;text-align:center;">
+              <span class="empty-icon" aria-hidden="true">🧠</span>
+              <strong>No quizzes created yet</strong>
+              <p>Create your first employee quiz by importing an Excel/CSV question sheet and assigning team members.</p>
+              <div style="margin-top:14px;">
+                <a class="button primary" href="{% url 'quizzes:create' %}">＋ Create First Quiz</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

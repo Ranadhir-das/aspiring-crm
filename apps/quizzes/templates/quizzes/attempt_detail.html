@@ -1,0 +1,194 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}Attempt Audit · {{ attempt.employee.get_full_name|default:attempt.employee.username }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'quizzes:hub' %}">Employee Quizzes</a> / <a href="{% url 'quizzes:analytics' quiz.pk %}">{{ quiz.title }}</a> / Audit{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+
+<div class="qz-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">INDIVIDUAL ATTEMPT &amp; AI PROCTORING AUDIT</div>
+      <h1>{{ attempt.employee.get_full_name|default:attempt.employee.username }}<span class="accent">.</span></h1>
+      <p>{{ quiz.title }} · {{ attempt.employee.get_role_display }} · Submitted {{ attempt.submitted_at|date:'d M Y, h:i A'|default:'In Progress' }}</p>
+    </div>
+    <div class="actions">
+      <a class="button" href="{% url 'quizzes:analytics' quiz.pk %}">← Back to Leaderboard</a>
+    </div>
+  </div>
+
+  {% if attempt.submission_reason == 'MAX_WARNINGS_AUTO_SUBMIT' %}
+  <div class="notice notice-danger">
+    <strong>⚠️ Auto-Submitted due to Proctoring Warnings:</strong> This exam was automatically ended after reaching the configured warning threshold ({{ attempt.warning_count }} / {{ quiz.max_warnings }} warnings).
+  </div>
+  {% endif %}
+
+  <!-- Summary KPIs -->
+  <section class="qz-kpi-grid is-4">
+    <div class="qz-kpi-card {% if attempt.passed %}is-emerald{% else %}is-rose{% endif %}">
+      <span class="qz-kpi-label">Final Score</span>
+      <strong class="qz-kpi-value">{{ attempt.score_percentage }}%</strong>
+      <span class="qz-kpi-sub">{{ attempt.correct_count }} right · {{ attempt.wrong_count }} wrong · {{ attempt.skipped_count }} skipped</span>
+    </div>
+    <div class="qz-kpi-card is-sky">
+      <span class="qz-kpi-label">Total Time Taken</span>
+      <strong class="qz-kpi-value">{{ attempt_duration_display }}</strong>
+      <span class="qz-kpi-sub">Avg {{ avg_seconds_per_q }}s per question</span>
+    </div>
+    <div class="qz-kpi-card {% if not attempt.proctoring_enabled %}is-violet{% elif attempt.proctor_status == 'CLEAN' %}is-emerald{% elif attempt.proctor_status == 'FLAGGED' %}is-amber{% else %}is-rose{% endif %}">
+      <span class="qz-kpi-label">AI Integrity Score</span>
+      <strong class="qz-kpi-value">{% if attempt.proctoring_enabled %}{{ attempt.integrity_score }}%{% else %}N/A{% endif %}</strong>
+      <span class="qz-kpi-sub">{{ attempt.get_proctor_status_display }}</span>
+    </div>
+    <div class="qz-kpi-card {% if attempt.warning_count %}is-amber{% else %}is-emerald{% endif %}">
+      <span class="qz-kpi-label">Proctor Warnings</span>
+      <strong class="qz-kpi-value">{{ attempt.warning_count }}</strong>
+      <span class="qz-kpi-sub">{{ snapshot_events|length }} snapshot{{ snapshot_events|length|pluralize }} captured</span>
+    </div>
+  </section>
+
+  {% if attempt.proctoring_enabled %}
+  <!-- AI Proctoring Snapshot Evidence Gallery -->
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>📷 AI Camera Proctoring Evidence ({{ snapshot_events|length }} snapshot{{ snapshot_events|length|pluralize }})</h2>
+        <p>Live front-camera captures recorded at session start, checkpoints, and whenever AI detected a face/gaze/app-switch violation. Click any image to inspect full size.</p>
+      </div>
+    </div>
+
+    {% if snapshot_events %}
+    <div class="qz-snapshot-grid">
+      {% for ev in snapshot_events %}
+      <figure class="qz-snapshot-card {% if ev.severity == 'CRITICAL' %}is-critical{% elif ev.severity == 'WARNING' %}is-warning{% endif %}" style="margin:0;">
+        <img
+          src="{% url 'quizzes:proctor-snapshot' ev.pk %}"
+          alt="{{ ev.get_event_type_display }}"
+          loading="lazy"
+          onclick="openSnapshotLightbox(this.src, '{{ ev.get_event_type_display|escapejs }} — {{ ev.created_at|date:"h:i:s A" }}')"
+        >
+        <figcaption class="qz-snapshot-meta">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>{{ ev.get_event_type_display }}</strong>
+            <span class="badge {% if ev.severity == 'CRITICAL' %}rose{% elif ev.severity == 'WARNING' %}amber{% else %}blue{% endif %}">{{ ev.severity }}</span>
+          </div>
+          <span>Time: {{ ev.created_at|date:'h:i:s A' }}{% if ev.question %} · Q{{ ev.question.order }}{% endif %}</span>
+          <span>
+            Faces: Phone AI={{ ev.face_count_client }}
+            {% if ev.face_count_server >= 0 %} · Server OpenCV={{ ev.face_count_server }}{% endif %}
+          </span>
+          {% if ev.details %}<span>{{ ev.details }}</span>{% endif %}
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">No snapshots captured for this attempt.</div>
+    {% endif %}
+
+    {% if proctor_events %}
+    <div class="table-scroll" style="border-top:1px solid var(--ws-border);">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Event</th>
+            <th>Severity</th>
+            <th>Question</th>
+            <th>Faces (App / Server)</th>
+            <th>Head Angle (Yaw / Pitch)</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in proctor_events %}
+          <tr>
+            <td style="white-space:nowrap;">{{ ev.created_at|date:'H:i:s' }}</td>
+            <td><strong>{{ ev.get_event_type_display }}</strong></td>
+            <td><span class="badge {% if ev.severity == 'CRITICAL' %}rose{% elif ev.severity == 'WARNING' %}amber{% else %}blue{% endif %}">{{ ev.severity }}</span></td>
+            <td>{% if ev.question %}Q{{ ev.question.order }}{% else %}—{% endif %}</td>
+            <td>{{ ev.face_count_client }} / {% if ev.face_count_server >= 0 %}{{ ev.face_count_server }}{% else %}—{% endif %}</td>
+            <td>{% if ev.head_yaw != None %}{{ ev.head_yaw|floatformat:1 }}° / {{ ev.head_pitch|floatformat:1 }}°{% else %}—{% endif %}</td>
+            <td>{{ ev.details|default:'—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <!-- Question-by-Question Answer & Duration Audit -->
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>📝 Question-by-Question Answers &amp; Time Spent</h2>
+        <p>Exact answer selected and cumulative seconds spent on each question.</p>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Question</th>
+            <th>Employee Answer</th>
+            <th>Correct Answer</th>
+            <th>Time Spent</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in answer_rows %}
+          <tr>
+            <td><strong>Q{{ row.number }}</strong></td>
+            <td class="notes-cell" style="max-width:340px;">{{ row.question.question_text }}</td>
+            <td>
+              {% if row.selected_option %}
+                <strong>{{ row.selected_option }}.</strong> {{ row.selected_text }}
+              {% else %}
+                <span class="muted">Skipped</span>
+              {% endif %}
+            </td>
+            <td><strong>{{ row.correct_option }}.</strong> {{ row.correct_text }}</td>
+            <td style="white-space:nowrap;font-variant-numeric:tabular-nums;"><strong>{{ row.duration_display }}</strong></td>
+            <td>
+              {% if row.skipped %}
+                <span class="badge slate">Skipped</span>
+              {% elif row.is_correct %}
+                <span class="badge completed">✓ Right (+{{ row.points_earned }})</span>
+              {% else %}
+                <span class="badge rose">✕ Wrong</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Snapshot Lightbox Dialog -->
+<dialog id="snapshotLightbox" class="ws-dialog" closedby="any" style="max-width:640px;">
+  <div class="ws-dialog-header">
+    <h2 id="lightboxTitle" class="ws-dialog-title">Proctor Snapshot</h2>
+    <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close">✕</button>
+  </div>
+  <div class="ws-dialog-body" style="text-align:center;">
+    <img id="lightboxImg" src="" alt="Proctoring evidence" style="max-width:100%;max-height:70vh;border-radius:12px;">
+  </div>
+</dialog>
+
+<script>
+function openSnapshotLightbox(src, title) {
+  const dlg = document.getElementById('snapshotLightbox');
+  if (!dlg) return;
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightboxTitle').textContent = title || 'Proctor Snapshot';
+  dlg.showModal();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,221 @@
+{% extends 'web/base.html' %}
+{% load static %}
+{% block title %}Create Employee Quiz{% endblock %}
+{% block breadcrumb %}<a href="{% url 'quizzes:hub' %}">Employee Quizzes</a> / Create Quiz{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+
+<div class="qz-page" style="max-width:1040px;margin:0 auto;width:100%;">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">QUIZ CREATOR WORKFLOW</div>
+      <h1>Create New Employee Quiz<span class="accent">.</span></h1>
+      <p>Set up quiz details, toggle AI Camera Monitoring, import your Excel/CSV questions, pick employees, and launch in one smooth flow.</p>
+    </div>
+    <div class="actions">
+      <a class="button" href="{% url 'quizzes:hub' %}">← Back to Quizzes</a>
+    </div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="qz-page">
+    {% csrf_token %}
+
+    <!-- Step 1: Quiz Details -->
+    <section class="panel form-panel">
+      <div class="panel-heading" style="padding:0 0 16px;">
+        <div>
+          <h2>1. Quiz Details &amp; Rules</h2>
+          <p>Basic information shown to employees before they begin.</p>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field span-two">
+          <label for="id_title">Quiz Title <span class="accent">*</span></label>
+          <input type="text" id="id_title" name="title" required maxlength="200" value="{{ posted.title|default:'' }}" placeholder="e.g. Monthly Product Knowledge & SOP Assessment">
+        </div>
+        <div class="field span-two">
+          <label for="id_description">Short Description</label>
+          <textarea id="id_description" name="description" rows="2" placeholder="Briefly describe what this quiz tests...">{{ posted.description|default:'' }}</textarea>
+        </div>
+        <div class="field span-two">
+          <label for="id_instructions">Exam Instructions (Optional)</label>
+          <textarea id="id_instructions" name="instructions" rows="2" placeholder="e.g. Answer honestly. Duration per question is recorded. Use Back/Next to review before final Submit.">{{ posted.instructions|default:'' }}</textarea>
+        </div>
+        <div class="field">
+          <label for="id_pass_percentage">Pass Percentage (%)</label>
+          <input type="number" id="id_pass_percentage" name="pass_percentage" min="1" max="100" value="{{ posted.pass_percentage|default:'60' }}">
+        </div>
+        <div class="field">
+          <label for="id_due_at">Due Date &amp; Time (Optional)</label>
+          <input type="datetime-local" id="id_due_at" name="due_at" value="{{ posted.due_at|default:'' }}">
+        </div>
+      </div>
+
+      <!-- AI Camera Proctoring Card -->
+      <div class="qz-proctor-card {% if posted.camera_proctoring_enabled %}is-enabled{% endif %}" id="proctorCard" style="margin-top:20px;">
+        <label class="qz-switch-row" for="id_camera_proctoring">
+          <div class="qz-switch-copy">
+            <strong>📷 Enable Phone Camera &amp; AI Monitoring (Proctored Exam)</strong>
+            <p>When enabled, Vaani APK activates the front camera with real-time on-device AI face &amp; gaze monitoring, blocks screenshots, detects app switching, captures evidence snapshots, and computes an Integrity Score (0–100%). Leave unchecked for normal non-camera quizzes.</p>
+          </div>
+          <input type="checkbox" id="id_camera_proctoring" name="camera_proctoring_enabled" {% if posted.camera_proctoring_enabled %}checked{% endif %} onchange="toggleProctorOptions()">
+        </label>
+
+        <div class="qz-proctor-subgrid" id="proctorOptions" {% if not posted.camera_proctoring_enabled %}hidden{% endif %}>
+          <div class="field">
+            <label for="id_max_warnings">Max Warnings Before Auto-Submit (0 = Flag Only)</label>
+            <input type="number" id="id_max_warnings" name="max_warnings" min="0" max="20" value="{{ posted.max_warnings|default:'5' }}">
+            <small class="field-help">Warnings trigger on Face Absent, Multiple Faces, Looking Away, Covered Camera, or Switching Apps.</small>
+          </div>
+          <div class="field" style="display:flex;align-items:center;">
+            <label class="qz-toggle-box" style="width:100%;">
+              <input type="checkbox" name="auto_submit_on_max_warnings" {% if not posted or posted.auto_submit_on_max_warnings %}checked{% endif %}>
+              <span>
+                <strong>Auto-Submit on Max Warnings</strong>
+                <small>Automatically submits the quiz if the employee reaches the warning limit.</small>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Behavior & Visibility Toggles -->
+      <div class="qz-toggle-grid" style="margin-top:16px;">
+        <label class="qz-toggle-box">
+          <input type="checkbox" name="reveal_answers_after_submit" {% if posted.reveal_answers_after_submit %}checked{% endif %}>
+          <span>
+            <strong>Reveal Correct Answers After Submit</strong>
+            <small>Let employees view the answer key &amp; explanations right after finishing.</small>
+          </span>
+        </label>
+        <label class="qz-toggle-box">
+          <input type="checkbox" name="show_leaderboard_to_employees" {% if not posted or posted.show_leaderboard_to_employees %}checked{% endif %}>
+          <span>
+            <strong>Show Leaderboard to Employees</strong>
+            <small>Employees see top ranks, scores &amp; fastest times on completion.</small>
+          </span>
+        </label>
+        <label class="qz-toggle-box">
+          <input type="checkbox" name="shuffle_questions" {% if posted.shuffle_questions %}checked{% endif %}>
+          <span>
+            <strong>Shuffle Question Order</strong>
+            <small>Each employee receives questions in a randomized order.</small>
+          </span>
+        </label>
+        <label class="qz-toggle-box">
+          <input type="checkbox" name="shuffle_options" {% if posted.shuffle_options %}checked{% endif %}>
+          <span>
+            <strong>Shuffle MCQ Options</strong>
+            <small>Randomize A / B / C / D display order per employee.</small>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Step 2: Import Questions from Excel / CSV -->
+    <section class="panel form-panel">
+      <div class="panel-heading" style="padding:0 0 14px;">
+        <div>
+          <h2>2. Import Questions &amp; Answers (Excel / CSV)</h2>
+          <p>Upload a spreadsheet now, or leave blank to add questions manually on the next screen.</p>
+        </div>
+      </div>
+
+      <div class="qz-import-box">
+        <div class="qz-import-head">
+          <h3>Upload Question Sheet (.xlsx or .csv)</h3>
+          <div class="qz-template-links">
+            <a class="button small" href="{% url 'quizzes:template-xlsx' %}">⬇ Download Excel Template (.xlsx)</a>
+            <a class="button small" href="{% url 'quizzes:template-csv' %}">⬇ Download CSV Template</a>
+          </div>
+        </div>
+        <input type="file" name="questions_file" accept=".xlsx,.csv" aria-label="Upload quiz questions file">
+        <small class="muted">Columns supported: <strong>Question</strong>, <strong>Type</strong> (<code>MCQ</code> or <code>TRUE_FALSE</code>), <strong>Option A–D</strong>, <strong>Correct Answer</strong> (<code>A/B/C/D</code> or <code>True/False</code>), <strong>Points</strong>, <strong>Explanation</strong>.</small>
+      </div>
+    </section>
+
+    <!-- Step 3: Select Employees -->
+    <section class="panel form-panel">
+      <div class="panel-heading" style="padding:0 0 14px;">
+        <div>
+          <h2>3. Select Employees for This Quiz</h2>
+          <p>Filter by role or search by name. Selected employees receive a push notification once published.</p>
+        </div>
+        <span class="badge blue" id="selectedEmpBadge">0 selected</span>
+      </div>
+
+      <div class="qz-emp-controls">
+        <input type="text" id="empSearch" placeholder="Search employee name, username or role..." oninput="filterEmpGrid()">
+        <select id="empRoleFilter" onchange="filterEmpGrid()" aria-label="Filter employees by role">
+          <option value="">All Roles</option>
+          {% for val, label in role_choices %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="button small" onclick="selectVisibleEmps(true)">Select Visible</button>
+        <button type="button" class="button small" onclick="selectVisibleEmps(false)">Clear Visible</button>
+      </div>
+
+      <div class="qz-emp-grid" id="empGrid">
+        {% for emp in active_employees %}
+        <label class="qz-emp-item" data-name="{{ emp.get_full_name|default:emp.username|lower }} {{ emp.username|lower }}" data-role="{{ emp.role }}">
+          <input type="checkbox" name="employee_ids" value="{{ emp.pk }}" onchange="updateSelectedCount()" {% if emp.pk|stringformat:'s' in selected_emp_ids %}checked{% endif %}>
+          <span class="qz-emp-avatar">{{ emp.first_name|default:emp.username|slice:":1"|upper }}</span>
+          <span class="qz-emp-meta">
+            <strong>{{ emp.get_full_name|default:emp.username }}</strong>
+            <small>{{ emp.get_role_display }} · @{{ emp.username }}</small>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+
+      <div class="form-actions" style="margin-top:22px;">
+        <a class="button" href="{% url 'quizzes:hub' %}">Cancel</a>
+        <button type="submit" name="submit_action" value="draft" class="button">Save Draft &amp; Manage Questions</button>
+        <button type="submit" name="submit_action" value="publish" class="button primary">🚀 Publish &amp; Notify Employees</button>
+      </div>
+    </section>
+  </form>
+</div>
+
+<script>
+function toggleProctorOptions() {
+  const cb = document.getElementById('id_camera_proctoring');
+  const opts = document.getElementById('proctorOptions');
+  const card = document.getElementById('proctorCard');
+  if (!cb || !opts || !card) return;
+  opts.hidden = !cb.checked;
+  card.classList.toggle('is-enabled', cb.checked);
+}
+
+function filterEmpGrid() {
+  const q = (document.getElementById('empSearch')?.value || '').trim().toLowerCase();
+  const role = document.getElementById('empRoleFilter')?.value || '';
+  document.querySelectorAll('#empGrid .qz-emp-item').forEach(item => {
+    const matchName = !q || (item.dataset.name || '').includes(q);
+    const matchRole = !role || item.dataset.role === role;
+    item.classList.toggle('is-hidden', !(matchName && matchRole));
+  });
+}
+
+function selectVisibleEmps(checked) {
+  document.querySelectorAll('#empGrid .qz-emp-item:not(.is-hidden) input[type="checkbox"]').forEach(cb => {
+    cb.checked = checked;
+  });
+  updateSelectedCount();
+}
+
+function updateSelectedCount() {
+  const count = document.querySelectorAll('#empGrid input[type="checkbox"]:checked').length;
+  const badge = document.getElementById('selectedEmpBadge');
+  if (badge) badge.textContent = count + ' selected';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  toggleProctorOptions();
+  updateSelectedCount();
+});
+</script>
+{% endblock %}
