@@ -144,9 +144,12 @@
               </span>
             </td>
             <td>
-              {{ row.warning_count }}
+              <strong>{{ row.warning_count }}</strong> warn · 📷 {{ row.snapshot_count }}
+              {% if row.movement_count %}
+                <small class="muted" style="display:block;">{{ row.movement_count }} movement snap{{ row.movement_count|pluralize }}</small>
+              {% endif %}
               {% if row.submission_reason == 'MAX_WARNINGS_AUTO_SUBMIT' %}
-                <span class="badge rose" style="margin-left:4px;">Auto-Submit</span>
+                <span class="badge rose" style="margin-top:3px;">Auto-Submit</span>
               {% endif %}
             </td>
             {% endif %}

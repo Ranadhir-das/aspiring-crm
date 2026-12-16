@@ -161,6 +161,8 @@ def severity_for_event(event_type: str) -> str:
         return 'CRITICAL'
     if et in WARNING_EVENT_TYPES:
         return 'WARNING'
+    if et == 'FACE_MOVEMENT':
+        return 'WARNING'
     return 'INFO'
 
 
@@ -181,6 +183,7 @@ def recompute_attempt_proctor_metrics(attempt) -> Dict[str, Any]:
     counts: Dict[str, int] = {}
     warning_count = 0
     critical_count = 0
+    movement_penalty = 0
     penalty = 0
 
     for ev in events:
@@ -189,10 +192,13 @@ def recompute_attempt_proctor_metrics(attempt) -> Dict[str, Any]:
         if etype in WARNING_EVENT_TYPES:
             warning_count += 1
             penalty += PENALTY_BY_EVENT.get(etype, 10)
+        elif etype == 'FACE_MOVEMENT':
+            # Gentle capped score deduction for frequent face movement (never auto-submits)
+            movement_penalty = min(15, movement_penalty + 2)
         if etype in CRITICAL_EVENT_TYPES:
             critical_count += 1
 
-    integrity = max(0, min(100, 100 - penalty))
+    integrity = max(0, min(100, 100 - penalty - movement_penalty))
     if (
         integrity < 50
         or critical_count >= 2

@@ -255,6 +255,7 @@ class QuizProctorEvent(models.Model):
         NO_FACE = 'NO_FACE', 'Face Not Visible'
         MULTIPLE_FACES = 'MULTIPLE_FACES', 'Multiple Faces Detected'
         LOOKING_AWAY = 'LOOKING_AWAY', 'Looking Away / Head Turned'
+        FACE_MOVEMENT = 'FACE_MOVEMENT', 'Face Movement / Gaze Shift'
         CAMERA_COVERED = 'CAMERA_COVERED', 'Camera Blocked / Dark'
         APP_SWITCH = 'APP_SWITCH', 'Switched App / Backgrounded'
         CAMERA_DENIED = 'CAMERA_DENIED', 'Camera Permission Denied'

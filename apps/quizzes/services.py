@@ -280,6 +280,11 @@ def record_proctor_event(
         etype = QuizProctorEvent.EventType.CHECKPOINT
 
     blob, mime = decode_snapshot_base64(snapshot_base64)
+    # Always store violation snapshots; cap routine movement/checkpoint snapshots at 80 per attempt
+    if blob and etype not in WARNING_EVENT_TYPES:
+        existing_snaps = attempt.proctor_events.filter(snapshot__isnull=False).count()
+        if existing_snaps >= 80:
+            blob = None
     ai_info = analyze_snapshot_server(blob) if blob else {'server_face_count': -1, 'analyzer': 'none'}
 
     question_obj = None
@@ -443,9 +448,14 @@ def build_quiz_leaderboard(quiz: Quiz) -> List[Dict[str, Any]]:
       3. Fastest total_duration_seconds
       4. Highest integrity_score
     """
+    from django.db.models import Count, Q
     attempts = list(
         QuizAttempt.objects.filter(quiz=quiz, submitted_at__isnull=False)
         .select_related('employee')
+        .annotate(
+            snapshot_count=Count('proctor_events', filter=Q(proctor_events__snapshot__isnull=False)),
+            movement_count=Count('proctor_events', filter=Q(proctor_events__event_type='FACE_MOVEMENT')),
+        )
         .order_by(
             '-score_percentage',
             '-correct_count',
@@ -477,6 +487,8 @@ def build_quiz_leaderboard(quiz: Quiz) -> List[Dict[str, Any]]:
             'avg_seconds_per_question': avg_per_q,
             'proctoring_enabled': att.proctoring_enabled,
             'warning_count': att.warning_count,
+            'snapshot_count': getattr(att, 'snapshot_count', 0),
+            'movement_count': getattr(att, 'movement_count', 0),
             'integrity_score': att.integrity_score,
             'proctor_status': att.proctor_status,
             'proctor_status_display': att.get_proctor_status_display(),

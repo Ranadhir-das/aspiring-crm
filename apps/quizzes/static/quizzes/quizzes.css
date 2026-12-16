@@ -586,6 +586,37 @@
 
 .qz-snapshot-card.is-critical { border-color: #ef4444; }
 .qz-snapshot-card.is-warning { border-color: #f59e0b; }
+.qz-snapshot-card.is-hidden { display: none; }
+
+.qz-snap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qz-snap-filter-btn {
+  appearance: none;
+  border: 1px solid var(--ws-border-strong);
+  background: var(--ws-surface-2);
+  color: var(--ws-muted);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.qz-snap-filter-btn:hover {
+  color: var(--ws-text);
+  border-color: var(--ws-accent);
+}
+
+.qz-snap-filter-btn.is-active {
+  background: var(--ws-accent);
+  border-color: var(--ws-accent);
+  color: #ffffff;
+}
 
 .qz-snapshot-card img {
   width: 100%;

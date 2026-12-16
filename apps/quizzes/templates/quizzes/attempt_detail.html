@@ -4,7 +4,7 @@
 {% block breadcrumb %}<a href="{% url 'quizzes:hub' %}">Employee Quizzes</a> / <a href="{% url 'quizzes:analytics' quiz.pk %}">{{ quiz.title }}</a> / Audit{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'quizzes/quizzes.css' %}?v=2">
 
 <div class="qz-page">
   <div class="page-heading">
@@ -51,33 +51,53 @@
   {% if attempt.proctoring_enabled %}
   <!-- AI Proctoring Snapshot Evidence Gallery -->
   <section class="panel">
-    <div class="panel-heading">
+    <div class="panel-heading" style="flex-wrap:wrap;gap:12px;">
       <div>
         <h2>📷 AI Camera Proctoring Evidence ({{ snapshot_events|length }} snapshot{{ snapshot_events|length|pluralize }})</h2>
-        <p>Live front-camera captures recorded at session start, checkpoints, and whenever AI detected a face/gaze/app-switch violation. Click any image to inspect full size.</p>
+        <p>Live front-camera captures recorded at session start, checkpoints, face movement / gaze shifts, and violations. Click any photo to inspect full size.</p>
       </div>
+      {% if snapshot_events %}
+      <div class="qz-snap-filters" role="group" aria-label="Filter snapshots">
+        <button type="button" class="qz-snap-filter-btn is-active" data-filter="all" onclick="filterSnapshots('all', this)">All ({{ snapshot_events|length }})</button>
+        <button type="button" class="qz-snap-filter-btn" data-filter="violation" onclick="filterSnapshots('violation', this)">⚠️ Violations ({{ violation_snapshot_count }})</button>
+        <button type="button" class="qz-snap-filter-btn" data-filter="movement" onclick="filterSnapshots('movement', this)">👀 Face Movement ({{ movement_snapshot_count }})</button>
+        <button type="button" class="qz-snap-filter-btn" data-filter="checkpoint" onclick="filterSnapshots('checkpoint', this)">📷 Checkpoints ({{ checkpoint_snapshot_count }})</button>
+      </div>
+      {% endif %}
     </div>
 
     {% if snapshot_events %}
-    <div class="qz-snapshot-grid">
+    <div class="qz-snapshot-grid" id="snapshotGrid">
       {% for ev in snapshot_events %}
-      <figure class="qz-snapshot-card {% if ev.severity == 'CRITICAL' %}is-critical{% elif ev.severity == 'WARNING' %}is-warning{% endif %}" style="margin:0;">
+      <figure
+        class="qz-snapshot-card {% if ev.severity == 'CRITICAL' %}is-critical{% elif ev.severity == 'WARNING' %}is-warning{% endif %}"
+        data-group="{{ ev.filter_group }}"
+        style="margin:0;"
+      >
         <img
           src="{% url 'quizzes:proctor-snapshot' ev.pk %}"
           alt="{{ ev.get_event_type_display }}"
           loading="lazy"
-          onclick="openSnapshotLightbox(this.src, '{{ ev.get_event_type_display|escapejs }} — {{ ev.created_at|date:"h:i:s A" }}')"
+          data-idx="{{ forloop.counter0 }}"
+          data-caption="{{ ev.get_event_type_display }} — {{ ev.created_at|date:'h:i:s A' }}{% if ev.question %} (Q{{ ev.question.order }}){% endif %}"
+          data-sub="{% if ev.details %}{{ ev.details }}{% endif %}"
+          onclick="openSnapshotByIndex({{ forloop.counter0 }})"
         >
         <figcaption class="qz-snapshot-meta">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <strong>{{ ev.get_event_type_display }}</strong>
-            <span class="badge {% if ev.severity == 'CRITICAL' %}rose{% elif ev.severity == 'WARNING' %}amber{% else %}blue{% endif %}">{{ ev.severity }}</span>
+            <span class="badge {% if ev.severity == 'CRITICAL' %}rose{% elif ev.event_type == 'FACE_MOVEMENT' %}amber{% elif ev.severity == 'WARNING' %}amber{% else %}blue{% endif %}">
+              {% if ev.event_type == 'FACE_MOVEMENT' %}MOVEMENT{% else %}{{ ev.severity }}{% endif %}
+            </span>
           </div>
           <span>Time: {{ ev.created_at|date:'h:i:s A' }}{% if ev.question %} · Q{{ ev.question.order }}{% endif %}</span>
           <span>
             Faces: Phone AI={{ ev.face_count_client }}
             {% if ev.face_count_server >= 0 %} · Server OpenCV={{ ev.face_count_server }}{% endif %}
           </span>
+          {% if ev.head_yaw != None %}
+          <span>Head Angle: Yaw {{ ev.head_yaw|floatformat:0 }}° · Pitch {{ ev.head_pitch|floatformat:0 }}°</span>
+          {% endif %}
           {% if ev.details %}<span>{{ ev.details }}</span>{% endif %}
         </figcaption>
       </figure>
@@ -171,24 +191,63 @@
   </section>
 </div>
 
-<!-- Snapshot Lightbox Dialog -->
-<dialog id="snapshotLightbox" class="ws-dialog" closedby="any" style="max-width:640px;">
+<!-- Snapshot Lightbox Dialog with Prev / Next Filmstrip Controls -->
+<dialog id="snapshotLightbox" class="ws-dialog" closedby="any" style="max-width:660px;">
   <div class="ws-dialog-header">
     <h2 id="lightboxTitle" class="ws-dialog-title">Proctor Snapshot</h2>
     <button type="button" class="icon-button" onclick="this.closest('dialog').close()" aria-label="Close">✕</button>
   </div>
   <div class="ws-dialog-body" style="text-align:center;">
-    <img id="lightboxImg" src="" alt="Proctoring evidence" style="max-width:100%;max-height:70vh;border-radius:12px;">
+    <img id="lightboxImg" src="" alt="Proctoring evidence" style="max-width:100%;max-height:66vh;border-radius:12px;">
+    <p id="lightboxSub" class="muted" style="font-size:0.82rem;margin:10px 0 0;"></p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;">
+      <button type="button" class="button small" onclick="stepSnapshot(-1)">← Previous</button>
+      <span id="lightboxCounter" class="muted" style="font-size:0.78rem;font-weight:700;"></span>
+      <button type="button" class="button small" onclick="stepSnapshot(1)">Next →</button>
+    </div>
   </div>
 </dialog>
 
 <script>
-function openSnapshotLightbox(src, title) {
+let currentSnapIdx = 0;
+
+function getVisibleSnapImages() {
+  return Array.from(document.querySelectorAll('#snapshotGrid .qz-snapshot-card:not(.is-hidden) img'));
+}
+
+function filterSnapshots(group, btn) {
+  document.querySelectorAll('.qz-snap-filter-btn').forEach(b => b.classList.remove('is-active'));
+  if (btn) btn.classList.add('is-active');
+  document.querySelectorAll('#snapshotGrid .qz-snapshot-card').forEach(card => {
+    const show = group === 'all' || card.dataset.group === group;
+    card.classList.toggle('is-hidden', !show);
+  });
+}
+
+function openSnapshotByIndex(rawIdx) {
+  const imgs = getVisibleSnapImages();
+  if (!imgs.length) return;
+  const found = imgs.findIndex(img => Number(img.dataset.idx) === rawIdx);
+  currentSnapIdx = found >= 0 ? found : 0;
+  renderLightbox(imgs);
   const dlg = document.getElementById('snapshotLightbox');
-  if (!dlg) return;
-  document.getElementById('lightboxImg').src = src;
-  document.getElementById('lightboxTitle').textContent = title || 'Proctor Snapshot';
-  dlg.showModal();
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+function stepSnapshot(delta) {
+  const imgs = getVisibleSnapImages();
+  if (!imgs.length) return;
+  currentSnapIdx = (currentSnapIdx + delta + imgs.length) % imgs.length;
+  renderLightbox(imgs);
+}
+
+function renderLightbox(imgs) {
+  const img = imgs[currentSnapIdx];
+  if (!img) return;
+  document.getElementById('lightboxImg').src = img.src;
+  document.getElementById('lightboxTitle').textContent = img.dataset.caption || 'Proctor Snapshot';
+  document.getElementById('lightboxSub').textContent = img.dataset.sub || '';
+  document.getElementById('lightboxCounter').textContent = (currentSnapIdx + 1) + ' / ' + imgs.length;
 }
 </script>
 {% endblock %}

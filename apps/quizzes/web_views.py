@@ -638,6 +638,18 @@ def quiz_attempt_detail(request, pk, attempt_id):
         attempt.proctor_events.select_related('question').order_by('created_at', 'id')
     )
     snapshot_events = [ev for ev in proctor_events if ev.snapshot]
+    violation_types = {'NO_FACE', 'MULTIPLE_FACES', 'LOOKING_AWAY', 'CAMERA_COVERED', 'APP_SWITCH', 'CAMERA_DENIED'}
+    for ev in snapshot_events:
+        if ev.event_type in violation_types:
+            ev.filter_group = 'violation'
+        elif ev.event_type == 'FACE_MOVEMENT':
+            ev.filter_group = 'movement'
+        else:
+            ev.filter_group = 'checkpoint'
+
+    violation_snapshot_count = sum(1 for ev in snapshot_events if ev.filter_group == 'violation')
+    movement_snapshot_count = sum(1 for ev in snapshot_events if ev.filter_group == 'movement')
+    checkpoint_snapshot_count = sum(1 for ev in snapshot_events if ev.filter_group == 'checkpoint')
 
     return _quiz_page(
         request,
@@ -652,6 +664,9 @@ def quiz_attempt_detail(request, pk, attempt_id):
         answer_rows=answer_rows,
         proctor_events=proctor_events,
         snapshot_events=snapshot_events,
+        violation_snapshot_count=violation_snapshot_count,
+        movement_snapshot_count=movement_snapshot_count,
+        checkpoint_snapshot_count=checkpoint_snapshot_count,
     )
 
 

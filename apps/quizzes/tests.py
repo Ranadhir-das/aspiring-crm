@@ -183,7 +183,7 @@ class EmployeeQuizEndToEndTests(TestCase):
         self.assertTrue(start1.data['camera_proctoring_enabled'])
         self.assertNotIn('correct_option', start1.data['questions'][0])
 
-        # emp1 logs baseline snapshot, answers Q1 (10s), Q2 (8s), goes BACK to Q1 (+4s = 14s total), submits
+        # emp1 logs baseline snapshot + face movement snapshot (movement must NOT trigger warning/auto-submit)
         snap_b64 = _make_tiny_jpeg_b64(140)
         base_ev = api1.post(
             f'/api/v1/mobile/quizzes/{quiz.pk}/proctor-event/',
@@ -193,6 +193,23 @@ class EmployeeQuizEndToEndTests(TestCase):
         self.assertEqual(base_ev.status_code, 200)
         self.assertEqual(base_ev.data['warning_count'], 0)
         self.assertEqual(base_ev.data['integrity_score'], 100)
+
+        move_ev = api1.post(
+            f'/api/v1/mobile/quizzes/{quiz.pk}/proctor-event/',
+            {
+                'event_type': 'FACE_MOVEMENT',
+                'face_count': 1,
+                'head_yaw': 17.5,
+                'head_pitch': -8.0,
+                'details': 'Head turned / gaze shift captured',
+                'snapshot_base64': snap_b64,
+            },
+            format='json',
+        )
+        self.assertEqual(move_ev.status_code, 200)
+        self.assertEqual(move_ev.data['warning_count'], 0)
+        self.assertFalse(move_ev.data['should_auto_submit'])
+        self.assertEqual(move_ev.data['integrity_score'], 98)
 
         api1.post(
             f'/api/v1/mobile/quizzes/{quiz.pk}/answer/',
@@ -219,7 +236,7 @@ class EmployeeQuizEndToEndTests(TestCase):
         self.assertEqual(sub1.data['attempt']['score_percentage'], 100.0)
         self.assertEqual(sub1.data['attempt']['correct_count'], 2)
         self.assertEqual(sub1.data['attempt']['total_duration_seconds'], 22)
-        self.assertEqual(sub1.data['attempt']['integrity_score'], 100)
+        self.assertEqual(sub1.data['attempt']['integrity_score'], 98)
         # reveal_answers_after_submit is False -> correct_option NOT exposed!
         self.assertNotIn('correct_option', sub1.data['questions'][0])
 
