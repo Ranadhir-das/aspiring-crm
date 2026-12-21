@@ -5,9 +5,14 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
-class ActivityLog(models.Model):
+class ActivityLog(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='activity_logs', db_index=True,
+    )
     """A read-only trail of what happened to a lead, or what a caller did.
 
     Entries are written by signal handlers in `signals.py`, never directly —
@@ -62,9 +67,13 @@ HEX_COLOR_VALIDATOR = RegexValidator(
 )
 
 
-class ActivityCategory(models.Model):
-    name = models.CharField(max_length=64, unique=True)
-    slug = models.SlugField(max_length=64, unique=True)
+class ActivityCategory(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='activity_categories', db_index=True,
+    )
+    name = models.CharField(max_length=64)
+    slug = models.SlugField(max_length=64)
     icon_key = models.CharField(max_length=32, default="briefcase")
     color_hex = models.CharField(max_length=7, default="#005DF2", validators=[HEX_COLOR_VALIDATOR])
     is_active = models.BooleanField(default=True, db_index=True)
@@ -83,17 +92,25 @@ class ActivityCategory(models.Model):
         verbose_name_plural = "Activity Categories"
         constraints = [
             models.UniqueConstraint(
-                fields=["is_default_for_caller"],
+                fields=["organization", "name"],
+                name="unique_org_activity_category_name",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "slug"],
+                name="unique_org_activity_category_slug",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "is_default_for_caller"],
                 condition=models.Q(is_default_for_caller=True, is_active=True),
                 name="unique_active_default_for_caller",
             ),
             models.UniqueConstraint(
-                fields=["is_default_for_counselor"],
+                fields=["organization", "is_default_for_counselor"],
                 condition=models.Q(is_default_for_counselor=True, is_active=True),
                 name="unique_active_default_for_counselor",
             ),
             models.UniqueConstraint(
-                fields=["is_default_general"],
+                fields=["organization", "is_default_general"],
                 condition=models.Q(is_default_general=True, is_active=True),
                 name="unique_active_default_general",
             ),
@@ -112,6 +129,7 @@ class ActivityCategory(models.Model):
 
     def clean(self):
         super().clean()
+        self.ensure_organization()
         if self.is_default_for_caller and not self.is_active:
             raise ValidationError({"is_default_for_caller": "An inactive category cannot be set as default for caller."})
         if self.is_default_for_counselor and not self.is_active:
@@ -119,8 +137,8 @@ class ActivityCategory(models.Model):
         if self.is_default_general and not self.is_active:
             raise ValidationError({"is_default_general": "An inactive category cannot be set as default general."})
 
-        # Validate no competing active defaults
-        qs = ActivityCategory.objects.filter(is_active=True)
+        # Validate no competing active defaults within the same organization
+        qs = ActivityCategory.objects.filter(is_active=True, organization_id=self.organization_id)
         if self.pk:
             qs = qs.exclude(pk=self.pk)
         if self.is_default_for_caller and self.is_active and qs.filter(is_default_for_caller=True).exists():
@@ -131,6 +149,7 @@ class ActivityCategory(models.Model):
             raise ValidationError({"is_default_general": "Another active category is already configured as general default."})
 
     def save(self, *args, **kwargs):
+        self.ensure_organization()
         self.full_clean()
         super().save(*args, **kwargs)
 
@@ -138,9 +157,13 @@ class ActivityCategory(models.Model):
         return self.name
 
 
-class BreakReasonConfig(models.Model):
-    name = models.CharField(max_length=64, unique=True)
-    code = models.CharField(max_length=32, unique=True)
+class BreakReasonConfig(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='break_reason_configs', db_index=True,
+    )
+    name = models.CharField(max_length=64)
+    code = models.CharField(max_length=32)
     warning_threshold_minutes = models.PositiveIntegerField(
         default=45,
         validators=[MinValueValidator(1), MaxValueValidator(1440)],
@@ -159,15 +182,21 @@ class BreakReasonConfig(models.Model):
 
     class Meta:
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], name="unique_org_break_reason_name"),
+            models.UniqueConstraint(fields=["organization", "code"], name="unique_org_break_reason_code"),
+        ]
 
     def clean(self):
         super().clean()
+        self.ensure_organization()
         if self.code:
             self.code = self.code.strip().upper()
         if not self.warning_threshold_minutes or self.warning_threshold_minutes < 1:
             raise ValidationError({"warning_threshold_minutes": "Warning threshold must be at least 1 minute."})
 
     def save(self, *args, **kwargs):
+        self.ensure_organization()
         self.full_clean()
         super().save(*args, **kwargs)
 
@@ -175,7 +204,11 @@ class BreakReasonConfig(models.Model):
         return f"{self.name} ({self.warning_threshold_minutes}m)"
 
 
-class WorkSession(models.Model):
+class WorkSession(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='work_sessions', db_index=True,
+    )
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
         PAUSED = "PAUSED", "Paused (On Break)"
@@ -365,10 +398,14 @@ class ActivityBreak(models.Model):
         return f"Break {self.id} ({self.reason_config.name}) for Session {self.session_id}"
 
 
-class OfficeLocation(models.Model):
+class OfficeLocation(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='office_locations', db_index=True,
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=150)
-    code = models.CharField(max_length=50, unique=True)
+    code = models.CharField(max_length=50)
     latitude = models.DecimalField(
         max_digits=9,
         decimal_places=6,
@@ -398,6 +435,10 @@ class OfficeLocation(models.Model):
             models.Index(fields=["is_active", "code"]),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "code"],
+                name="unique_org_office_code",
+            ),
             models.CheckConstraint(
                 condition=models.Q(latitude__gte=Decimal("-90.000000"), latitude__lte=Decimal("90.000000")),
                 name="office_latitude_valid",
@@ -424,6 +465,7 @@ class OfficeLocation(models.Model):
             raise ValidationError({"longitude": "Longitude must be between -180 and 180 degrees."})
 
     def save(self, *args, **kwargs):
+        self.ensure_organization()
         self.full_clean()
         super().save(*args, **kwargs)
 
@@ -592,8 +634,12 @@ class PolicyException(models.Model):
         return f"{self.user.username} - {self.rule_type} ({status_label})"
 
 
-class DesktopDevice(models.Model):
+class DesktopDevice(TenantScopedModelMixin):
     """Registered employee Windows desktop/laptop PC."""
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='desktop_devices', db_index=True,
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -806,8 +852,12 @@ class DesktopAppUsage(models.Model):
         return f"{self.process_name}: {self.duration_seconds}s"
 
 
-class DesktopDailySummary(models.Model):
+class DesktopDailySummary(TenantScopedModelMixin):
     """Archived daily PC tracking aggregation preserving historical reporting after raw bucket pruning."""
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='desktop_daily_summaries', db_index=True,
+    )
     id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

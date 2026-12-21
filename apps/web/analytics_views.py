@@ -89,7 +89,11 @@ class AnalyticsOverviewAPIView(APIView):
             (k, v) for k, v in qp.items() if k not in {'fresh', '_'}
         )
         sig = hashlib.sha256(json.dumps(sig_items, sort_keys=True).encode('utf-8')).hexdigest()[:20]
-        cache_key = f"analytics_overview:u{request.user.pk}:{request.user.role}:{sig}"
+        from apps.tenants.context import tenant_cache_key
+        cache_key = tenant_cache_key(
+            f"analytics_overview:u{request.user.pk}:{request.user.role}:{sig}",
+            org=getattr(request, 'organization', None),
+        )
         if not bypass_cache:
             cached = cache.get(cache_key)
             if cached is not None:

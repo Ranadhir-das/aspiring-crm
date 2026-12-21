@@ -2,14 +2,19 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.core.validators import RegexValidator
+from apps.tenants.scoping import TenantScopedModelMixin
 from .apostille import Apostille
 from .apostille_leads import ApostilleLeadDetails
 from .counselor import AdmissionRequest, CounselorNote, LeadCounselorAssignment
 
 
-class Service(models.Model):
+class Service(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='services', db_index=True,
+    )
     name = models.CharField(max_length=100)
-    code = models.CharField(max_length=50, unique=True,
+    code = models.CharField(max_length=50,
                             validators=[RegexValidator(r'^[A-Z][A-Z0-9_]*$', 'Use an uppercase service code.')])
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
@@ -18,6 +23,9 @@ class Service(models.Model):
 
     class Meta:
         ordering = ['name', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'code'], name='unique_org_service_code'),
+        ]
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -28,14 +36,17 @@ def generate_api_key():
     return f"ws_{secrets.token_urlsafe(32)}"
 
 
-class WebsiteSource(models.Model):
+class WebsiteSource(TenantScopedModelMixin):
     """Configuration for inbound website form integrations and lead sources."""
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='website_sources', db_index=True,
+    )
     name = models.CharField(max_length=150, help_text="Human-readable name of the website or lead source")
     code = models.CharField(
         max_length=100,
-        unique=True,
         db_index=True,
-        help_text="Unique source identifier (e.g. 'website', 'landing_page', 'study_mbbs')",
+        help_text="Unique source identifier per workspace (e.g. 'website', 'landing_page', 'study_mbbs')",
     )
     api_key = models.CharField(
         max_length=128,
@@ -69,6 +80,9 @@ class WebsiteSource(models.Model):
 
     class Meta:
         ordering = ["name", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "code"], name="unique_org_website_source_code"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
@@ -124,8 +138,12 @@ class WebsiteSource(models.Model):
             self.allowed_origins = cleaned
 
 
-class Lead(models.Model):
+class Lead(TenantScopedModelMixin):
     from .courses import Course
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='leads', db_index=True,
+    )
     preferred_course = models.CharField(max_length=20, choices=Course.choices, null=True, blank=True)
     preferred_course_custom = models.CharField(max_length=150, blank=True)
 
@@ -177,6 +195,15 @@ class Lead(models.Model):
     phone = models.CharField(
         max_length=30,
         db_index=True,
+    )
+
+    phone_identity = models.CharField(
+        max_length=24,
+        blank=True,
+        default='',
+        db_index=True,
+        editable=False,
+        help_text="Canonical digit identity for fast indexed O(log N) duplicate & call matching.",
     )
 
     email = models.EmailField(
@@ -314,7 +341,20 @@ class Lead(models.Model):
             models.Index(fields=['assigned_caller', 'status'], name='idx_lead_caller_status'),
             models.Index(fields=['assigned_caller', 'created_at'], name='idx_lead_caller_created'),
             models.Index(fields=['source'], name='idx_lead_source'),
+            models.Index(fields=['organization', 'phone_identity'], name='idx_lead_org_phone_id'),
+            models.Index(fields=['organization', 'status', 'created_at'], name='idx_lead_org_status_created'),
         ]
+
+    def save(self, *args, **kwargs):
+        from apps.calls.phone import phone_identity as _compute_phone_identity
+        computed_id = _compute_phone_identity(self.phone)[:24]
+        if computed_id != self.phone_identity:
+            self.phone_identity = computed_id
+            if kwargs.get('update_fields') is not None:
+                uf = set(kwargs['update_fields'])
+                uf.add('phone_identity')
+                kwargs['update_fields'] = list(uf)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} - {self.phone}"
@@ -452,7 +492,11 @@ class LeadAssignmentHistory(models.Model):
         return f"{self.lead.name}: {previous} → {new}"
 
 
-class LeadImportBatch(models.Model):
+class LeadImportBatch(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='lead_import_batches', db_index=True,
+    )
     filename = models.CharField(max_length=255)
 
     imported_by = models.ForeignKey(
@@ -473,7 +517,11 @@ class LeadImportBatch(models.Model):
         return f"{self.filename} - {self.created_count} leads"
 
 
-class Admission(models.Model):
+class Admission(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='admissions', db_index=True,
+    )
 
     class CandidateType(models.TextChoices):
         LEAD = "LEAD", "Online Lead"
@@ -544,7 +592,12 @@ class Admission(models.Model):
         return f"{name} - {self.college or 'Admitted'} ({caller_name})"
 
 
-class Counselling(models.Model):
+class Counselling(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='counsellings', db_index=True,
+    )
+
     class CounsellingType(models.TextChoices):
         WALK_IN = "WALK_IN", "Walk-in Counselling"
         ONLINE = "ONLINE", "Online / Phone Counselling"
@@ -598,7 +651,11 @@ class Counselling(models.Model):
         return f"{self.get_counselling_type_display()} - {self.lead.name if self.lead_id else self.visitor_name} ({self.caller.username})"
 
 
-class WhatsAppTemplate(models.Model):
+class WhatsAppTemplate(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='whatsapp_templates', db_index=True,
+    )
     # NULL retains existing shared templates; deleting a user never exposes private templates.
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                               on_delete=models.CASCADE, related_name='whatsapp_templates')

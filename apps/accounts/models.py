@@ -44,6 +44,14 @@ class PushReceipt(models.Model):
 
 
 class User(AbstractUser):
+    organization = models.ForeignKey(
+        'tenants.Organization',
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name='users',
+        db_index=True,
+    )
     registration_pending = models.BooleanField(default=False)
     designation = models.CharField(max_length=100, blank=True)
     services = models.ManyToManyField('leads.Service', through='EmployeeService',
@@ -155,6 +163,14 @@ class User(AbstractUser):
     def is_it_team_lead_active(self):
         from .capabilities import is_it_team_lead
         return is_it_team_lead(self)
+
+    def save(self, *args, **kwargs):
+        if self.organization_id is None and not self.is_superuser:
+            from apps.tenants.context import get_current_organization, get_default_organization
+            org = get_current_organization() or get_default_organization(create=True)
+            if org is not None:
+                self.organization_id = org.pk
+        super().save(*args, **kwargs)
 
     def __str__(self):
         name = self.get_full_name()

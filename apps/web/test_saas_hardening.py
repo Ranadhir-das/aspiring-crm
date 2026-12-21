@@ -169,7 +169,7 @@ class Phase1SaaSHardeningTests(TestCase):
         data1 = r1.json()
         self.assertIn('source_matrix', data1)
         # Second call hits Redis/LocMem cache directly
-        with self.assertNumQueries(2):  # session + user auth only (zero analytics queries!)
+        with self.assertNumQueries(3):  # session + user auth + org lookup only (zero analytics queries!)
             r2 = self.client.get('/api/v1/analytics/overview/?days=30')
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r2.json()['kpis']['total_leads']['value'], data1['kpis']['total_leads']['value'])

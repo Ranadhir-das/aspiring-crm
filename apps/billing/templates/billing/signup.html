@@ -1,0 +1,153 @@
+{% extends "billing/_saas_shell.html" %}
+{% block content %}
+<div style="max-width:640px;margin:0 auto;">
+  <div class="card">
+    <span class="badge badge-info">Instant Setup · 14-Day Free Trial</span>
+    <h1 style="margin:.6rem 0 .35rem;font-size:1.75rem;">Create your Vaani CRM workspace</h1>
+    <p style="color:var(--muted);margin:0 0 1.35rem;font-size:.94rem;">
+      Your company gets an isolated workspace, pre-loaded services, and admin access in under 10 seconds.
+    </p>
+
+    {% if errors %}
+      <div class="alert alert-error" role="alert" style="margin-bottom:1.1rem;">
+        <strong>Please fix the following:</strong>
+        <ul style="margin:.4rem 0 0;padding-left:1.2rem;">
+          {% for err in errors %}<li>{{ err }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form method="post" id="signup-form">
+      {% csrf_token %}
+      <input type="text" name="website_url" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;" aria-hidden="true">
+
+      <div class="field">
+        <label for="company_name">Company / Organization Name</label>
+        <input type="text" id="company_name" name="company_name" value="{{ form_data.company_name }}"
+               required autocomplete="organization" enterkeyhint="next" placeholder="e.g. Acme Admissions Pvt Ltd"
+               data-error="company-err" oninput="syncSlug(this.value)">
+        <div id="company-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter your organization name.</div>
+      </div>
+
+      <div class="field">
+        <label for="slug">Workspace Subdomain</label>
+        <span id="slug-hint" class="hint">Your team will access Vaani at <strong id="slug-preview">{% if form_data.slug %}{{ form_data.slug }}{% else %}your-company{% endif %}.{{ saas_base_domain }}</strong></span>
+        <input type="text" id="slug" name="slug" value="{{ form_data.slug }}"
+               required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]"
+               spellcheck="false" autocapitalize="none" enterkeyhint="next"
+               aria-describedby="slug-hint" data-error="slug-err" placeholder="acme-admissions"
+               oninput="updatePreview(this.value)">
+        <div id="slug-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Use 3–50 lowercase letters, numbers, or hyphens.</div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="industry_preset">Industry Preset</label>
+          <select id="industry_preset" name="industry_preset">
+            {% for val, lbl in industries %}
+              <option value="{{ val }}" {% if form_data.industry_preset == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="plan_code">Trial Plan</label>
+          <select id="plan_code" name="plan_code">
+            {% for p in plans %}
+              <option value="{{ p.code }}" {% if form_data.plan_code == p.code %}selected{% endif %}>{{ p.name }} — ₹{{ p.monthly_price_inr|floatformat:0 }}/mo ({{ p.max_active_users }} seats)</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="owner_first_name">Your First Name</label>
+          <input type="text" id="owner_first_name" name="owner_first_name" value="{{ form_data.owner_first_name }}"
+                 required autocomplete="given-name" enterkeyhint="next" data-error="fname-err">
+          <div id="fname-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter your first name.</div>
+        </div>
+        <div class="field">
+          <label for="owner_last_name">Last Name</label>
+          <input type="text" id="owner_last_name" name="owner_last_name" value="{{ form_data.owner_last_name }}"
+                 autocomplete="family-name" enterkeyhint="next">
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="owner_email">Work Email</label>
+          <span id="email-hint" class="hint">Used as your workspace owner sign-in identity.</span>
+          <input type="email" id="owner_email" name="owner_email" value="{{ form_data.owner_email }}"
+                 required autocomplete="username" spellcheck="false" enterkeyhint="next"
+                 aria-describedby="email-hint" data-error="email-err" placeholder="founder@company.com">
+          <div id="email-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter a valid email like you@company.com.</div>
+        </div>
+        <div class="field">
+          <label for="phone">Phone / WhatsApp</label>
+          <input type="tel" id="phone" name="phone" value="{{ form_data.phone }}"
+                 autocomplete="tel" inputmode="tel" enterkeyhint="next" placeholder="+91 98300 00000">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">Admin Password</label>
+        <span id="pwd-hint" class="hint">Minimum 8 characters. Password managers &amp; pasting are supported.</span>
+        <div style="display:flex;gap:.5rem;">
+          <input type="password" id="password" name="password" required minlength="8"
+                 autocomplete="new-password" enterkeyhint="done" aria-describedby="pwd-hint" data-error="pwd-err" style="flex:1;">
+          <button type="button" class="btn btn-outline btn-sm" id="toggle-pwd" aria-pressed="false" onclick="togglePassword()">Show</button>
+        </div>
+        <div id="pwd-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Password must be at least 8 characters.</div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;padding:.8rem;font-size:1rem;margin-top:.35rem;">
+        Create Workspace &amp; Start 14-Day Trial
+      </button>
+      <p style="text-align:center;color:var(--muted);font-size:.84rem;margin:.85rem 0 0;">
+        Already have a workspace? <a href="/login/">Sign in here</a> · Want to explore first? <a href="https://demo.vaaniapp.co.in/">Open Live Demo</a>
+      </p>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let slugTouched = Boolean(document.getElementById('slug').value);
+document.getElementById('slug').addEventListener('input', () => { slugTouched = true; });
+function syncSlug(name) {
+  if (slugTouched) return;
+  const s = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+  document.getElementById('slug').value = s;
+  updatePreview(s);
+}
+function updatePreview(s) {
+  document.getElementById('slug-preview').textContent = (s || 'your-company') + '.{{ saas_base_domain }}';
+}
+function togglePassword() {
+  const inp = document.getElementById('password');
+  const btn = document.getElementById('toggle-pwd');
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Hide' : 'Show';
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+}
+// Sync ARIA aria-invalid and aria-describedby cleanly with :user-invalid
+document.querySelectorAll('#signup-form input, #signup-form select').forEach(el => {
+  el.setAttribute('aria-invalid', 'false');
+  const sync = () => {
+    const inv = el.matches(':user-invalid');
+    el.setAttribute('aria-invalid', inv ? 'true' : 'false');
+    const errId = el.dataset.error;
+    if (!errId) return;
+    const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errId);
+    if (inv) ids.push(errId);
+    if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+    else el.removeAttribute('aria-describedby');
+  };
+  el.addEventListener('blur', sync);
+  el.addEventListener('input', sync);
+  el.addEventListener('invalid', sync);
+});
+</script>
+{% endblock %}

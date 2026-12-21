@@ -2095,10 +2095,18 @@ def process_meta_whatsapp_webhook(payload: dict) -> dict:
                 msg_id = str(msg.get('id') or '')
                 text_body = _extract_inbound_message_text(msg)
 
-                # Match lead by last 10 digits
+                # Match lead by indexed phone_identity scoped to active organization (replaces full-table __endswith scan)
                 lead = None
-                if len(from_phone) >= 10:
-                    lead = Lead.objects.filter(phone__endswith=from_phone[-10:]).order_by('-updated_at').first()
+                if len(from_phone) >= 7:
+                    from apps.calls.phone import phone_identity as _compute_phone_identity
+                    from apps.tenants.context import get_current_organization
+                    ctx_org = get_current_organization()
+                    lead_qs = Lead.objects.filter(organization=ctx_org) if ctx_org is not None else Lead.objects.all()
+                    ident = _compute_phone_identity(from_phone)
+                    if ident:
+                        lead = lead_qs.filter(phone_identity=ident).order_by('-updated_at').first()
+                    if lead is None and len(from_phone) >= 10:
+                        lead = lead_qs.filter(phone=from_phone[-10:]).order_by('-updated_at').first()
 
                 # Update 24h Meta customer service window (avoiding duplicate ContactPreference rows)
                 pref_q = Q()

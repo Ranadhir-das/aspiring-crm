@@ -219,7 +219,8 @@ def employee_home(request):
 
 @workspace(management=True)
 def employees(request):
-    query = User.objects.select_related('manager').order_by('is_active', 'first_name', 'username')
+    from apps.tenants.scoping import org_qs
+    query = org_qs(User.objects.select_related('manager'), request).order_by('is_active', 'first_name', 'username')
     if request.GET.get('status') == 'inactive':
         query = query.filter(is_active=False)
     if request.GET.get('q'):
@@ -245,14 +246,28 @@ def employees(request):
 @roles(ADMINS)
 def employee_edit(request, pk):
     from apps.accounts.capabilities import it_team_members_qs
+    from apps.billing.entitlements import check_seat_limit
+    from apps.tenants.scoping import assert_same_org
     employee = get_object_or_404(User, pk=pk)
+    assert_same_org(employee, request)
     if employee.pk == request.user.pk or (request.user.role != 'SUPER_ADMIN' and employee.role in ADMINS):
         raise PermissionDenied
+    was_active = employee.is_active
     old_shift_workflow_enabled = employee.shift_workflow_enabled
     old_geofence_enforced = employee.shift_geofence_enforced
     old_is_it_team_lead = employee.is_it_team_lead
     form = EmployeeForm(request.POST or None, instance=employee, actor=request.user)
     if request.method == 'POST' and form.is_valid():
+        will_be_active = bool(form.cleaned_data.get('is_active', employee.is_active))
+        if not was_active and will_be_active:
+            seat_ok, used_seats, max_seats = check_seat_limit(getattr(request, 'organization', None), additional=1)
+            if not seat_ok:
+                messages.error(
+                    request,
+                    f'Seat limit reached ({used_seats}/{max_seats} active employees on your plan). '
+                    f'Upgrade your subscription under Billing to activate additional employees.',
+                )
+                return redirect('web:employee-edit', pk=employee.pk)
         form.save()
         if 'shift_workflow_enabled' in form.cleaned_data:
             new_wf = form.cleaned_data['shift_workflow_enabled']

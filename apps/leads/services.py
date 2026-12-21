@@ -286,23 +286,37 @@ def validate_row(row, row_number):
     }
 
 
-def get_existing_phone_map():
+def get_existing_phone_map(candidate_phones=None, organization=None):
     """
-    Load existing lead phone numbers once.
+    Load existing lead phone numbers scoped to the active organization.
+    When `candidate_phones` is supplied, uses an indexed `phone_identity__in` query
+    instead of scanning the entire Lead table.
 
     Returns:
         dict[str, Lead]
     """
+    from apps.calls.phone import phone_identity as _compute_phone_identity
+    from apps.tenants.context import get_current_organization
+
+    org = organization or get_current_organization()
+    qs = Lead.objects.filter(organization=org) if org is not None else Lead.objects.all()
+
+    if candidate_phones is not None:
+        identities = {_compute_phone_identity(p) for p in candidate_phones if p}
+        identities.discard("")
+        if not identities:
+            return {}
+        qs = qs.filter(phone_identity__in=identities)
 
     phone_map = {}
 
     for lead in (
-        Lead.objects
-        .select_related("assigned_caller")
+        qs.select_related("assigned_caller")
         .only(
             "id",
             "name",
             "phone",
+            "phone_identity",
             "status",
             "assigned_caller__id",
             "assigned_caller__username",
@@ -319,6 +333,8 @@ def get_existing_phone_map():
         digits = normalize_phone(raw_phone)
         if digits:
             phone_map[digits] = lead
+        if lead.phone_identity:
+            phone_map.setdefault(lead.phone_identity, lead)
 
         from .phone_normalization import get_phone_lookup_variants
         for v in get_phone_lookup_variants(raw_phone):

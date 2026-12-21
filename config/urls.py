@@ -8,6 +8,7 @@ from apps.accounts.api.location import (
     LiveEmployeeLocations,
 )
 from apps.accounts.api.webview_bridge import WebViewSSOTicketView, webview_sso_bridge
+from apps.tenants.api_views import WorkspaceResolveAPIView
 from apps.web import error_views
 
 urlpatterns = [
@@ -17,8 +18,10 @@ urlpatterns = [
     path('api/v1/admin/employee-locations/live/', LiveEmployeeLocations.as_view(), name='employee-locations-live'),
     path('api/v1/admin/employee-locations/history/', EmployeeLocationHistory.as_view(), name='employee-locations-history'),
     path('api/v1/admin/employee-locations/settings/', EmployeeLocationTrackingSettingsView.as_view(), name='employee-locations-settings'),
+    path('api/v1/public/workspaces/resolve/', WorkspaceResolveAPIView.as_view(), name='public-workspace-resolve'),
     path('api/v1/public/', include('apps.leads.api.public_urls')),
     path('api/v1/points/', include('apps.performance.urls')),
+    path('', include('apps.billing.urls')),
     path('', include('apps.messaging.urls')),
     path('', include('apps.quizzes.urls')),
     path('', include('apps.web.urls')),

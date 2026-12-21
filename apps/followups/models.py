@@ -1,8 +1,13 @@
 from django.conf import settings
 from django.db import models
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
-class FollowUp(models.Model):
+class FollowUp(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='followups', db_index=True,
+    )
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
         COMPLETED = "COMPLETED", "Completed"
@@ -48,6 +53,7 @@ class FollowUp(models.Model):
         indexes = [
             models.Index(fields=['status', 'scheduled_at'], name='idx_fu_status_sched'),
             models.Index(fields=['caller', 'status', 'scheduled_at'], name='idx_fu_caller_status_sched'),
+            models.Index(fields=['organization', 'status', 'scheduled_at'], name='idx_fu_org_status_sched'),
         ]
 
     def save(self, *args, **kwargs):

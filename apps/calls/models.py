@@ -1,9 +1,14 @@
 from django.conf import settings
 from django.db import models
+from apps.tenants.scoping import TenantScopedModelMixin
 from .recording_storage import recording_storage
 
 
-class Call(models.Model):
+class Call(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='calls', db_index=True,
+    )
     from apps.leads.courses import Course
     whatsapp_message = models.TextField(blank=True, max_length=4000)
     whatsapp_template = models.ForeignKey('leads.WhatsAppTemplate', null=True, blank=True,
@@ -34,6 +39,8 @@ class Call(models.Model):
             models.Index(fields=["caller", "direction", "started_at"]),
             models.Index(fields=["started_at"], name="idx_call_started_at"),
             models.Index(fields=["submission_fingerprint"], name="idx_call_sub_fp"),
+            models.Index(fields=["organization", "phone_identity"], name="idx_call_org_phone_id"),
+            models.Index(fields=["organization", "started_at"], name="idx_call_org_started"),
         ]
 
 
@@ -61,6 +68,7 @@ class Call(models.Model):
         FOLLOW_UP_REQUIRED = "FOLLOW_UP_REQUIRED", "Follow-up Required"
 
     phone_number = models.CharField(max_length=30, blank=True, db_index=True)
+    phone_identity = models.CharField(max_length=24, blank=True, default='', db_index=True, editable=False)
     direction = models.CharField(
         max_length=10,
         choices=Direction.choices,
@@ -110,6 +118,17 @@ class Call(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
+
+    def save(self, *args, **kwargs):
+        from .phone import phone_identity as _compute_phone_identity
+        computed = _compute_phone_identity(self.phone_number or (self.lead.phone if self.lead_id else ''))[:24]
+        if computed != self.phone_identity:
+            self.phone_identity = computed
+            if kwargs.get('update_fields') is not None:
+                uf = set(kwargs['update_fields'])
+                uf.add('phone_identity')
+                kwargs['update_fields'] = list(uf)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.lead.name if self.lead_id else self.phone_number} - {self.get_outcome_display() or 'Call'}"
@@ -189,7 +208,7 @@ class CallRecording(models.Model):
         return len(self.ai_objections) if isinstance(self.ai_objections, list) else 0
 
 
-class IncomingEnquiryCall(models.Model):
+class IncomingEnquiryCall(TenantScopedModelMixin):
     """Unmatched incoming or missed device calls captured as caller enquiries.
 
     Numbers already present as CRM Leads continue to sync directly into `Call`
@@ -198,6 +217,10 @@ class IncomingEnquiryCall(models.Model):
     an outcome & notes, and optionally convert them into CRM leads — with full
     admin visibility.
     """
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='enquiry_calls', db_index=True,
+    )
     from apps.leads.courses import Course
 
     class CallType(models.TextChoices):

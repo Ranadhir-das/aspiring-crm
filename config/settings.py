@@ -120,6 +120,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "channels",
 
+    "apps.tenants",
+    "apps.billing",
     "apps.accounts",
     "apps.notifications",
     "apps.leads",
@@ -212,6 +214,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.tenants.middleware.OrganizationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -423,7 +426,23 @@ LOGGING = {
 
 # Explicit website origins; never use CORS as authentication.
 from corsheaders.defaults import default_headers
-CORS_ALLOW_HEADERS = (*default_headers, "x-api-key")
+CORS_ALLOW_HEADERS = (*default_headers, "x-api-key", "x-workspace-slug", "x-organization-slug")
+
+# Commercial SaaS multi-tenancy, credential encryption & optional Celery worker config
+SAAS_BASE_DOMAIN = env("SAAS_BASE_DOMAIN", default="vaaniapp.co.in")
+TENANT_POSTGRES_RLS_ENABLED = env.bool("TENANT_POSTGRES_RLS_ENABLED", default=False)
+VAANI_CREDENTIAL_KEY = env("VAANI_CREDENTIAL_KEY", default="")
+VAANI_SELLER_NAME = env("VAANI_SELLER_NAME", default="Vaani Cloud CRM Technologies")
+VAANI_SELLER_GSTIN = env("VAANI_SELLER_GSTIN", default="19AABCV0000A1Z5")
+VAANI_SELLER_ADDRESS = env("VAANI_SELLER_ADDRESS", default="Salt Lake Sector V, Kolkata, West Bengal 700091, India")
+VAANI_BILLING_UPI = env("VAANI_BILLING_UPI", default="vaani.billing@upi")
+VAANI_BILLING_SUPPORT_EMAIL = env("VAANI_BILLING_SUPPORT_EMAIL", default="billing@vaaniapp.co.in")
+
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", default=REDIS_URL or "memory://")
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=REDIS_URL or "cache+memory://")
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=True)
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
 
 # Expo push credentials stay on the server.
 WEBSITE_LEAD_PUSH_ENABLED = env.bool("WEBSITE_LEAD_PUSH_ENABLED", default=not DEMO_MODE)

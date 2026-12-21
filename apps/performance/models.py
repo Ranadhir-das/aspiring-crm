@@ -5,9 +5,14 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.utils import timezone
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
-class PointsEntry(models.Model):
+class PointsEntry(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='points_entries', db_index=True,
+    )
     # NULL denotes pre-policy ledger entries, which reconciliation must not rewrite.
     rules_version = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
 
@@ -43,7 +48,7 @@ class PointsEntry(models.Model):
     event = models.CharField(max_length=32, choices=Event.choices)
     points = models.IntegerField()
     reason = models.TextField()
-    event_key = models.CharField(max_length=180, unique=True)
+    event_key = models.CharField(max_length=180, db_index=True)
     occurred_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='points_recorded')
@@ -51,7 +56,10 @@ class PointsEntry(models.Model):
     class Meta:
         ordering = ['-occurred_at', '-pk']
         indexes = [models.Index(fields=['caller', 'occurred_at']), models.Index(fields=['event', 'occurred_at'])]
-        constraints = [models.CheckConstraint(condition=~Q(reason=''), name='points_reason_required')]
+        constraints = [
+            models.CheckConstraint(condition=~Q(reason=''), name='points_reason_required'),
+            models.UniqueConstraint(fields=['organization', 'event_key'], name='unique_org_points_event_key'),
+        ]
         permissions = [('manage_points', 'Manage caller points and verified milestones')]
 
     @property

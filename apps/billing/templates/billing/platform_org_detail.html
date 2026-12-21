@@ -1,0 +1,114 @@
+{% extends "billing/_saas_shell.html" %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.4rem;">
+  <div>
+    <a href="{% url 'billing:platform-admin' %}" style="font-size:.86rem;">← Back to Platform Admin</a>
+    <h1 style="margin:.25rem 0 0;font-size:1.7rem;">{{ org.name }} <code style="font-size:1rem;color:var(--muted);">({{ org.subdomain_host }})</code></h1>
+  </div>
+  <span class="badge {% if org.status == 'ACTIVE' %}badge-ok{% elif org.status == 'TRIAL' %}badge-info{% else %}badge-err{% endif %}" style="font-size:.88rem;padding:.35rem .8rem;">{{ org.get_status_display }}</span>
+</div>
+
+<section class="grid grid-3" style="margin-bottom:1.4rem;">
+  <div class="card"><div class="kpi-label">Plan &amp; Cycle</div><div class="kpi-value">{{ summary.plan.name }}</div><small style="color:var(--muted);">{{ summary.subscription.get_billing_cycle_display }} · Valid till {{ summary.subscription.current_period_end|date:"d M Y"|default:"—" }}</small></div>
+  <div class="card"><div class="kpi-label">Seats Used</div><div class="kpi-value">{{ summary.seats_used }} / {{ summary.seats_max }}</div><div class="progress-track" style="margin-top:.4rem;"><div class="progress-fill" style="width:{{ summary.seats_pct }}%;"></div></div></div>
+  <div class="card"><div class="kpi-label">AI Minutes Used</div><div class="kpi-value">{{ summary.ai_used }} / {{ summary.ai_max }}</div><div class="progress-track" style="margin-top:.4rem;"><div class="progress-fill" style="width:{{ summary.ai_pct }}%;"></div></div></div>
+</section>
+
+<div class="grid grid-2" style="margin-bottom:1.5rem;align-items:start;">
+  <section class="card">
+    <h2 style="margin:0 0 .85rem;font-size:1.15rem;">Manual Plan Activation &amp; GST Invoice</h2>
+    <form method="post" action="{% url 'billing:platform-activate-plan' org.pk %}">
+      {% csrf_token %}
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="plan_code">Plan</label>
+          <select id="plan_code" name="plan_code">{% for p in plans %}<option value="{{ p.code }}" {% if p.code == summary.plan.code %}selected{% endif %}>{{ p.name }} (₹{{ p.monthly_price_inr|floatformat:0 }}/mo)</option>{% endfor %}</select>
+        </div>
+        <div class="field">
+          <label for="billing_cycle">Cycle</label>
+          <select id="billing_cycle" name="billing_cycle">
+            <option value="MONTHLY">Monthly (30d)</option>
+            <option value="ANNUAL">Annual (365d)</option>
+            <option value="CUSTOM">Custom Duration</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-3">
+        <div class="field"><label for="duration_days">Duration (days)</label><input id="duration_days" name="duration_days" type="number" placeholder="Auto"></div>
+        <div class="field"><label for="seat_limit_override">Seat Override</label><input id="seat_limit_override" name="seat_limit_override" type="number" value="{{ summary.subscription.seat_limit_override|default:'' }}" placeholder="{{ summary.plan.max_active_users }}"></div>
+        <div class="field"><label for="subtotal_inr">Custom Subtotal ₹</label><input id="subtotal_inr" name="subtotal_inr" type="number" step="0.01" placeholder="Plan price"></div>
+      </div>
+      <div class="field"><label for="payment_reference">UPI / NEFT / Bank UTR Reference</label><input id="payment_reference" name="payment_reference" placeholder="e.g. UTR123456789"></div>
+      <div class="field"><label for="note">Internal Note</label><input id="note" name="note" placeholder="Activated after bank verification"></div>
+      <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;margin-bottom:.85rem;">
+        <input type="checkbox" name="issue_invoice" checked> Generate Paid GST Tax Invoice (18% GST, SAC 998314)
+      </label>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Activate Plan &amp; Record Payment</button>
+    </form>
+  </section>
+
+  <section class="grid" style="gap:1rem;">
+    <div class="card">
+      <h2 style="margin:0 0 .7rem;font-size:1.1rem;">Extend Trial</h2>
+      <form method="post" action="{% url 'billing:platform-extend-trial' org.pk %}" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;">
+        {% csrf_token %}
+        <div class="field" style="margin:0;flex:1;min-width:110px;"><label for="days">Extra Days</label><input id="days" name="days" type="number" value="14" min="1" max="365"></div>
+        <div class="field" style="margin:0;flex:2;min-width:160px;"><label for="t_note">Reason</label><input id="t_note" name="note" placeholder="Client evaluation extension"></div>
+        <button type="submit" class="btn btn-outline">Extend Trial</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 .7rem;font-size:1.1rem;">Workspace Access Control</h2>
+      <form method="post" action="{% url 'billing:platform-toggle-status' org.pk %}" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;">
+        {% csrf_token %}
+        <div class="field" style="margin:0;flex:1;min-width:200px;"><label for="s_reason">Reason / Note</label><input id="s_reason" name="reason" placeholder="Payment overdue / Reactivated"></div>
+        {% if org.is_suspended %}
+          <input type="hidden" name="action" value="reactivate">
+          <button type="submit" class="btn btn-primary">Reactivate Workspace</button>
+        {% else %}
+          <input type="hidden" name="action" value="suspend">
+          <button type="submit" class="btn btn-danger">Suspend Workspace</button>
+        {% endif %}
+      </form>
+    </div>
+  </section>
+</div>
+
+<div class="grid grid-2">
+  <div tabindex="0" role="region" aria-labelledby="users-cap" class="table-wrapper">
+    <table class="saas-table">
+      <caption id="users-cap">Workspace Users ({{ org_users|length }})</caption>
+      <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Active</th></tr></thead>
+      <tbody>
+        {% for u in org_users %}
+        <tr>
+          <th scope="row">{{ u.username }}<br><small style="color:var(--muted);">{{ u.email|default:"—" }}</small></th>
+          <td data-label="Role">{{ u.role }}</td>
+          <td data-label="Active">{% if u.is_active %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-muted">No</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div tabindex="0" role="region" aria-labelledby="org-inv-cap" class="table-wrapper">
+    <table class="saas-table">
+      <caption id="org-inv-cap">Invoices ({{ invoices|length }})</caption>
+      <thead><tr><th scope="col">Invoice #</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Link</th></tr></thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <th scope="row"><code>{{ inv.invoice_number }}</code></th>
+          <td data-label="Amount">₹{{ inv.total_inr }}</td>
+          <td data-label="Status"><span class="badge badge-ok">{{ inv.get_status_display }}</span></td>
+          <td data-label="Link"><a href="{% url 'billing:invoice-detail' inv.pk %}" class="btn btn-outline btn-sm">GST PDF</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" style="text-align:center;color:var(--muted);">No invoices yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

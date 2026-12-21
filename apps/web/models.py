@@ -4,6 +4,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models import Q, F
 from django.utils import timezone
+from apps.tenants.scoping import TenantScopedModelMixin
 
 USER = settings.AUTH_USER_MODEL
 FEEDBACK = [
@@ -17,7 +18,11 @@ FEEDBACK = [
 ]
 
 
-class LeaveRequest(models.Model):
+class LeaveRequest(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='leave_requests', db_index=True,
+    )
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'Pending'
         APPROVED = 'APPROVED', 'Approved'
@@ -41,7 +46,11 @@ class LeaveRequest(models.Model):
         return (self.end_date - self.start_date).days + 1
 
 
-class Attendance(models.Model):
+class Attendance(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='attendance_records', db_index=True,
+    )
     employee = models.ForeignKey(USER, on_delete=models.PROTECT, related_name='attendance_records')
     date = models.DateField(default=timezone.localdate)
     status = models.CharField(max_length=16, choices=[('PRESENT', 'Present'), ('WFH', 'Work from home'), ('WEEK_OFF', 'Week off')], default='PRESENT')
@@ -106,12 +115,25 @@ class AttendanceCorrectionRequest(models.Model):
         return f"Correction for {self.employee.username} on {self.date} ({self.status})"
 
 
-class Holiday(models.Model):
+class Holiday(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='holidays', db_index=True,
+    )
     name = models.CharField(max_length=120)
-    date = models.DateField(unique=True)
+    date = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'date'], name='unique_org_holiday_date'),
+        ]
 
 
-class WorkReport(models.Model):
+class WorkReport(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='work_reports', db_index=True,
+    )
     employee = models.ForeignKey(USER, on_delete=models.PROTECT, related_name='work_reports')
     date = models.DateField(default=timezone.localdate)
     work_link = models.URLField(blank=True, max_length=2000)
@@ -143,7 +165,11 @@ class WorkReport(models.Model):
         return 0
 
 
-class Project(models.Model):
+class Project(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='projects', db_index=True,
+    )
     class Status(models.TextChoices):
         ASSIGNED = 'ASSIGNED', 'Assigned'
         STARTED = 'STARTED', 'Started'
@@ -460,7 +486,11 @@ class ProjectWorkReport(models.Model):
                     raise ValidationError({'project': "You cannot submit work entries against a project assigned to another employee."})
 
 
-class Expense(models.Model):
+class Expense(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='expenses', db_index=True,
+    )
     employee = models.ForeignKey(USER, on_delete=models.PROTECT, related_name='expenses')
     category = models.CharField(max_length=60, choices=[(s, s) for s in ['Grocery', 'Electrical Instrument', 'Tickets - Hotels - Travels', 'Office Belonging', 'Medicare', 'Celebrations', 'Other']])
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
@@ -470,7 +500,11 @@ class Expense(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class Payroll(models.Model):
+class Payroll(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='payroll_records', db_index=True,
+    )
     employee = models.ForeignKey(USER, on_delete=models.PROTECT, related_name='payroll_records')
     month = models.DateField(help_text='Choose any date in the payroll month.')
     payment_date = models.DateField()
@@ -490,7 +524,11 @@ class PayrollQuery(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class AuditEvent(models.Model):
+class AuditEvent(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='audit_events', db_index=True,
+    )
     actor = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL)
     category = models.CharField(max_length=40)
     description = models.CharField(max_length=500)
@@ -513,7 +551,11 @@ class LeadQualification(models.Model):
     reminder_enabled = models.BooleanField(default=True)
 
 
-class Customer(models.Model):
+class Customer(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='customers', db_index=True,
+    )
     name = models.CharField(max_length=180)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
@@ -522,7 +564,11 @@ class Customer(models.Model):
         return self.name
 
 
-class Invoice(models.Model):
+class Invoice(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='invoices', db_index=True,
+    )
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='invoices')
     date = models.DateField(default=timezone.localdate)
     room_number = models.CharField(max_length=30, blank=True)
@@ -574,7 +620,11 @@ class AttendancePhotoRequest(models.Model):
     match_score = models.FloatField(null=True, blank=True)
 
 
-class Notice(models.Model):
+class Notice(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='notices', db_index=True,
+    )
     title = models.CharField(max_length=200)
     body = models.TextField(max_length=4000)
     # Empty list means "all employees" — a role-scoped announcement board, not a

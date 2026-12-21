@@ -77,7 +77,7 @@ def authenticate_website_source(request, data_api_key=None, requested_source='')
     if not key:
         raise ApiKeyAuthenticationFailed('API key is required for website lead submissions.')
 
-    source = WebsiteSource.objects.filter(api_key=key).first()
+    source = WebsiteSource.all_objects.select_related('organization').filter(api_key=key).first()
     if not source:
         logger.warning(
             "website_lead_auth_failed source=%s ip=%s reason=invalid_key",
@@ -131,9 +131,12 @@ class PublicLeadCreateView(APIView):
             return response
 
         ip_addr = request.META.get('REMOTE_ADDR', '')
-        lead, is_duplicate, submission = create_website_lead(
-            values, website_source=website_source, ip_address=ip_addr
-        )
+        from apps.tenants.context import organization_scope
+        target_org = getattr(website_source, 'organization', None) if website_source else getattr(request, 'organization', None)
+        with organization_scope(target_org):
+            lead, is_duplicate, submission = create_website_lead(
+                values, website_source=website_source, ip_address=ip_addr
+            )
 
 
         response_data = {'detail': 'Thank you. Your enquiry has been received.'}

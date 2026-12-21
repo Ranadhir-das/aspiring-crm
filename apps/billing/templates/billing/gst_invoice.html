@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GST Tax Invoice {{ invoice.invoice_number }} — Vaani</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 1.5rem; }
+    .sheet { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 2rem; }
+    .row { display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; }
+    th, td { padding: .7rem .75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: .92rem; }
+    th { background: #f1f5f9; font-size: .8rem; text-transform: uppercase; }
+    .right { text-align: right; }
+    .actions { max-width: 780px; margin: 0 auto 1rem; display: flex; justify-content: space-between; }
+    .btn { padding: .55rem 1rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; text-decoration: none; color: #0f172a; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    @media print { body { background: #fff; padding: 0; } .actions { display: none; } .sheet { border: none; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="actions">
+    <a href="{% url 'billing:workspace-billing' %}" class="btn">← Back to Billing</a>
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+  </div>
+  <article class="sheet">
+    <div class="row" style="border-bottom:2px solid #0f172a;padding-bottom:1rem;margin-bottom:1.25rem;">
+      <div>
+        <h1 style="margin:0;font-size:1.45rem;">TAX INVOICE</h1>
+        <p style="margin:.25rem 0 0;color:#475569;font-size:.9rem;">{{ seller_name }}<br>{{ seller_address }}<br><strong>GSTIN:</strong> {{ seller_gstin }}</p>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:1.1rem;font-weight:800;">{{ invoice.invoice_number }}</div>
+        <div style="color:#475569;font-size:.88rem;">Date: {{ invoice.created_at|date:"d M Y" }}<br>Status: <strong>{{ invoice.get_status_display }}</strong></div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-bottom:1rem;font-size:.92rem;">
+      <div>
+        <div style="font-size:.78rem;text-transform:uppercase;color:#64748b;font-weight:700;">Billed To</div>
+        <strong>{{ invoice.organization.name }}</strong><br>
+        Workspace: {{ invoice.organization.subdomain_host }}<br>
+        {% if invoice.organization.billing_address %}{{ invoice.organization.billing_address }}<br>{% endif %}
+        {% if invoice.buyer_gstin %}<strong>Buyer GSTIN:</strong> {{ invoice.buyer_gstin }}{% endif %}
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:.78rem;text-transform:uppercase;color:#64748b;font-weight:700;">Payment Details</div>
+        Mode: {{ invoice.payment_mode }}<br>
+        Reference: <code>{{ invoice.payment_reference|default:"Manual Activation" }}</code><br>
+        {% if invoice.paid_at %}Paid on: {{ invoice.paid_at|date:"d M Y" }}{% endif %}
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Description</th>
+          <th scope="col">SAC Code</th>
+          <th scope="col">Period</th>
+          <th scope="col" class="right">Amount (INR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Vaani Commercial SaaS Subscription — <strong>{{ invoice.plan_name_snapshot }}</strong> ({{ invoice.billing_cycle }})</td>
+          <td>{{ invoice.sac_code }}</td>
+          <td>{% if invoice.period_start %}{{ invoice.period_start|date:"d M Y" }} to {{ invoice.period_end|date:"d M Y" }}{% else %}—{% endif %}</td>
+          <td class="right">₹{{ invoice.subtotal_inr }}</td>
+        </tr>
+        <tr>
+          <td colspan="3" class="right">CGST (9%)</td>
+          <td class="right">₹{{ cgst_inr }}</td>
+        </tr>
+        <tr>
+          <td colspan="3" class="right">SGST (9%)</td>
+          <td class="right">₹{{ sgst_inr }}</td>
+        </tr>
+        <tr style="font-weight:800;font-size:1.02rem;background:#f8fafc;">
+          <td colspan="3" class="right">Total Payable / Paid (INR)</td>
+          <td class="right">₹{{ invoice.total_inr }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="font-size:.82rem;color:#64748b;margin-top:1.5rem;">
+      This is a computer-generated GST Tax Invoice for cloud software subscription services (SAC {{ invoice.sac_code }}). No physical signature is required.
+    </p>
+  </article>
+</body>
+</html>

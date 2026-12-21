@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from apps.tenants.scoping import TenantScopedModelMixin
 
 USER = settings.AUTH_USER_MODEL
 
@@ -8,12 +9,16 @@ def sender_name(user):
     return user.get_full_name() or user.username
 
 
-class ChatChannel(models.Model):
+class ChatChannel(TenantScopedModelMixin):
     class Kind(models.TextChoices):
         GENERAL = 'GENERAL', 'General'
         GROUP = 'GROUP', 'Group'
 
-    name = models.CharField(max_length=100, unique=True)
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='chat_channels', db_index=True,
+    )
+    name = models.CharField(max_length=100)
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.GROUP)
     description = models.CharField(max_length=255, blank=True)
     # Membership only matters for GROUP channels — GENERAL is implicitly everyone
@@ -24,17 +29,27 @@ class ChatChannel(models.Model):
 
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'name'], name='unique_org_chat_channel_name'),
+        ]
 
     def __str__(self):
         return self.name
 
     @staticmethod
     def visible_to(user):
-        return ChatChannel.objects.filter(
+        qs = ChatChannel.objects.filter(
             models.Q(kind=ChatChannel.Kind.GENERAL) | models.Q(members=user)
-        ).distinct()
+        )
+        org_id = getattr(user, 'organization_id', None)
+        if org_id is not None:
+            qs = qs.filter(organization_id=org_id)
+        return qs.distinct()
 
     def is_member(self, user):
+        org_id = getattr(user, 'organization_id', None)
+        if org_id is not None and self.organization_id is not None and self.organization_id != org_id:
+            return False
         return self.kind == self.Kind.GENERAL or self.members.filter(pk=user.pk).exists()
 
 

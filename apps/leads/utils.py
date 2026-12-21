@@ -31,19 +31,31 @@ def mask_phone(phone: str) -> str:
     return p[:3] + "*" * (len(p) - 5) + p[-2:]
 
 
-def find_duplicate_lead(phone: str):
+def find_duplicate_lead(phone: str, organization=None):
     """
-    Find existing Lead by normalized phone number and equivalent variants
-    (supporting India and Bangladesh phone numbers).
-    Uses fast direct database lookup before falling back to full scan.
+    Find existing Lead by indexed `phone_identity` and equivalent normalized variants
+    (supporting India, landlines, and Bangladesh numbers) scoped to the active organization.
+    Eliminates full-table `.iterator()` scans for SaaS scalability.
     """
     if not phone:
         return None
 
+    from apps.calls.phone import phone_identity as _compute_phone_identity
+    from apps.tenants.context import get_current_organization
     from .phone_normalization import get_phone_lookup_variants
+
+    org = organization or get_current_organization()
+    qs = Lead.objects.filter(organization=org) if org is not None else Lead.objects.all()
+
+    ident = _compute_phone_identity(phone)
+    if ident:
+        hit = qs.filter(phone_identity=ident).order_by('pk').first()
+        if hit:
+            return hit
+
     variants = get_phone_lookup_variants(phone)
     if variants:
-        direct = Lead.objects.filter(phone__in=variants).first()
+        direct = qs.filter(phone__in=variants).order_by('pk').first()
         if direct:
             return direct
 
@@ -51,15 +63,4 @@ def find_duplicate_lead(phone: str):
     if not normalized:
         return None
 
-    # Fast path: exact match on phone
-    direct = Lead.objects.filter(phone=normalized).first()
-    if direct:
-        return direct
-
-    # Fallback: compare normalized form on stored leads
-    leads = Lead.objects.only("id", "name", "phone").iterator()
-    for lead in leads:
-        if normalize_phone(lead.phone) == normalized:
-            return lead
-
-    return None
+    return qs.filter(phone=normalized).order_by('pk').first()

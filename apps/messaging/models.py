@@ -6,6 +6,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+from apps.tenants.crypto import decrypt_secret, encrypt_dict_secrets
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
 ALLOWED_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
@@ -43,8 +45,13 @@ def extract_youtube_id(url: str) -> str:
     return ''
 
 
-class ChannelConfig(models.Model):
+class ChannelConfig(TenantScopedModelMixin):
     """Per-channel provider configuration, sender identity, rate limits & quiet hours."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='channel_configs', db_index=True,
+    )
 
     class Channel(models.TextChoices):
         WHATSAPP = 'WHATSAPP', 'WhatsApp'
@@ -62,7 +69,7 @@ class ChannelConfig(models.Model):
         EMAIL_RESEND = 'resend', 'Resend REST API'
         EMAIL_BREVO = 'brevo', 'Brevo (Sendinblue) REST API'
 
-    channel = models.CharField(max_length=20, choices=Channel.choices, unique=True)
+    channel = models.CharField(max_length=20, choices=Channel.choices)
     provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.WA_SANDBOX)
     is_enabled = models.BooleanField(default=True)
 
@@ -108,13 +115,22 @@ class ChannelConfig(models.Model):
 
     class Meta:
         ordering = ['channel']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'channel'], name='unique_org_channel_config'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if isinstance(self.credentials, dict) and self.credentials:
+            self.credentials = encrypt_dict_secrets(self.credentials)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.get_channel_display()} ({self.provider})'
 
     def get_credential(self, key: str, setting_name: str = '', default: str = '') -> str:
         creds = self.credentials if isinstance(self.credentials, dict) else {}
-        val = str(creds.get(key) or '').strip()
+        raw_val = str(creds.get(key) or '').strip()
+        val = decrypt_secret(raw_val).strip() if raw_val else ''
         if val:
             return val
         if setting_name:
@@ -145,8 +161,13 @@ class ChannelConfig(models.Model):
         return info if isinstance(info, dict) else {}
 
 
-class MediaAsset(models.Model):
+class MediaAsset(TenantScopedModelMixin):
     """Reusable images, videos, PDF brochures, and video links for WhatsApp & Email."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='media_assets', db_index=True,
+    )
 
     class AssetType(models.TextChoices):
         IMAGE = 'IMAGE', 'Image (JPG/PNG/WEBP)'
@@ -220,8 +241,13 @@ class MediaAsset(models.Model):
         return ''
 
 
-class MessageTemplate(models.Model):
+class MessageTemplate(TenantScopedModelMixin):
     """Unified omnichannel template supporting WhatsApp (including Meta Templates) & Email."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='message_templates', db_index=True,
+    )
 
     class Channel(models.TextChoices):
         WHATSAPP = 'WHATSAPP', 'WhatsApp Only'
@@ -251,7 +277,7 @@ class MessageTemplate(models.Model):
         DISABLED = 'DISABLED', 'Disabled'
 
     name = models.CharField(max_length=150)
-    slug = models.SlugField(max_length=160, unique=True)
+    slug = models.SlugField(max_length=160, db_index=True)
     channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.BOTH, db_index=True)
     category = models.CharField(max_length=20, choices=Category.choices, default=Category.FOLLOWUP, db_index=True)
 
@@ -308,13 +334,21 @@ class MessageTemplate(models.Model):
 
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'slug'], name='unique_org_msg_template_slug'),
+        ]
 
     def __str__(self):
         return f'{self.name} [{self.get_channel_display()}]'
 
 
-class Campaign(models.Model):
+class Campaign(TenantScopedModelMixin):
     """Bulk & scheduled WhatsApp / Email / Omnichannel campaign with live progress counters."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='messaging_campaigns', db_index=True,
+    )
 
     class Channel(models.TextChoices):
         WHATSAPP = 'WHATSAPP', 'WhatsApp'
@@ -410,8 +444,13 @@ class Campaign(models.Model):
         return min(100, int(round((done / self.total_recipients) * 100)))
 
 
-class AutomationRule(models.Model):
+class AutomationRule(TenantScopedModelMixin):
     """Event-driven automatic WhatsApp / Email workflow rule."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='messaging_automations', db_index=True,
+    )
 
     class Trigger(models.TextChoices):
         LEAD_CREATED = 'LEAD_CREATED', 'New Lead Created / Website Enquiry'
@@ -500,8 +539,13 @@ class ContactPreference(models.Model):
         return max(0, int(86400 - elapsed))
 
 
-class MessageLog(models.Model):
+class MessageLog(TenantScopedModelMixin):
     """Unified immutable ledger & dispatch queue for every WhatsApp & Email message."""
+
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='message_logs', db_index=True,
+    )
 
     class Channel(models.TextChoices):
         WHATSAPP = 'WHATSAPP', 'WhatsApp'

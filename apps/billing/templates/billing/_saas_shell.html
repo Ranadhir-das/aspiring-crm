@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title|default:"Vaani CRM SaaS" }}</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --brand: #2563eb;
+      --brand-dark: #1d4ed8;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255,255,255,.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1240px; margin: 0 auto; padding: .85rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.15rem; color: var(--text); }
+    .brand-dot {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .95rem;
+    }
+    .nav-links { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; font-size: .92rem; }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--brand); text-decoration: none; font-weight: 600; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 1.75rem 1.25rem 3.5rem; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.35rem;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+      padding: .62rem 1.1rem; border-radius: 10px; border: 1px solid transparent;
+      font-weight: 600; font-size: .92rem; cursor: pointer; text-decoration: none;
+      transition: background .15s, border-color .15s, transform .08s;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-primary:hover { background: var(--brand-dark); text-decoration: none; }
+    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-outline:hover { background: var(--surface-2); text-decoration: none; }
+    .btn-danger { background: var(--err); color: #fff; }
+    .btn-sm { padding: .4rem .75rem; font-size: .82rem; border-radius: 8px; }
+    .badge {
+      display: inline-flex; align-items: center; padding: .2rem .6rem;
+      border-radius: 999px; font-size: .76rem; font-weight: 700; letter-spacing: .02em;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-err { background: var(--err-bg); color: var(--err); }
+    .badge-info { background: #dbeafe; color: #1e40af; }
+    .badge-muted { background: var(--surface-2); color: var(--muted); }
+    .grid { display: grid; gap: 1.15rem; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); }
+    .kpi-label { font-size: .8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .kpi-value { font-size: 1.7rem; font-weight: 800; margin-top: .2rem; }
+    .msg-stack { display: grid; gap: .6rem; margin-bottom: 1.25rem; }
+    .alert { padding: .8rem 1rem; border-radius: 10px; font-size: .92rem; border: 1px solid var(--border); }
+    .alert-success { background: var(--ok-bg); color: var(--ok); border-color: #86efac; }
+    .alert-error, .alert-danger { background: var(--err-bg); color: var(--err); border-color: #fca5a5; }
+    .alert-warning { background: var(--warn-bg); color: var(--warn); border-color: #fcd34d; }
+    .alert-info { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+
+    /* Accessible modern form controls with :user-invalid post-interaction validation */
+    .field { display: grid; gap: .3rem; margin-bottom: .9rem; }
+    .field label { font-size: .88rem; font-weight: 600; color: var(--text); }
+    .hint { font-size: .8rem; color: var(--muted); }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: .62rem .8rem; border-radius: 9px;
+      border: 1px solid #cbd5e1; background: #fff; font: inherit; font-size: .95rem; color: var(--text);
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: 2px solid rgba(37, 99, 235, .28); border-color: var(--brand);
+    }
+    :is(input, select, textarea):user-invalid {
+      border-color: var(--err); background: #fef2f2;
+    }
+    .field-error { display: none; color: var(--err); font-size: .82rem; font-weight: 500; }
+    :is(input, select, textarea):user-invalid + .field-error { display: block; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important;
+    }
+
+    /* Accessible container-query responsive tables */
+    .table-wrapper {
+      overflow: auto; max-inline-size: 100%;
+      container-type: inline-size; border: 1px solid var(--border); border-radius: 12px;
+      background: var(--surface);
+    }
+    table.saas-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+    table.saas-table caption { text-align: left; padding: .75rem 1rem; font-weight: 700; color: var(--text); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+    table.saas-table thead th {
+      position: sticky; inset-block-start: 0; z-index: 1;
+      text-align: left; padding: .7rem .9rem; background: var(--surface-2);
+      color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.saas-table tbody td, table.saas-table tbody th {
+      padding: .72rem .9rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle;
+    }
+    table.saas-table tbody tr:last-child td, table.saas-table tbody tr:last-child th { border-bottom: none; }
+    .progress-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #4f46e5); border-radius: 999px; }
+    @container (width < 580px) {
+      table.saas-table, table.saas-table thead, table.saas-table tbody,
+      table.saas-table tr, table.saas-table th, table.saas-table td { display: block; }
+      table.saas-table thead { display: none; }
+      table.saas-table tbody tr { padding: .6rem .8rem; border-bottom: 2px solid var(--border); }
+      table.saas-table tbody td { border-bottom: none; padding: .28rem 0; display: flex; justify-content: space-between; gap: .75rem; }
+      table.saas-table tbody td::before { content: attr(data-label); font-weight: 600; color: var(--muted); }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-dot" aria-hidden="true">V</span>
+        <span>Vaani CRM</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="{% url 'billing:pricing' %}">Pricing</a>
+        <a href="{% url 'billing:signup' %}">Free Trial</a>
+        {% if request.user.is_authenticated %}
+          <a href="/dashboard/">CRM Dashboard</a>
+          <a href="{% url 'billing:workspace-billing' %}">Billing</a>
+          {% if request.user.is_superuser %}
+            <a href="{% url 'billing:platform-admin' %}">Platform Admin</a>
+          {% endif %}
+        {% else %}
+          <a href="/login/" class="btn btn-outline btn-sm">Sign in</a>
+          <a href="{% url 'billing:signup' %}" class="btn btn-primary btn-sm">Start 14-Day Trial</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    {% if messages %}
+      <div class="msg-stack" role="status" aria-live="polite">
+        {% for message in messages %}
+          <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

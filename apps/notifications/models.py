@@ -1,8 +1,13 @@
 from django.conf import settings
 from django.db import models
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
-class Notification(models.Model):
+class Notification(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='notifications', db_index=True,
+    )
     class Type(models.TextChoices):
         LEAD_ASSIGNED = 'LEAD_ASSIGNED', 'Lead assigned'
         TEAM_CHAT = 'TEAM_CHAT', 'Team chat message'

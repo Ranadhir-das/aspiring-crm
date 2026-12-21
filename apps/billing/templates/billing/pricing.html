@@ -1,0 +1,96 @@
+{% extends "billing/_saas_shell.html" %}
+{% block content %}
+<section style="text-align:center;max-width:740px;margin:0 auto 2rem;">
+  <span class="badge badge-info">14-Day Free Trial · No Credit Card Required</span>
+  <h1 style="font-size:clamp(1.85rem,3.5vw,2.65rem);margin:.7rem 0 .6rem;line-height:1.15;">Simple, transparent pricing for modern calling &amp; sales teams</h1>
+  <p style="color:var(--muted);font-size:1.05rem;margin:0 0 1.25rem;">
+    Every plan includes your dedicated <strong>&lt;company&gt;.{{ saas_base_domain }}</strong> workspace, Android Caller App, Windows Desktop Tracker &amp; Indian landline support.
+  </p>
+  <div style="display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px;gap:4px;" role="group" aria-label="Billing period">
+    <button type="button" id="btn-monthly" class="btn btn-primary btn-sm" style="border-radius:999px;" onclick="setCycle('monthly')">Monthly</button>
+    <button type="button" id="btn-annual" class="btn btn-outline btn-sm" style="border-radius:999px;border-color:transparent;" onclick="setCycle('annual')">Annual (2 Months Free)</button>
+  </div>
+</section>
+
+<section class="grid grid-3" style="margin-bottom:2.2rem;">
+  {% for plan in plans %}
+  <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;{% if plan.is_popular %}border:2px solid var(--brand);box-shadow:0 10px 28px rgba(37,99,235,.12);{% endif %}">
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+        <h2 style="margin:0;font-size:1.3rem;">{{ plan.name }}</h2>
+        {% if plan.is_popular %}<span class="badge badge-info">Most Popular</span>{% endif %}
+      </div>
+      <p style="color:var(--muted);font-size:.9rem;margin:.45rem 0 1rem;">{{ plan.tagline }}</p>
+      <div style="margin-bottom:1.1rem;">
+        <span class="price-monthly" style="font-size:2rem;font-weight:800;">₹{{ plan.monthly_price_inr|floatformat:0 }}</span>
+        <span class="price-annual" style="font-size:2rem;font-weight:800;display:none;">₹{{ plan.annual_price_inr|floatformat:0 }}</span>
+        <span class="price-unit" style="color:var(--muted);font-size:.9rem;">/ month + GST</span>
+      </div>
+      <ul style="list-style:none;padding:0;margin:0 0 1.25rem;display:grid;gap:.45rem;font-size:.9rem;">
+        <li>✓ Up to <strong>{{ plan.max_active_users }}</strong> active employees</li>
+        <li>✓ <strong>{% if plan.max_leads == 0 %}Unlimited{% else %}{{ plan.max_leads }}{% endif %}</strong> CRM leads</li>
+        <li>✓ <strong>{{ plan.monthly_ai_minutes }}</strong> AI call transcription mins / mo</li>
+        <li>✓ <strong>{{ plan.max_storage_gb }} GB</strong> cloud recording storage</li>
+        {% if plan.features.messaging %}<li>✓ AiSensy-Grade WhatsApp &amp; Email Hub</li>{% endif %}
+        {% if plan.features.quizzes %}<li>✓ Employee Quizzes &amp; AI Camera Proctoring</li>{% endif %}
+        {% if plan.features.vaani_ai_bot %}<li>✓ Vaani AI Floating Voice Assistant</li>{% endif %}
+      </ul>
+    </div>
+    <a href="{% url 'billing:signup' %}?plan={{ plan.code }}" class="btn {% if plan.is_popular %}btn-primary{% else %}btn-outline{% endif %}" style="width:100%;">
+      Start 14-Day Free Trial
+    </a>
+  </article>
+  {% endfor %}
+</section>
+
+<div tabindex="0" role="region" aria-labelledby="compare-caption" class="table-wrapper">
+  <table class="saas-table">
+    <caption id="compare-caption">Full Feature Comparison</caption>
+    <thead>
+      <tr>
+        <th scope="col">Capability</th>
+        {% for plan in plans %}<th scope="col">{{ plan.name }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Active Employee Seats</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{{ plan.max_active_users }} seats</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">AI Transcription &amp; Summary Quota</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{{ plan.monthly_ai_minutes }} mins / mo</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">AiSensy-Grade WhatsApp &amp; Email Campaigns</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.messaging %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">Add-on</span>{% endif %}</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Employee Quizzes &amp; AI Camera Proctoring</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.quizzes %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Windows Desktop Work Tracker &amp; PC Attendance</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.desktop_tracker %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="row">Vaani AI Voice Assistant</th>
+        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.vaani_ai_bot %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function setCycle(mode) {
+  const annual = mode === 'annual';
+  document.querySelectorAll('.price-monthly').forEach(el => el.style.display = annual ? 'none' : 'inline');
+  document.querySelectorAll('.price-annual').forEach(el => el.style.display = annual ? 'inline' : 'none');
+  document.querySelectorAll('.price-unit').forEach(el => el.textContent = annual ? '/ year + GST' : '/ month + GST');
+  document.getElementById('btn-monthly').className = annual ? 'btn btn-outline btn-sm' : 'btn btn-primary btn-sm';
+  document.getElementById('btn-annual').className = annual ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+}
+</script>
+{% endblock %}

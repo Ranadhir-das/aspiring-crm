@@ -133,17 +133,19 @@ def meta_whatsapp_webhook(request):
 
 @require_GET
 def email_open_pixel(request, token):
-    log = MessageLog.objects.filter(tracking_token=token).first()
+    from apps.tenants.context import organization_scope
+    log = MessageLog.all_objects.select_related('organization', 'campaign').filter(tracking_token=token).first()
     if log:
-        now = timezone.now()
-        updates = {'open_count': F('open_count') + 1}
-        if not log.opened_at:
-            updates['opened_at'] = now
-        if log.status in {MessageLog.Status.SENT, MessageLog.Status.DELIVERED}:
-            updates['status'] = MessageLog.Status.OPENED
-        MessageLog.objects.filter(pk=log.pk).update(**updates)
-        if log.campaign_id:
-            refresh_campaign_counters(log.campaign)
+        with organization_scope(log.organization):
+            now = timezone.now()
+            updates = {'open_count': F('open_count') + 1}
+            if not log.opened_at:
+                updates['opened_at'] = now
+            if log.status in {MessageLog.Status.SENT, MessageLog.Status.DELIVERED}:
+                updates['status'] = MessageLog.Status.OPENED
+            MessageLog.all_objects.filter(pk=log.pk).update(**updates)
+            if log.campaign_id:
+                refresh_campaign_counters(log.campaign)
     resp = HttpResponse(PIXEL_GIF_BYTES, content_type='image/gif')
     resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     return resp
@@ -158,7 +160,7 @@ def email_click_redirect(request, token):
     if not dest.lower().startswith(('http://', 'https://')):
         return HttpResponseBadRequest('Invalid destination URL.')
 
-    log = MessageLog.objects.select_related('template', 'campaign').filter(tracking_token=token).first()
+    log = MessageLog.all_objects.select_related('organization', 'template', 'campaign').filter(tracking_token=token).first()
     if not log:
         return HttpResponseBadRequest('Invalid tracking link.')
 

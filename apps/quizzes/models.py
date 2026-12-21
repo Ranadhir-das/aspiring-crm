@@ -1,12 +1,17 @@
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from apps.tenants.scoping import TenantScopedModelMixin
 
 
 USER = settings.AUTH_USER_MODEL
 
 
-class Quiz(models.Model):
+class Quiz(TenantScopedModelMixin):
+    organization = models.ForeignKey(
+        'tenants.Organization', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='quizzes', db_index=True,
+    )
     class Status(models.TextChoices):
         DRAFT = 'DRAFT', 'Draft'
         PUBLISHED = 'PUBLISHED', 'Published'
@@ -53,6 +58,7 @@ class Quiz(models.Model):
         ordering = ['-created_at', '-id']
         indexes = [
             models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['organization', 'status', '-created_at'], name='idx_quiz_org_status'),
         ]
 
     def __str__(self):
