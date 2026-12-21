@@ -9,7 +9,8 @@ from django.utils.deconstruct import deconstructible
 class PrivateRecordingStorage(FileSystemStorage):
     """Never use MEDIA_ROOT or expose a storage URL for cellular recordings."""
     def __init__(self):
-        super().__init__(location=Path(settings.BASE_DIR) / 'private-call-recordings',
+        location = getattr(settings, 'PRIVATE_RECORDINGS_ROOT', None) or (Path(settings.BASE_DIR) / 'private-call-recordings')
+        super().__init__(location=Path(location),
                          file_permissions_mode=0o600, directory_permissions_mode=0o700)
 
     def url(self, name):
