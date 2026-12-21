@@ -47,7 +47,7 @@ class LeadForm(forms.ModelForm):
         from apps.leads.phone_normalization import normalize_phone_number
         norm, reason = normalize_phone_number(phone)
         if not norm:
-            raise forms.ValidationError(reason or 'Enter a valid Indian or Bangladesh mobile number.')
+            raise forms.ValidationError(reason or 'Enter a valid Indian mobile/landline or Bangladesh mobile number.')
         return norm
 
     def clean_pcb_percentage(self):
@@ -119,12 +119,12 @@ class ImportForm(forms.Form):
     pasted_numbers = forms.CharField(
         widget=forms.Textarea(attrs={
             'rows': 8,
-            'placeholder': 'Paste phone numbers here, one per line...\ne.g.\n9392130350\n+91 6304569634\n+880 1712345678\n8801712345678\n01712345678',
+            'placeholder': 'Paste phone numbers here, one per line...\ne.g.\n9392130350\n+91 6304569634\n033-24809914\n3324809914\n+880 1712345678',
             'class': 'paste-numbers-textarea',
         }),
         required=False,
         label='Paste phone numbers',
-        help_text='One number per line. Indian (+91) and Bangladesh (+880, 88) mobile numbers are automatically recognized and normalized.',
+        help_text='One number per line. Indian mobile (+91), Indian STD landline (033/022/011/044...), toll-free (1800), and Bangladesh mobile (+880) numbers are automatically recognized and normalized.',
     )
 
     caller = CallerChoiceField(widget=forms.Select(attrs={'class': 'caller-select'}),
@@ -183,7 +183,7 @@ class QuickLeadForm(forms.Form):
         from apps.leads.phone_normalization import normalize_phone_number
         norm, reason = normalize_phone_number(value)
         if not norm:
-            raise forms.ValidationError(reason or 'Enter a valid Indian or Bangladesh mobile number.')
+            raise forms.ValidationError(reason or 'Enter a valid Indian mobile/landline or Bangladesh mobile number.')
         return norm
 
 QuickLeadFormSet = forms.formset_factory(QuickLeadForm, extra=10, max_num=1000, validate_max=True, min_num=1, validate_min=True)
@@ -297,7 +297,7 @@ class AdmissionForm(forms.ModelForm):
                 from apps.leads.phone_normalization import normalize_phone_number
                 norm, reason = normalize_phone_number(phone)
                 if not norm:
-                    self.add_error('walk_in_phone', reason or 'Enter a valid Indian or Bangladesh mobile number.')
+                    self.add_error('walk_in_phone', reason or 'Enter a valid Indian mobile/landline or Bangladesh mobile number.')
                 else:
                     cleaned_data['walk_in_phone'] = norm
 

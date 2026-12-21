@@ -5,8 +5,8 @@
 {% block breadcrumb %}Import leads{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'web/course-intake.css' %}?v=6">
-<script src="{% static 'web/course-intake.js' %}?v=4" defer></script>
+<link rel="stylesheet" href="{% static 'web/course-intake.css' %}?v=7">
+<script src="{% static 'web/course-intake.js' %}?v=5" defer></script>
 
 <div class="page-heading import-header">
   <div>
@@ -88,6 +88,7 @@
 
         {{ form.import_method }}
         {{ form.idempotency_key }}
+        <input type="hidden" name="submitted_action" id="id_submitted_action" value="">
         <input type="hidden" name="import_token" id="id_import_token" value="{{ preview.import_token|default:form.import_token.value|default:'' }}">
         <input type="hidden" name="duplicate_policy" id="id_duplicate_policy" value="">
         <input type="hidden" name="check_duplicates" id="id_check_duplicates" value="{% if duplicate_alert %}0{% else %}1{% endif %}">
@@ -118,7 +119,7 @@
             <label for="{{ form.pasted_numbers.id_for_label }}">Paste phone numbers</label>
             <span class="input-tag">1 number per line</span>
           </div>
-          <p class="field-description">Indian mobile numbers (+91) and Bangladesh mobile numbers (+880, 88, 01...) are automatically recognized and normalized. Duplicate numbers within the pasted list and existing CRM leads are imported as separate leads.</p>
+          <p class="field-description">Indian mobile (+91), Indian STD landlines (e.g. 033-24809914, 3324809914, 022-62946200, 011-47141414), toll-free (1800), and Bangladesh mobile (+880, 017...) numbers are automatically recognized and normalized for direct dialing.</p>
           {{ form.pasted_numbers }}
           {{ form.pasted_numbers.errors }}
         </div>
@@ -209,17 +210,18 @@
           </div>
           <h3>Paste Phone Numbers</h3>
         </div>
-        <p class="muted">Paste 10-digit Indian numbers in any standard format:</p>
+        <p class="muted">Paste Indian mobile, STD landline, or Bangladesh numbers in any standard format:</p>
         <div class="format-examples">
           <span class="format-pill"><code>9392130350</code></span>
           <span class="format-pill"><code>+91 6304569634</code></span>
-          <span class="format-pill"><code>9179897 73522</code></span>
-          <span class="format-pill"><code>63041 53694</code></span>
+          <span class="format-pill"><code>033-24809914</code></span>
+          <span class="format-pill"><code>3324809914</code></span>
+          <span class="format-pill"><code>011-47141414</code></span>
         </div>
         <ul class="guide-bullet-list">
+          <li>Indian landlines without leading <code>0</code> (e.g. Excel exports like <code>3324809914</code>, <code>2262946200</code>, <code>1147141414</code>) are automatically normalized with leading <code>0</code> for direct mobile dialing.</li>
           <li>Braces <code>{ ... }</code> or empty lines are ignored.</li>
-          <li>Duplicate phone numbers are imported as separate leads.</li>
-          <li>New leads start as <strong>Pending</strong> with blank names.</li>
+          <li>New leads start as <strong>Pending</strong> with blank names when pasted.</li>
         </ul>
       </div>
 
@@ -237,10 +239,12 @@
             <span class="col-type-tag required">Required</span>
             <span class="col-pill">phone</span>
             <span class="col-pill">mobile</span>
+            <span class="col-pill">landline</span>
           </div>
           <div class="badge-group" style="margin-top: 6px;">
             <span class="col-type-tag optional">Optional</span>
             <span class="col-pill">name</span>
+            <span class="col-pill">company</span>
             <span class="col-pill">email</span>
             <span class="col-pill">location</span>
             <span class="col-pill">college</span>
@@ -507,7 +511,7 @@
     <div class="panel-heading" style="margin-top:20px;">
       <div>
         <h3>Skipped Entries ({{ paste_result.skipped_count }})</h3>
-        <p class="muted">These entries could not be converted to a valid Indian or Bangladesh mobile number:</p>
+        <p class="muted">These entries could not be converted to a valid Indian mobile/landline or Bangladesh mobile number:</p>
       </div>
     </div>
     <div class="table-scroll">
@@ -540,7 +544,7 @@
     <div>
       <h2>Import preview</h2>
       <span class="badge interested">Preferred course: {{ preview.course_label }}</span>
-      <p>{{ preview.total_rows }} rows · {{ preview.duplicate_count|default:0 }} duplicates · {{ preview.error_count|default:0 }} invalid rows</p>
+      <p>{{ preview.total_rows }} rows · <strong>{{ preview.valid_count|default:0 }} ready</strong>{% if preview.landline_count %} ({{ preview.landline_count }} landline{% if preview.landline_count != 1 %}s{% endif %}){% endif %} · {{ preview.duplicate_count|default:0 }} duplicates · {{ preview.error_count|default:0 }} invalid rows</p>
     </div>
     {% if preview.success %}
     <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -566,6 +570,18 @@
   {% if not preview.success %}
     <div class="notice error">Missing required columns: {{ preview.columns.missing_columns|join:', ' }}</div>
   {% endif %}
+  {% if preview.rows %}
+  <div class="preview-filter-bar" role="group" aria-label="Filter preview rows">
+    <button type="button" class="preview-filter-btn is-active" data-preview-filter="all">All ({{ preview.total_rows }})</button>
+    <button type="button" class="preview-filter-btn" data-preview-filter="ready">Ready ({{ preview.valid_count|default:0 }})</button>
+    {% if preview.landline_count %}
+    <button type="button" class="preview-filter-btn" data-preview-filter="landline">Landlines ({{ preview.landline_count }})</button>
+    {% endif %}
+    {% if preview.error_count %}
+    <button type="button" class="preview-filter-btn is-danger" data-preview-filter="invalid">Invalid ({{ preview.error_count }})</button>
+    {% endif %}
+  </div>
+  {% endif %}
   <div class="table-scroll">
     <table>
       <thead>
@@ -577,15 +593,34 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in preview.rows|slice:':100' %}
-        <tr>
+        {% for row in preview.rows|slice:':300' %}
+        <tr class="preview-row"
+            data-row-status="{% if row.errors %}invalid{% else %}ready{% endif %}"
+            data-phone-type="{{ row.phone_type|default:'' }}">
           <td>{{ row.row_number }}</td>
           <td>{{ row.data.name }}</td>
-          <td>{{ row.data.phone }}</td>
           <td>
-            {{ row.errors|join:' ' }} {{ row.warnings|join:' ' }}
-            {% if not row.errors and not row.warnings %}
-              <span class="badge interested">Ready</span>
+            <div>{{ row.data.phone }}</div>
+            {% if row.normalized_phone and row.normalized_phone != row.data.phone %}
+              <div class="preview-phone-norm">→ <code>{{ row.normalized_phone }}</code></div>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.errors %}
+              <span class="preview-error-text">{{ row.errors|join:' ' }}</span>
+            {% else %}
+              {% if row.phone_type == 'indian_landline' %}
+                <span class="phone-type-pill is-landline">Landline</span>
+              {% elif row.phone_type == 'indian_toll_free' %}
+                <span class="phone-type-pill is-tollfree">Toll-Free</span>
+              {% elif row.phone_type == 'bangladesh_mobile' %}
+                <span class="phone-type-pill is-bd">BD</span>
+              {% endif %}
+              {% if row.warnings %}
+                {{ row.warnings|join:' ' }}
+              {% else %}
+                <span class="badge interested">Ready</span>
+              {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -593,7 +628,11 @@
       </tbody>
     </table>
   </div>
-  <p class="muted padded">Showing up to 100 preview rows.</p>
+  {% if preview.total_rows > 300 %}
+    <p class="muted padded">Showing first 300 of {{ preview.total_rows }} preview rows (all {{ preview.valid_count|default:0 }} valid rows will be imported).</p>
+  {% else %}
+    <p class="muted padded">Showing all {{ preview.rows|length }} preview rows.</p>
+  {% endif %}
 </section>
 {% endif %}
 

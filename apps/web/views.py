@@ -966,7 +966,7 @@ def lead_import(request):
     if request.method == 'POST' and form.is_valid():
         upload = form.cleaned_data.get('file')
         pasted_text = form.cleaned_data.get('pasted_numbers')
-        action = request.POST.get('action')
+        action = request.POST.get('action') or request.POST.get('submitted_action')
         caller_obj = form.cleaned_data.get('caller')
         caller_display = (caller_obj.get_full_name() or caller_obj.username) if caller_obj else None
 
@@ -1115,7 +1115,13 @@ def lead_import(request):
                             if import_token:
                                 cleanup_import_preview_file(import_token, request.user.id)
                                 request.session.pop('lead_import_token', None)
-                            if result.get('no_new_leads'):
+                            if result.get('no_valid_leads'):
+                                messages.error(
+                                    request,
+                                    f"No valid phone numbers found in \"{result['filename']}\" ({result['skipped_count']} invalid row(s) skipped). Review the file and try again."
+                                )
+                                form = ImportForm(initial={'import_method': 'file'})
+                            elif result.get('no_new_leads'):
                                 messages.warning(
                                     request,
                                     f"All {result['duplicate_count']} valid lead row(s) in \"{result['filename']}\" were duplicates. 0 new leads were created or assigned."

@@ -86,19 +86,41 @@ class PhoneNormalizationTests(TestCase):
     def test_invalid_numbers_rejected_without_truncating(self):
         invalid_cases = [
             ("93921303", "too short"),
-            ("5123456789", "must start with 6, 7, 8, or 9"),
-            ("2345678901", "must start with 6, 7, 8, or 9"),
+            ("638352222", "too short"),
+            ("0987654321", "leading 0"),
+            ("1012345678", "invalid 10-digit"),
             ("9876543210123", "too long"),
             ("+1 5551234567", "Unsupported country code"),
             ("939213abcd", "invalid characters"),
-            ("+91 5123456789", "must start with 6, 7, 8, or 9"),
-            ("915123456789", "must start with 6, 7, 8, or 9"),
+            ("+91 0012345678", "invalid indian phone"),
+            ("910012345678", "invalid 12-digit indian"),
         ]
         for raw, reason_snippet in invalid_cases:
             normalized, reason = normalize_indian_mobile(raw)
             self.assertIsNone(normalized, f"Expected {raw} to be rejected")
             self.assertIsNotNone(reason)
             self.assertIn(reason_snippet.lower(), reason.lower())
+
+    def test_indian_landline_and_toll_free_formats(self):
+        cases = [
+            ("3324809914", "03324809914"),
+            ("033-2480-9914", "03324809914"),
+            ("+91 33 2480 9914", "03324809914"),
+            ("913324809914", "03324809914"),
+            ("2262946200", "02262946200"),
+            ("4424612898", "04424612898"),
+            ("1147141414", "01147141414"),
+            ("011-47141414", "01147141414"),
+            ("3473272296", "03473272296"),
+            ("4842633358", "04842633358"),
+            ("5222234567", "05222234567"),
+            ("18001234567", "18001234567"),
+            ("1800-123-456", "1800123456"),
+        ]
+        for raw, expected in cases:
+            normalized, reason = normalize_indian_mobile(raw)
+            self.assertEqual(normalized, expected, f"Failed for {raw}")
+            self.assertIsNone(reason)
 
     def test_bangladesh_mobile_formats(self):
         cases = [
@@ -128,28 +150,30 @@ class PhoneNormalizationTests(TestCase):
         +91 6304569634
         9179897 73522
         63041 53694
+        3324809914
 
         9392130350
-        5123456789
+        0987654321
         98765
         +1 2025550143
         }
         """
         parsed = parse_pasted_phone_numbers(text)
-        self.assertEqual(len(parsed["valid_numbers"]), 5)  # 4 unique + 1 duplicate
+        self.assertEqual(len(parsed["valid_numbers"]), 6)  # 4 mobile + 1 landline + 1 duplicate
         self.assertIn("9392130350", parsed["valid_numbers"])
         self.assertIn("6304569634", parsed["valid_numbers"])
         self.assertIn("7989773522", parsed["valid_numbers"])
         self.assertIn("6304153694", parsed["valid_numbers"])
+        self.assertIn("03324809914", parsed["valid_numbers"])
         self.assertEqual(parsed["valid_numbers"].count("9392130350"), 2)
 
         self.assertEqual(len(parsed["invalid_entries"]), 3)
         invalid_originals = [item["entry"] for item in parsed["invalid_entries"]]
-        self.assertIn("5123456789", invalid_originals)
+        self.assertIn("0987654321", invalid_originals)
         self.assertIn("98765", invalid_originals)
         self.assertIn("+1 2025550143", invalid_originals)
 
-        self.assertEqual(parsed["total_submitted"], 8)
+        self.assertEqual(parsed["total_submitted"], 9)
         self.assertGreaterEqual(parsed["ignored_count"], 2)  # { and } and blank lines
 
 

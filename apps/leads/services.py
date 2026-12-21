@@ -41,7 +41,7 @@ def normalize_column_name(column):
     if column is None:
         return ""
 
-    key = str(column).strip().lower().replace(" ", "_").replace("-", "_")
+    key = str(column).strip().lower().replace(" ", "_").replace("-", "_").strip(".:")
     alias_map = {
         "mobile": "phone",
         "mobile_number": "phone",
@@ -51,10 +51,30 @@ def normalize_column_name(column):
         "contact": "phone",
         "contact_no": "phone",
         "contact_number": "phone",
+        "telephone": "phone",
+        "telephone_no": "phone",
+        "telephone_number": "phone",
+        "tel": "phone",
+        "tel_no": "phone",
+        "tel_number": "phone",
+        "landline": "phone",
+        "landline_no": "phone",
+        "landline_number": "phone",
+        "whatsapp": "phone",
+        "whatsapp_no": "phone",
+        "whatsapp_number": "phone",
         "full_name": "name",
         "student_name": "name",
         "candidate_name": "name",
         "lead_name": "name",
+        "company": "name",
+        "company_name": "name",
+        "business_name": "name",
+        "organization": "name",
+        "organisation": "name",
+        "client_name": "name",
+        "agency": "name",
+        "agency_name": "name",
     }
     return alias_map.get(key, key)
 
@@ -85,13 +105,21 @@ def read_csv_file(file):
         normalized_row = {}
 
         for key, value in row.items():
+            if key is None:
+                continue
             normalized_key = normalize_column_name(key)
+            if not normalized_key:
+                continue
 
-            normalized_row[normalized_key] = (
-                value.strip()
-                if isinstance(value, str)
-                else value
-            )
+            val_str = value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
+            # Do not overwrite an already-populated aliased field (e.g. Phone) with a blank secondary column (e.g. Landline)
+            if normalized_key in normalized_row and normalized_row[normalized_key] and not val_str:
+                continue
+            normalized_row[normalized_key] = val_str
+
+        # Skip completely empty lines (e.g. trailing blank CSV rows)
+        if not any(v for v in normalized_row.values()):
+            continue
 
         rows.append(normalized_row)
 
@@ -108,12 +136,14 @@ def read_xlsx_file(file):
         read_only=True,
         data_only=True,
     )
+    try:
+        worksheet = workbook.active
 
-    worksheet = workbook.active
-
-    rows_data = list(
-        worksheet.iter_rows(values_only=True)
-    )
+        rows_data = list(
+            worksheet.iter_rows(values_only=True)
+        )
+    finally:
+        workbook.close()
 
     if not rows_data:
         return [], []
@@ -141,7 +171,12 @@ def read_xlsx_file(file):
                     val_str = str(value).strip()
                 else:
                     val_str = ""
+                if header in normalized_row and normalized_row[header] and not val_str:
+                    continue
                 normalized_row[header] = val_str
+
+        if not any(v for v in normalized_row.values()):
+            continue
 
         rows.append(normalized_row)
 
@@ -191,7 +226,7 @@ def validate_columns(headers):
 def validate_row(row, row_number):
     """
     Validate one imported lead row.
-    Supports Indian and Bangladesh mobile phone numbers.
+    Supports Indian mobile, Indian landline, Indian toll-free, and Bangladesh mobile numbers.
     """
 
     errors = []
@@ -206,11 +241,13 @@ def validate_row(row, row_number):
         errors.append("Phone is required.")
 
     normalized_phone = ""
+    phone_type = ""
     if phone:
-        from .phone_normalization import normalize_phone_number
+        from .phone_normalization import classify_phone_type, normalize_phone_number
         norm, reason = normalize_phone_number(phone)
         if norm is not None:
             normalized_phone = norm
+            phone_type = classify_phone_type(norm)
         else:
             errors.append(f"Phone number is invalid: {reason}")
 
@@ -245,6 +282,7 @@ def validate_row(row, row_number):
         "errors": errors,
         "warnings": warnings,
         "normalized_phone": normalized_phone,
+        "phone_type": phone_type,
     }
 
 
@@ -360,17 +398,32 @@ def check_duplicate_from_map(phone, phone_map):
     if normalized in phone_map:
         return phone_map[normalized]
 
-    # Indian formats (10 digits starting with 6-9)
-    if len(normalized) == 10 and normalized[0] in "6789":
-        match = phone_map.get(f"91{normalized}") or phone_map.get(f"0{normalized}")
+    # Indian mobile & landline formats (10 digits national, 11 digits with 0, 12 digits with 91)
+    from .phone_normalization import (
+        _is_bangladesh_mobile_10,
+        _is_indian_landline_10,
+        _is_indian_landline_10_with_cc,
+    )
+    if len(normalized) == 10 and (normalized[0] in "6789" or _is_indian_landline_10(normalized)):
+        match = (
+            phone_map.get(f"91{normalized}")
+            or phone_map.get(f"+91{normalized}")
+            or phone_map.get(f"0{normalized}")
+        )
         if match:
             return match
-    elif len(normalized) == 12 and normalized.startswith("91") and normalized[2] in "6789":
-        match = phone_map.get(normalized[2:])
+    elif len(normalized) == 12 and normalized.startswith("91") and (
+        normalized[2] in "6789" or _is_indian_landline_10_with_cc(normalized[2:])
+    ):
+        nat10 = normalized[2:]
+        match = phone_map.get(nat10) or phone_map.get(f"0{nat10}") or phone_map.get(f"+91{nat10}")
         if match:
             return match
-    elif len(normalized) == 11 and normalized.startswith("0") and normalized[1] in "6789":
-        match = phone_map.get(normalized[1:])
+    elif len(normalized) == 11 and normalized.startswith("0") and (
+        normalized[1] in "6789" or _is_indian_landline_10(normalized[1:])
+    ):
+        nat10 = normalized[1:]
+        match = phone_map.get(nat10) or phone_map.get(f"91{nat10}") or phone_map.get(f"+91{nat10}")
         if match:
             return match
 
@@ -393,7 +446,7 @@ def check_duplicate_from_map(phone, phone_map):
             or phone_map.get(national_11)
             or phone_map.get(national_10)
         )
-    elif len(normalized) == 11 and normalized.startswith("01"):
+    elif len(normalized) == 11 and normalized.startswith("0") and _is_bangladesh_mobile_10(normalized[1:]):
         national_10 = normalized[1:]  # 1XXXXXXXXX
         full_13 = f"88{normalized}"
         code_88_12 = f"88{national_10}"
@@ -402,7 +455,7 @@ def check_duplicate_from_map(phone, phone_map):
             or phone_map.get(national_10)
             or phone_map.get(code_88_12)
         )
-    elif len(normalized) == 10 and normalized.startswith("1"):
+    elif len(normalized) == 10 and _is_bangladesh_mobile_10(normalized):
         full_13 = f"880{normalized}"
         national_11 = f"0{normalized}"
         code_88_12 = f"88{normalized}"
@@ -448,6 +501,7 @@ def preview_import(file):
     preview_rows = []
 
     valid_count = 0
+    landline_count = 0
     warning_count = 0
     duplicate_count = 0
     error_count = 0
@@ -515,6 +569,8 @@ def preview_import(file):
             error_count += 1
         else:
             valid_count += 1
+            if validation.get("phone_type") == "indian_landline":
+                landline_count += 1
 
         if validation["warnings"]:
             warning_count += 1
@@ -555,6 +611,7 @@ def preview_import(file):
             "duplicate": bool(duplicate),
             "duplicate_info": dup_info,
             "normalized_phone": validation["normalized_phone"],
+            "phone_type": validation.get("phone_type", ""),
         })
 
     new_unique_count = max(0, valid_count - duplicate_count)
@@ -565,6 +622,7 @@ def preview_import(file):
         "columns": column_result,
         "total_rows": len(rows),
         "valid_count": valid_count,
+        "landline_count": landline_count,
         "new_unique_count": new_unique_count,
         "warning_count": warning_count,
         "duplicate_count": duplicate_count,
@@ -711,6 +769,21 @@ def commit_import(
                 "skipped_count": skipped_count,
             }
 
+        if not staged_lead_models and skipped_count > 0:
+            return {
+                "success": False,
+                "no_valid_leads": True,
+                "duplicate_policy": policy,
+                "batch_id": None,
+                "filename": getattr(file, "name", "leads.csv"),
+                "total_rows": len(rows),
+                "created_count": 0,
+                "duplicate_count": duplicate_count,
+                "skipped_duplicate_count": skipped_duplicate_count,
+                "warning_count": warning_count,
+                "skipped_count": skipped_count,
+            }
+
         batch = LeadImportBatch.objects.create(
             filename=file.name,
             imported_by=imported_by,
@@ -719,12 +792,14 @@ def commit_import(
 
         for item in staged_lead_models:
             row = item["row"]
+            raw_phone = str(row.get("phone", "")).strip() if row.get("phone") is not None else ""
+            canonical_phone = item.get("normalized_phone") or raw_phone
             lead = Lead(
                 import_batch=batch,
                 preferred_course=preferred_course,
                 preferred_course_custom=preferred_course_custom,
                 name=str(row.get("name", "")).strip() if row.get("name") is not None else "",
-                phone=str(row.get("phone", "")).strip() if row.get("phone") is not None else "",
+                phone=canonical_phone,
                 email=str(row.get("email", "")).strip() if row.get("email") is not None else "",
                 location=str(row.get("location", "")).strip() if row.get("location") is not None else "",
                 college=str(row.get("college", "")).strip() if row.get("college") is not None else "",

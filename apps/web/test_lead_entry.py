@@ -20,7 +20,7 @@ class LeadEntryTests(TestCase):
         self.assertEqual(result['created_count'], 3)
         self.assertEqual(result['duplicate_count'], 1)
         self.assertEqual(Lead.objects.filter(import_batch_id=result['batch_id']).count(), 3)
-        self.assertEqual(Lead.objects.filter(phone='09876543210').count(), 2)
+        self.assertEqual(Lead.objects.filter(phone='9876543210').count(), 2)
 
     def test_quick_download_import_validation_and_access(self):
         data = {'form-TOTAL_FORMS': '1', 'form-INITIAL_FORMS': '0', 'form-0-name': 'Alice', 'form-0-phone': '09876543210', 'action': 'download'}

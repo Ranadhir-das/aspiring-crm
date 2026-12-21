@@ -119,11 +119,13 @@
   // 5. Double-click & in-flight submission prevention
   let isSubmitting = false;
   let clickedAction = 'import';
+  const submittedActionInput = document.getElementById('id_submitted_action');
 
   document.querySelectorAll('button[type="submit"]').forEach(btn => {
     if (btn.form === form || btn.closest('.course-import-form') || btn.getAttribute('form') === form.id) {
       btn.addEventListener('click', () => {
         clickedAction = btn.value || 'import';
+        if (submittedActionInput) submittedActionInput.value = clickedAction;
         const policy = btn.getAttribute('data-dup-policy');
         if (policy && dupPolicyInput) {
           dupPolicyInput.value = policy;
@@ -142,6 +144,10 @@
       return false;
     }
 
+    const submitterVal = (e.submitter && e.submitter.value) ? e.submitter.value : clickedAction;
+    clickedAction = submitterVal || 'import';
+    if (submittedActionInput) submittedActionInput.value = clickedAction;
+
     isSubmitting = true;
     const submitBtn = document.getElementById('submit-import-btn');
     const previewImportBtn = document.getElementById('preview-import-btn');
@@ -156,12 +162,16 @@
       if (previewImportBtn) previewImportBtn.innerHTML = '<span>Importing leads...</span>';
     }
 
-    if (submitBtn) submitBtn.disabled = true;
-    if (previewBtn) previewBtn.disabled = true;
-    if (previewImportBtn) previewImportBtn.disabled = true;
-    document.querySelectorAll('.dup-action-btn, .dup-inline-btn').forEach(b => {
-      if (b.value !== clickedAction) b.disabled = true;
-    });
+    // Defer disabling buttons to next tick so the browser includes the clicked button's
+    // name="action" value in the POST body before the button becomes disabled.
+    setTimeout(() => {
+      if (submitBtn) submitBtn.disabled = true;
+      if (previewBtn) previewBtn.disabled = true;
+      if (previewImportBtn) previewImportBtn.disabled = true;
+      document.querySelectorAll('.dup-action-btn, .dup-inline-btn').forEach(b => {
+        b.disabled = true;
+      });
+    }, 0);
 
     // Safety timeout in case the submit is blocked by browser validation or aborted
     setTimeout(() => {
@@ -178,6 +188,30 @@
         previewImportBtn.disabled = false;
         previewImportBtn.innerHTML = '<span>Import Leads Now</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>';
       }
+      document.querySelectorAll('.dup-action-btn, .dup-inline-btn').forEach(b => {
+        b.disabled = false;
+      });
     }, 15000);
   });
+
+  // 6. Preview table filter pills (All / Ready / Landlines / Invalid)
+  const previewFilterBtns = document.querySelectorAll('.preview-filter-btn');
+  const previewRows = document.querySelectorAll('.preview-row');
+  if (previewFilterBtns.length && previewRows.length) {
+    previewFilterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-preview-filter') || 'all';
+        previewFilterBtns.forEach(b => b.classList.toggle('is-active', b === btn));
+        previewRows.forEach(row => {
+          const status = row.getAttribute('data-row-status');
+          const ptype = row.getAttribute('data-phone-type');
+          let show = true;
+          if (mode === 'ready') show = status === 'ready';
+          else if (mode === 'invalid') show = status === 'invalid';
+          else if (mode === 'landline') show = status === 'ready' && ptype === 'indian_landline';
+          row.classList.toggle('is-hidden', !show);
+        });
+      });
+    });
+  }
 })();

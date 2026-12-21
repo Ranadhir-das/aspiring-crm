@@ -1591,3 +1591,86 @@ dialog.dup-alert-dialog[open] {
     width: 100%;
   }
 }
+
+/* Preview table filters & landline/normalized indicators */
+.preview-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 2px 14px;
+}
+.preview-filter-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.preview-filter-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.preview-filter-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.preview-filter-btn.is-danger:not(.is-active) {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.preview-row.is-hidden {
+  display: none;
+}
+.preview-phone-norm {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.preview-phone-norm code {
+  font-weight: 600;
+  color: var(--accent);
+}
+.phone-type-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.phone-type-pill.is-landline {
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+}
+.phone-type-pill.is-tollfree {
+  background: rgba(168, 85, 247, 0.14);
+  color: #7c3aed;
+}
+.phone-type-pill.is-bd {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+.preview-error-text {
+  color: #dc2626;
+  font-size: 12.5px;
+}
+[data-theme="dark"] .phone-type-pill.is-landline {
+  color: #93c5fd;
+}
+[data-theme="dark"] .phone-type-pill.is-tollfree {
+  color: #d8b4fe;
+}
+[data-theme="dark"] .phone-type-pill.is-bd {
+  color: #6ee7b7;
+}
+[data-theme="dark"] .preview-error-text,
+[data-theme="dark"] .preview-filter-btn.is-danger:not(.is-active) {
+  color: #f87171;
+}
