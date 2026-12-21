@@ -17,6 +17,8 @@ DEMO_CANONICAL_USERNAMES = frozenset({
     'demo_counselor1',
     'demo_employee1',
     'demo_it_lead',
+    'demo_it_dev1',
+    'demo_it_dev2',
     'demo_photo_caller',
 })
 

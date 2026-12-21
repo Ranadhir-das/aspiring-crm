@@ -188,3 +188,47 @@ class Phase1SaaSHardeningTests(TestCase):
         }
         with self.assertRaises(ImproperlyConfigured):
             validate_demo_settings(bad_cfg)
+
+    def test_8_client_demo_showcase_seeder_populates_all_modules_idempotently(self):
+        from django.utils import timezone
+        from apps.leads.models import Service
+        from apps.web.demo_showcase_seeder import seed_client_demo_showcase
+        from apps.quizzes.models import Quiz, QuizAttempt, QuizProctorEvent
+        from apps.messaging.models import Campaign, MessageLog, MessageTemplate
+        from apps.calls.models import CallRecording, IncomingEnquiryCall
+        from apps.activity.models import DesktopDailySummary, DesktopDevice
+
+        users = {
+            'demo_admin': User.objects.create_user(username='demo_admin', password='DemoPassword123!', role=User.Role.ADMIN),
+            'demo_manager': User.objects.create_user(username='demo_manager', password='DemoPassword123!', role=User.Role.MANAGER),
+            'demo_caller1': User.objects.create_user(username='demo_caller1', password='DemoPassword123!', role=User.Role.CALLER),
+            'demo_caller2': User.objects.create_user(username='demo_caller2', password='DemoPassword123!', role=User.Role.CALLER),
+            'demo_counselor1': User.objects.create_user(username='demo_counselor1', password='DemoPassword123!', role=User.Role.COUNSELOR),
+            'demo_employee1': User.objects.create_user(username='demo_employee1', password='DemoPassword123!', role=User.Role.EMPLOYEE),
+            'demo_it_lead': User.objects.create_user(username='demo_it_lead', password='DemoPassword123!', role=User.Role.IT, is_it_team_lead=True),
+        }
+        services = {
+            code: Service.objects.get_or_create(code=code, defaults={'name': code, 'is_active': True})[0]
+            for code in ('MBBS_ABROAD', 'MBBS_INDIA', 'STUDY_ABROAD', 'APOSTILLE')
+        }
+        today = timezone.localdate()
+        res1 = seed_client_demo_showcase(users, services, today, 'DemoPassword123!')
+        self.assertGreaterEqual(res1['quizzes'], 2)
+        self.assertGreaterEqual(res1['quiz_attempts'], 4)
+        self.assertGreaterEqual(res1['quiz_proctor_events'], 14)
+        self.assertGreaterEqual(res1['msg_campaigns'], 3)
+        self.assertGreaterEqual(res1['msg_logs'], 30)
+        self.assertGreaterEqual(res1['desktop_devices'], 4)
+        self.assertGreaterEqual(res1['desktop_summaries'], 16)
+        self.assertGreaterEqual(IncomingEnquiryCall.objects.count(), 8)
+        self.assertGreaterEqual(CallRecording.objects.filter(transcript_status='COMPLETED').count(), 8)
+
+        # Idempotent re-run must not duplicate campaigns, quizzes, or enquiries
+        before_q = Quiz.objects.count()
+        before_c = Campaign.objects.count()
+        before_e = IncomingEnquiryCall.objects.count()
+        seed_client_demo_showcase(users, services, today, 'DemoPassword123!')
+        self.assertEqual(Quiz.objects.count(), before_q)
+        self.assertEqual(Campaign.objects.count(), before_c)
+        self.assertEqual(IncomingEnquiryCall.objects.count(), before_e)
+

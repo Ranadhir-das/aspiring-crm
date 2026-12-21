@@ -409,13 +409,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         validate_demo_database_for_seeding()
+        explicit_password = bool((options.get("password") or os.environ.get("DEMO_DEFAULT_PASSWORD") or "").strip())
         demo_password = self._resolve_demo_password(options)
         do_reset = bool(options.get("reset"))
 
         with transaction.atomic():
             if do_reset:
                 self._reset_demo_dataset()
-            summary = self._seed_all(demo_password)
+            summary = self._seed_all(demo_password, explicit_password=explicit_password)
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -423,11 +424,13 @@ class Command(BaseCommand):
                 f"(users={summary['users']}, services={summary['services']}, "
                 f"leads={summary['leads']}, calls={summary['calls']}, "
                 f"recordings={summary['recordings']}, followups={summary['followups']}, "
-                f"work_sessions={summary['work_sessions']})."
+                f"quizzes={summary.get('quizzes', 0)}, msg_logs={summary.get('msg_logs', 0)}, "
+                f"desktop_devices={summary.get('desktop_devices', 0)}, "
+                f"enquiries={summary.get('enquiries', 0)})."
             )
         )
 
-    def _seed_all(self, demo_password):
+    def _seed_all(self, demo_password, *, explicit_password=False):
         from apps.accounts.models import EmployeeService, User
         from apps.activity.models import (
             ActivityBreak,
@@ -493,7 +496,7 @@ class Command(BaseCommand):
         for p in DEMO_PERSONAS:
             env_pwd_key = f"DEMO_{p['username'].upper()}_PASSWORD"
             user_pwd = (os.environ.get(env_pwd_key) or demo_password).strip()
-            user, _ = User.objects.update_or_create(
+            user, created = User.objects.update_or_create(
                 username=p["username"],
                 defaults={
                     "first_name": p["first_name"],
@@ -511,11 +514,15 @@ class Command(BaseCommand):
                     "can_contact_via_message": p["can_contact_via_message"],
                     "shift_workflow_enabled": p["shift_workflow_enabled"],
                     "shift_geofence_enforced": False,
-                    "desktop_tracking_enabled": False,
+                    "desktop_tracking_enabled": bool(p.get("desktop_tracking_enabled", False)),
                 },
             )
-            user.set_password(user_pwd)
-            user.save(update_fields=["password"])
+            if explicit_password or os.environ.get(env_pwd_key) or created or not user.has_usable_password():
+                if not explicit_password and not os.environ.get(env_pwd_key) and "demo_admin" in users and users["demo_admin"].has_usable_password():
+                    user.password = users["demo_admin"].password
+                else:
+                    user.set_password(user_pwd)
+                user.save(update_fields=["password"])
             users[p["username"]] = user
 
         # Assign manager relationships
@@ -1130,169 +1137,24 @@ class Command(BaseCommand):
                 data={"type": "LEAD_ASSIGNED", "count": 4},
             )
 
-        # Showcase newly added Vaani features (IT Team Lead, Employee Quizzes,
-        # AiSensy-style Messaging Sandbox, Incoming Enquiry Calls) cleanly in demo.
-        self._seed_modern_demo_showcase(users, today)
+        # Showcase newly added Vaani features (rich client-demo data across ALL modules)
+        from apps.web.demo_showcase_seeder import seed_client_demo_showcase
+
+        showcase_stats = seed_client_demo_showcase(
+            users, services, today, demo_password, explicit_password=explicit_password
+        )
 
         return {
             "users": len(users),
             "services": len(services),
-            "leads": len(leads),
-            "calls": calls_created,
-            "recordings": recordings_created,
+            "leads": showcase_stats.get("total_leads", len(leads)),
+            "calls": showcase_stats.get("total_calls", calls_created),
+            "recordings": showcase_stats.get("total_recordings", recordings_created),
             "followups": followups_created,
             "work_sessions": work_sessions_count,
+            "quizzes": showcase_stats.get("quizzes", 0),
+            "quiz_attempts": showcase_stats.get("quiz_attempts", 0),
+            "msg_logs": showcase_stats.get("msg_logs", 0),
+            "desktop_devices": showcase_stats.get("desktop_devices", 0),
+            "enquiries": showcase_stats.get("enquiries_added", 0),
         }
-
-    def _seed_modern_demo_showcase(self, users, today):
-        now = timezone.now()
-        admin_user = users["demo_admin"]
-        it_lead = users.get("demo_it_lead")
-        if it_lead:
-            it_lead.is_it_team_lead = True
-            it_lead.save(update_fields=["is_it_team_lead"])
-            from apps.web.models import Project
-            Project.objects.get_or_create(
-                title="Demo SaaS Landing Page & Analytics Refresh",
-                employee=it_lead,
-                defaults={
-                    "description": "Demonstrates IT Team Lead workspace, due-date tracking & deliverables.",
-                    "assigned_by": admin_user,
-                    "due_date": today + timedelta(days=5),
-                    "status": Project.Status.IN_PROGRESS,
-                },
-            )
-
-        # 1. Employee Quiz + AI Camera Proctoring Demo
-        try:
-            from apps.quizzes.models import (
-                Quiz,
-                QuizAnswer,
-                QuizAssignment,
-                QuizAttempt,
-                QuizQuestion,
-            )
-            quiz, _ = Quiz.objects.get_or_create(
-                title="Sales & Compliance Readiness Quiz (Demo)",
-                defaults={
-                    "description": "Evaluate product knowledge with timed questions and optional AI Camera Proctoring.",
-                    "created_by": admin_user,
-                    "status": Quiz.Status.PUBLISHED,
-                    "camera_proctoring_enabled": True,
-                    "time_limit_minutes": 10,
-                    "passing_percentage": 60,
-                    "max_warnings": 3,
-                    "auto_submit_on_max_warnings": False,
-                },
-            )
-            if not quiz.questions.exists():
-                q_specs = [
-                    ("Which greeting best opens an inbound inquiry call?", "Warm greeting + company name + ask how to help", "Ask for payment first", "Put caller on hold immediately", "Hang up and send SMS", "A"),
-                    ("What should a caller do immediately after an interested call?", "Schedule a dated follow-up & log clear notes", "Delete the lead", "Ignore for 10 days", "Export personal data", "A"),
-                    ("True or False: Vaani supports Indian landline numbers with STD codes.", "True", "False", "", "", "A"),
-                    ("Which feature lets managers verify live exam integrity?", "AI Camera Proctoring & Evidence Gallery", "Static PDF only", "Manual paper forms", "Disabled camera mode", "A"),
-                    ("Where can management review incoming missed inquiry calls?", "Enquiry Calls dashboard & Caller App tab", "Server logs only", "Paper register", "Nowhere", "A"),
-                ]
-                created_qs = []
-                for idx, (prompt, a, b, c, d, corr) in enumerate(q_specs, start=1):
-                    created_qs.append(QuizQuestion.objects.create(
-                        quiz=quiz,
-                        order=idx,
-                        question_type=QuizQuestion.QuestionType.TRUE_FALSE if not c else QuizQuestion.QuestionType.MCQ,
-                        prompt=prompt,
-                        option_a=a,
-                        option_b=b,
-                        option_c=c,
-                        option_d=d,
-                        correct_option=corr,
-                        points=1,
-                    ))
-                for uname in ("demo_caller1", "demo_caller2", "demo_employee1"):
-                    u = users.get(uname)
-                    if u:
-                        QuizAssignment.objects.get_or_create(quiz=quiz, employee=u, defaults={"assigned_by": admin_user})
-                caller1 = users.get("demo_caller1")
-                if caller1 and not QuizAttempt.objects.filter(quiz=quiz, employee=caller1).exists():
-                    att = QuizAttempt.objects.create(
-                        quiz=quiz,
-                        employee=caller1,
-                        status=QuizAttempt.Status.SUBMITTED,
-                        started_at=now - timedelta(hours=3, minutes=4),
-                        submitted_at=now - timedelta(hours=3),
-                        total_duration_seconds=215,
-                        total_questions=len(created_qs),
-                        answered_count=len(created_qs),
-                        correct_count=4,
-                        score=4,
-                        max_score=len(created_qs),
-                        percentage=80.0,
-                        integrity_score=96,
-                        warning_count=0,
-                    )
-                    for i, qq in enumerate(created_qs):
-                        sel = qq.correct_option if i < 4 else "B"
-                        QuizAnswer.objects.create(
-                            attempt=att,
-                            question=qq,
-                            selected_option=sel,
-                            is_correct=(sel == qq.correct_option),
-                            points_earned=1 if sel == qq.correct_option else 0,
-                            duration_seconds=35 + i * 4,
-                        )
-        except Exception:
-            pass
-
-        # 2. Messaging Sandbox (WhatsApp & Email)
-        try:
-            from apps.messaging.models import ChannelConfig, MessageTemplate
-            ChannelConfig.objects.get_or_create(
-                channel=ChannelConfig.Channel.WHATSAPP,
-                defaults={"provider": "sandbox", "is_active": True, "sender_name": "Vaani Demo WhatsApp"},
-            )
-            ChannelConfig.objects.get_or_create(
-                channel=ChannelConfig.Channel.EMAIL,
-                defaults={"provider": "sandbox", "is_active": True, "sender_name": "Vaani Demo Email", "sender_email": "demo@demo.vaaniapp.co.in"},
-            )
-            MessageTemplate.objects.get_or_create(
-                slug="demo-whatsapp-welcome",
-                defaults={
-                    "name": "Demo Welcome Inquiry (WhatsApp)",
-                    "channel": ChannelConfig.Channel.WHATSAPP,
-                    "category": MessageTemplate.Category.UTILITY,
-                    "body_text": "Hi {{name}}, thanks for connecting with Vaani Demo CRM! Reply YES to schedule a quick walkthrough.",
-                    "status": MessageTemplate.Status.APPROVED,
-                    "created_by": admin_user,
-                },
-            )
-        except Exception:
-            pass
-
-        # 3. Incoming & Missed Enquiry Calls Demo
-        try:
-            from apps.calls.models import IncomingEnquiryCall
-            caller1 = users.get("demo_caller1")
-            if caller1 and not IncomingEnquiryCall.objects.filter(caller=caller1).exists():
-                IncomingEnquiryCall.objects.create(
-                    caller=caller1,
-                    phone_number="+919000008811",
-                    phone_identity="9000008811",
-                    caller_contact_name="Prospective Inquiry (Received)",
-                    call_type=IncomingEnquiryCall.CallType.RECEIVED,
-                    status=IncomingEnquiryCall.Status.NEW,
-                    started_at=now - timedelta(hours=2),
-                    duration_seconds=94,
-                    device_call_key="demo-enq-received-1",
-                )
-                IncomingEnquiryCall.objects.create(
-                    caller=caller1,
-                    phone_number="03324809914",
-                    phone_identity="3324809914",
-                    caller_contact_name="Kolkata B2B Landline (Missed)",
-                    call_type=IncomingEnquiryCall.CallType.MISSED,
-                    status=IncomingEnquiryCall.Status.NEW,
-                    started_at=now - timedelta(minutes=45),
-                    duration_seconds=0,
-                    device_call_key="demo-enq-missed-2",
-                )
-        except Exception:
-            pass
