@@ -309,6 +309,13 @@ class Lead(models.Model):
         auto_now=True,
     )
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['assigned_caller', 'status'], name='idx_lead_caller_status'),
+            models.Index(fields=['assigned_caller', 'created_at'], name='idx_lead_caller_created'),
+            models.Index(fields=['source'], name='idx_lead_source'),
+        ]
+
     def __str__(self):
         return f"{self.name} - {self.phone}"
 

@@ -96,6 +96,15 @@ def _json_payload(request) -> dict:
 @csrf_exempt
 @require_http_methods(['GET', 'POST'])
 def meta_whatsapp_webhook(request):
+    from apps.web.rate_limit import check_rate_limit, trusted_client_ip
+    allowed, retry_after = check_rate_limit(
+        'meta_wa_webhook', trusted_client_ip(request), limit=120, window_seconds=60
+    )
+    if not allowed:
+        resp = HttpResponse('Rate limit exceeded.', status=429)
+        resp['Retry-After'] = str(retry_after)
+        return resp
+
     cfg = get_or_init_channel_config(ChannelConfig.Channel.WHATSAPP)
 
     if request.method == 'GET':
@@ -142,20 +151,36 @@ def email_open_pixel(request, token):
 
 @require_GET
 def email_click_redirect(request, token):
+    from .rendering import verify_click_url_signature
+
     dest = (request.GET.get('u') or '').strip()
+    sig = (request.GET.get('sig') or '').strip()
     if not dest.lower().startswith(('http://', 'https://')):
         return HttpResponseBadRequest('Invalid destination URL.')
-    log = MessageLog.objects.filter(tracking_token=token).first()
-    if log:
-        now = timezone.now()
-        updates = {'click_count': F('click_count') + 1}
-        if not log.clicked_at:
-            updates['clicked_at'] = now
-        if log.status in {MessageLog.Status.SENT, MessageLog.Status.DELIVERED, MessageLog.Status.OPENED}:
-            updates['status'] = MessageLog.Status.CLICKED
-        MessageLog.objects.filter(pk=log.pk).update(**updates)
-        if log.campaign_id:
-            refresh_campaign_counters(log.campaign)
+
+    log = MessageLog.objects.select_related('template', 'campaign').filter(tracking_token=token).first()
+    if not log:
+        return HttpResponseBadRequest('Invalid tracking link.')
+
+    # Prevent open-redirect abuse: require valid HMAC signature or exact match to stored CTA URL
+    allowed_urls = set()
+    if log.template and getattr(log.template, 'cta_url', ''):
+        allowed_urls.add(log.template.cta_url.strip())
+    if log.campaign and getattr(log.campaign, 'cta_url', ''):
+        allowed_urls.add(log.campaign.cta_url.strip())
+
+    if not (verify_click_url_signature(token, dest, sig) or (allowed_urls and dest in allowed_urls)):
+        return HttpResponseForbidden('Untrusted redirect destination.')
+
+    now = timezone.now()
+    updates = {'click_count': F('click_count') + 1}
+    if not log.clicked_at:
+        updates['clicked_at'] = now
+    if log.status in {MessageLog.Status.SENT, MessageLog.Status.DELIVERED, MessageLog.Status.OPENED}:
+        updates['status'] = MessageLog.Status.CLICKED
+    MessageLog.objects.filter(pk=log.pk).update(**updates)
+    if log.campaign_id:
+        refresh_campaign_counters(log.campaign)
     return HttpResponseRedirect(dest)
 
 

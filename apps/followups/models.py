@@ -44,6 +44,12 @@ class FollowUp(models.Model):
 
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['status', 'scheduled_at'], name='idx_fu_status_sched'),
+            models.Index(fields=['caller', 'status', 'scheduled_at'], name='idx_fu_caller_status_sched'),
+        ]
+
     def save(self, *args, **kwargs):
         from django.utils import timezone
         update_fields = kwargs.get("update_fields")

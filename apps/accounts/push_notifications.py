@@ -17,6 +17,8 @@ EXPO_BASE = 'https://exp.host/--/api/v2/push/'
 
 
 def _expo_http(path, payload):
+    if getattr(settings, 'DEMO_MODE', False) or not getattr(settings, 'PUSH_NOTIFICATIONS_ENABLED', True):
+        raise RuntimeError('Outbound push notifications are disabled in this environment.')
     headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
     access_token = getattr(settings, 'EXPO_PUSH_ACCESS_TOKEN', '')
     if access_token:

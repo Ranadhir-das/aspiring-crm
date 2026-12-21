@@ -27,7 +27,9 @@ from apps.accounts.location_consumer import EmployeeLocationConsumer
 
 application = ProtocolTypeRouter({
     'http': django_asgi_app,
-    'websocket': TokenOrSessionAuthMiddlewareStack(URLRouter(websocket_urlpatterns + [
-        path('ws/employee-locations/', AllowedHostsOriginValidator(EmployeeLocationConsumer.as_asgi())),
-    ])),
+    'websocket': AllowedHostsOriginValidator(
+        TokenOrSessionAuthMiddlewareStack(URLRouter(websocket_urlpatterns + [
+            path('ws/employee-locations/', EmployeeLocationConsumer.as_asgi()),
+        ]))
+    ),
 })

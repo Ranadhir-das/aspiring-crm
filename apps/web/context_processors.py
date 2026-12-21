@@ -105,7 +105,7 @@ def notifications(request):
         if user.role in {'ADMIN', 'SUPER_ADMIN'}:
             photo_url = reverse('web:photo-attendance')
             for req in (AttendancePhotoRequest.objects.filter(action='ENROLL', status='PENDING')
-                        .select_related('employee').order_by('-created_at')[:20]):
+                        .select_related('employee').defer('photo').order_by('-created_at')[:20]):
                 is_signup = req.employee.registration_pending
                 items.append({
                     'icon': '🆕' if is_signup else '📷',
@@ -287,7 +287,18 @@ def user_shift(request):
 
 
 def seo_context(request):
-    """Provides clean query-free canonical base & self-referencing canonical URL on every page."""
+    """Provides clean query-free canonical URLs plus DEMO_MODE banner/flag context on every page."""
+    from django.conf import settings
+    demo_mode = bool(getattr(settings, 'DEMO_MODE', False))
+    user = getattr(request, 'user', None)
+    demo_ctx = {
+        'DEMO_MODE': demo_mode,
+        'is_demo_mode': demo_mode,
+        'demo_banner_text': getattr(settings, 'DEMO_BANNER_TEXT', 'VAANI DEMO ENVIRONMENT — Fictional sample data only.'),
+        'demo_banner_subtext': getattr(settings, 'DEMO_BANNER_SUBTEXT', 'Evaluation environment with synthetic records.'),
+        'user_is_authenticated': bool(user and getattr(user, 'is_authenticated', False)),
+        'desktop_tracker_enabled': bool(getattr(settings, 'DESKTOP_TRACKER_ENABLED', True)),
+    }
     try:
         scheme = 'https' if request.is_secure() else request.scheme
         host = request.get_host()
@@ -296,9 +307,11 @@ def seo_context(request):
         return {
             'canonical_base': base,
             'default_canonical_url': f'{base}{path}',
+            **demo_ctx,
         }
     except Exception:
         return {
             'canonical_base': '',
             'default_canonical_url': '',
+            **demo_ctx,
         }

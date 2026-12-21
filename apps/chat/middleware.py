@@ -9,18 +9,29 @@ from django.core.cache import cache
 
 @database_sync_to_async
 def user_from_token(token_key):
+    from django.utils import timezone
     from rest_framework.authtoken.models import Token
+    from apps.accounts.models import CallerSession
     try:
-        return Token.objects.select_related('user').get(key=token_key).user
+        user = Token.objects.select_related('user').get(key=token_key).user
     except Token.DoesNotExist:
         return AnonymousUser()
+    if not user.is_active or getattr(user, 'registration_pending', False):
+        return AnonymousUser()
+    session = CallerSession.objects.filter(caller=user, logged_out_at__isnull=True).order_by('-logged_in_at').first()
+    if not session or not session.verified_at or not session.expires_at or session.expires_at <= timezone.now():
+        return AnonymousUser()
+    return user
 
 
 @database_sync_to_async
 def user_from_id(user_id):
     from apps.accounts.models import User
     try:
-        return User.objects.get(pk=user_id)
+        user = User.objects.get(pk=user_id)
+        if not user.is_active or getattr(user, 'registration_pending', False):
+            return AnonymousUser()
+        return user
     except User.DoesNotExist:
         return AnonymousUser()
 

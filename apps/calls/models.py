@@ -32,6 +32,8 @@ class Call(models.Model):
         indexes = [
             models.Index(fields=["caller", "started_at"]),
             models.Index(fields=["caller", "direction", "started_at"]),
+            models.Index(fields=["started_at"], name="idx_call_started_at"),
+            models.Index(fields=["submission_fingerprint"], name="idx_call_sub_fp"),
         ]
 
 

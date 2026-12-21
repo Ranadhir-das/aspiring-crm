@@ -639,8 +639,9 @@ class DesktopDevice(models.Model):
 
     def check_token(self, token: str) -> bool:
         import hashlib
+        import hmac
         expected = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        return self.auth_token_hash == expected
+        return hmac.compare_digest(self.auth_token_hash or "", expected)
 
     def revoke(self, revoked_by_user, reason: str = "") -> None:
         self.is_revoked = True

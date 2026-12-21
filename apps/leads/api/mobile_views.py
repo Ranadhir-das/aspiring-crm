@@ -351,16 +351,22 @@ class MobileCounsellingView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from apps.accounts.capabilities import is_caller_capable, is_management_user
+
         user = request.user
-        if user.role == User.Role.COUNSELOR:
+        if user.role == User.Role.COUNSELOR and not is_caller_capable(user):
             return Response({"detail": "Counselors use the counselor workspace."}, status=status.HTTP_403_FORBIDDEN)
+        is_mgmt = is_management_user(user)
+        is_caller = is_caller_capable(user)
+        if not (is_mgmt or is_caller):
+            return Response({"detail": "You do not have permission to access counselling records."}, status=status.HTTP_403_FORBIDDEN)
         lead_id = request.query_params.get("lead_id") or request.query_params.get("lead")
 
         if lead_id and str(lead_id).isdigit():
             lead = Lead.objects.filter(pk=int(lead_id)).first()
             if not lead:
                 return Response({"detail": "Lead not found."}, status=status.HTTP_404_NOT_FOUND)
-            if user.role == User.Role.CALLER and lead.assigned_caller_id != user.id:
+            if not is_mgmt and lead.assigned_caller_id != user.id:
                 return Response(
                     {"detail": "You can only view counselling records for your assigned leads."},
                     status=status.HTTP_403_FORBIDDEN,
@@ -372,10 +378,10 @@ class MobileCounsellingView(APIView):
                 "counsellings": CounsellingItemSerializer(records, many=True).data,
             })
 
-        if user.role == User.Role.CALLER:
-            qs = Counselling.objects.filter(caller=user).select_related("lead", "created_by").order_by("-conducted_at", "-created_at")
-        else:
+        if is_mgmt:
             qs = Counselling.objects.all().select_related("lead", "caller", "created_by").order_by("-conducted_at", "-created_at")
+        else:
+            qs = Counselling.objects.filter(caller=user).select_related("lead", "created_by").order_by("-conducted_at", "-created_at")
 
         search = request.query_params.get("search", "").strip()
         if search:
@@ -397,9 +403,15 @@ class MobileCounsellingView(APIView):
 
     @transaction.atomic
     def post(self, request):
+        from apps.accounts.capabilities import is_caller_capable, is_management_user
+
         user = request.user
-        if user.role == User.Role.COUNSELOR:
+        if user.role == User.Role.COUNSELOR and not is_caller_capable(user):
             return Response({"detail": "Counselors use the counselor workspace."}, status=status.HTTP_403_FORBIDDEN)
+        is_mgmt = is_management_user(user)
+        is_caller = is_caller_capable(user)
+        if not (is_mgmt or is_caller):
+            return Response({"detail": "You do not have permission to record counselling."}, status=status.HTTP_403_FORBIDDEN)
         serializer = CreateCounsellingSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -410,12 +422,12 @@ class MobileCounsellingView(APIView):
             return Response({"detail": "Lead not found."}, status=status.HTTP_404_NOT_FOUND)
 
         if not lead:
-            if user.role != User.Role.CALLER:
+            if not is_caller:
                 return Response({'detail': 'Only callers can record new visitor counselling.'}, status=403)
             if user.services.exists() and not user.services.filter(is_active=True).exists():
                 return Response({'detail': 'You have no active services configured.'}, status=403)
 
-        if lead and user.role == User.Role.CALLER:
+        if lead and not is_mgmt:
             if lead.assigned_caller_id != user.id:
                 return Response(
                     {"detail": "You can only record counselling for your assigned leads."},

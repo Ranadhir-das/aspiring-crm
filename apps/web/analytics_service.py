@@ -1110,19 +1110,44 @@ def get_analytics_overview(user, params):
     ]
 
     # -------------------------------------------------------------
-    # 9. Source Performance & Conversion Matrix
+    # 9. Source Performance & Conversion Matrix (4 grouped queries instead of 32 N+1 queries)
     # -------------------------------------------------------------
+    from django.db.models.functions import Lower
+    top_sources = list(lead_sources[:8])
+    src_keys_lower = [str(s_item['source']).lower() for s_item in top_sources if s_item.get('source')]
+    lead_counts_by_src = {}
+    call_counts_by_src = {}
+    int_counts_by_src = {}
+    adm_counts_by_src = {}
+    if src_keys_lower:
+        lead_counts_by_src = {
+            row['src_l']: row['c']
+            for row in leads_qs.annotate(src_l=Lower('source')).filter(src_l__in=src_keys_lower).values('src_l').annotate(c=Count('id'))
+        }
+        call_counts_by_src = {
+            row['src_l']: row['c']
+            for row in calls_qs.filter(started_at__range=(start_dt, end_dt)).annotate(src_l=Lower('lead__source')).filter(src_l__in=src_keys_lower).values('src_l').annotate(c=Count('id'))
+        }
+        int_counts_by_src = {
+            row['src_l']: row['c']
+            for row in leads_qs.annotate(src_l=Lower('source')).filter(src_l__in=src_keys_lower).filter(
+                Q(status=Lead.Status.INTERESTED, created_at__range=(start_dt, end_dt)) |
+                Q(calls__outcome=Call.Outcome.INTERESTED, calls__started_at__range=(start_dt, end_dt))
+            ).values('src_l').annotate(c=Count('id', distinct=True))
+        }
+        adm_counts_by_src = {
+            row['src_l']: row['c']
+            for row in admissions_qs.filter(admission_date__range=(start_dt.date(), end_dt.date())).annotate(src_l=Lower('lead__source')).filter(src_l__in=src_keys_lower).values('src_l').annotate(c=Count('id'))
+        }
+
     source_matrix = []
-    for s_item in lead_sources[:8]:
+    for s_item in top_sources:
         src_key = s_item['source']
-        sub_leads = leads_qs.filter(source__iexact=src_key)
-        l_cnt = sub_leads.count()
-        c_cnt = calls_qs.filter(lead__source__iexact=src_key, started_at__range=(start_dt, end_dt)).count()
-        i_cnt = sub_leads.filter(
-            Q(status=Lead.Status.INTERESTED, created_at__range=(start_dt, end_dt)) |
-            Q(calls__outcome=Call.Outcome.INTERESTED, calls__started_at__range=(start_dt, end_dt))
-        ).distinct().count()
-        a_cnt = admissions_qs.filter(lead__source__iexact=src_key, admission_date__range=(start_dt.date(), end_dt.date())).count()
+        src_l = str(src_key or '').lower()
+        l_cnt = lead_counts_by_src.get(src_l, 0)
+        c_cnt = call_counts_by_src.get(src_l, 0)
+        i_cnt = int_counts_by_src.get(src_l, 0)
+        a_cnt = adm_counts_by_src.get(src_l, 0)
         rate = round((a_cnt / l_cnt * 100), 1) if l_cnt else 0.0
         source_matrix.append({
             'source': src_key,

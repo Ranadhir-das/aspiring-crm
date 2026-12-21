@@ -4,9 +4,21 @@ Allows a single employee account to have approved Caller and Counselor capabilit
 simultaneously, while preserving the legacy User.role scalar and existing single-role
 workflows.
 """
+from django.conf import settings
 from django.db.models import Q
 
 FACE_VERIFICATION_EXEMPT_ROLES = {'ADMIN', 'SUPER_ADMIN', 'COUNSELOR'}
+
+DEMO_CANONICAL_USERNAMES = frozenset({
+    'demo_admin',
+    'demo_manager',
+    'demo_caller1',
+    'demo_caller2',
+    'demo_counselor1',
+    'demo_employee1',
+    'demo_it_lead',
+    'demo_photo_caller',
+})
 
 
 def is_caller_capable(user):
@@ -56,6 +68,13 @@ def is_face_verification_exempt(user):
     """
     if not user or not getattr(user, 'is_authenticated', False):
         return False
+    if (
+        getattr(settings, 'DEMO_MODE', False)
+        and getattr(user, 'is_active', False)
+        and not getattr(user, 'registration_pending', False)
+        and getattr(user, 'username', None) in DEMO_CANONICAL_USERNAMES
+    ):
+        return True
     if is_caller_capable(user):
         return False
     return getattr(user, 'role', None) in FACE_VERIFICATION_EXEMPT_ROLES

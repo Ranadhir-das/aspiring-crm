@@ -49,6 +49,18 @@ def assistant_query(request):
     """Handles a text or voice-transcribed command from the floating CRM AI bot."""
     _ensure_crm_access(request.user)
 
+    from .rate_limit import check_rate_limit
+    allowed, retry_after = check_rate_limit(
+        'assistant_query', f'user:{request.user.pk}', limit=25, window_seconds=60
+    )
+    if not allowed:
+        resp = JsonResponse(
+            {"error": "Too many AI queries. Please wait a few seconds before trying again."},
+            status=429,
+        )
+        resp["Retry-After"] = str(retry_after)
+        return resp
+
     try:
         body = json.loads(request.body.decode("utf-8") or "{}")
     except (ValueError, UnicodeDecodeError):

@@ -37,6 +37,27 @@ class CRMLoginView(LoginView):
     template_name = 'web/login.html'
     authentication_form = LoginForm
 
+    def post(self, request, *args, **kwargs):
+        from django.http import HttpResponse
+        from .rate_limit import check_rate_limit, trusted_client_ip
+        ip = trusted_client_ip(request)
+        uname = (request.POST.get('username') or '').strip().lower()[:64]
+        allowed_ip, retry_ip = check_rate_limit('web_login_ip', ip, limit=30, window_seconds=300)
+        allowed_acct, retry_acct = (
+            check_rate_limit('web_login_acct', f'{ip}:{uname}', limit=12, window_seconds=300)
+            if uname else (True, 0)
+        )
+        if not allowed_ip or not allowed_acct:
+            retry = max(retry_ip, retry_acct)
+            resp = HttpResponse(
+                'Too many login attempts. Please wait a few minutes and try again.',
+                status=429,
+                content_type='text/plain',
+            )
+            resp['Retry-After'] = str(retry)
+            return resp
+        return super().post(request, *args, **kwargs)
+
     def get_default_redirect_url(self):
         user = self.request.user
         from apps.accounts.capabilities import can_access_calling_workspace

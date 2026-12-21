@@ -1,0 +1,39 @@
+{% if is_demo_mode %}
+<div id="vaani-demo-banner" class="vaani-demo-banner" role="region" aria-label="Demo environment notice" style="background:linear-gradient(90deg,#1e1850 0%,#2a2370 50%,#1e1850 100%);color:#ffffff;border-bottom:1px solid rgba(255,255,255,0.14);font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12.5px;line-height:1.4;position:relative;z-index:1001;">
+  <div class="demo-banner-content" style="max-width:1280px;margin:0 auto;padding:7px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="demo-banner-indicator" aria-hidden="true" style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.4);padding:2px 9px;border-radius:9999px;">
+        <span class="demo-pulse-ring"></span>
+        <span class="demo-pulse-dot" style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;box-shadow:0 0 8px #10b981;"></span>
+        <span class="demo-status-pill" style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;color:#6ee7b7;text-transform:uppercase;">DEMO SANDBOX</span>
+      </div>
+      <div class="demo-banner-text-wrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong class="demo-banner-title" style="color:#ffffff;font-weight:600;">{{ demo_banner_text }}</strong>
+        <span class="demo-banner-desc" style="color:rgba(255,255,255,0.75);font-size:12px;">{{ demo_banner_subtext }}</span>
+      </div>
+    </div>
+    <div class="demo-banner-action-wrap" style="display:flex;align-items:center;gap:8px;">
+      {% if not user_is_authenticated %}
+        <a href="{% url 'web:login' %}" class="demo-banner-btn" style="display:inline-flex;align-items:center;gap:4px;padding:3px 11px;border-radius:6px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.25);color:#ffffff;font-weight:600;font-size:11.5px;text-decoration:none;white-space:nowrap;">Launch Demo CRM ↗</a>
+      {% else %}
+        <a href="{% url 'web:dashboard' %}" class="demo-banner-btn" style="display:inline-flex;align-items:center;gap:4px;padding:3px 11px;border-radius:6px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.25);color:#ffffff;font-weight:600;font-size:11.5px;text-decoration:none;white-space:nowrap;">Open Dashboard ↗</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('vaani-demo-banner');
+  if (!b) return;
+  function syncBannerOffset(){
+    var h = b.offsetHeight || 40;
+    document.documentElement.style.setProperty('--demo-banner-offset', h + 'px');
+  }
+  syncBannerOffset();
+  window.addEventListener('resize', syncBannerOffset, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncBannerOffset).observe(b);
+  }
+})();
+</script>
+{% endif %}

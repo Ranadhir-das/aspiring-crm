@@ -794,7 +794,7 @@
   }
 
   async function pollAnalytics() {
-    if (isPolling) return; // avoid overlapping requests
+    if (isPolling || document.hidden) return; // pause when tab is hidden & avoid overlapping requests
     isPolling = true;
 
     try {
@@ -821,7 +821,11 @@
 
   function startLivePolling() {
     if (pollingInterval) clearInterval(pollingInterval);
-    pollingInterval = setInterval(pollAnalytics, 1000);
+    // 20s smart polling + visibility-aware refresh (eliminates 1s DB storm)
+    pollingInterval = setInterval(pollAnalytics, 20000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollAnalytics();
+    });
   }
 
   // --------------------------------------------------------------------------

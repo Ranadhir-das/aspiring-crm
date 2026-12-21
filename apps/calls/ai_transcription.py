@@ -929,67 +929,10 @@ def _translate_via_mymemory_en_to_hi(texts: list[str]) -> list[str] | None:
     """Tier 2: Documented public MyMemory REST API (free, zero key) batched cleanly per chunk."""
     if not texts:
         return []
-    results: list[str] = list(texts)
-    # Batch multiple short segments into <= 420-char chunks using an unambiguous separator
-    sep = ' ||| '
-    batches: list[list[int]] = []
-    cur_batch: list[int] = []
-    cur_len = 0
-    for idx, line in enumerate(texts):
-        clean = (line or '').strip()
-        if not clean:
-            continue
-        add_len = len(clean) + (len(sep) if cur_batch else 0)
-        if cur_batch and cur_len + add_len > 420:
-            batches.append(cur_batch)
-            cur_batch = [idx]
-            cur_len = len(clean)
-        else:
-            cur_batch.append(idx)
-            cur_len += add_len
-    if cur_batch:
-        batches.append(cur_batch)
-
-    any_translated = False
-    for idxs in batches:
-        joined = sep.join(texts[i].strip() for i in idxs)
-        try:
-            resp = requests.get(
-                'https://api.mymemory.translated.net/get',
-                params={'q': joined, 'langpair': 'en|hi'},
-                timeout=10,
-            )
-            if resp.status_code != 200:
-                continue
-            data = resp.json()
-            translated = str((data.get('responseData') or {}).get('translatedText') or '').strip()
-            if not translated or 'MYMEMORY WARNING' in translated.upper():
-                continue
-            parts = [p.strip() for p in re.split(r'\s*\|\|\|\s*', translated)]
-            if len(parts) == len(idxs):
-                for idx, part in zip(idxs, parts):
-                    results[idx] = part
-                any_translated = True
-            elif len(idxs) == 1:
-                results[idxs[0]] = translated
-                any_translated = True
-            else:
-                # Fallback to individual lines for this small batch if separator altered
-                for idx in idxs:
-                    r2 = requests.get(
-                        'https://api.mymemory.translated.net/get',
-                        params={'q': texts[idx].strip()[:450], 'langpair': 'en|hi'},
-                        timeout=8,
-                    )
-                    if r2.status_code == 200:
-                        t2 = str((r2.json().get('responseData') or {}).get('translatedText') or '').strip()
-                        if t2 and 'MYMEMORY WARNING' not in t2.upper():
-                            results[idx] = t2
-                            any_translated = True
-        except Exception as exc:
-            logger.debug('MyMemory EN->HI batch failed: %s', exc)
-            continue
-    return results if any_translated else None
+    # Security & privacy policy: never send private customer call transcripts to public
+    # third-party crowdsourced translation services (e.g. api.mymemory.translated.net).
+    # Callers fall back cleanly to the configured private LLM or local offline dictionary.
+    return None
 
 
 _OFFLINE_EN_HI_PHRASES: list[tuple[re.Pattern[str], str]] = [

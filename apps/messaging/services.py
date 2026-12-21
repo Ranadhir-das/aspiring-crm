@@ -2005,8 +2005,9 @@ def send_channel_test(channel: str, destination: str, user) -> MessageLog:
 
 
 def verify_meta_webhook_signature(raw_body: bytes, signature_header: str, app_secret: str) -> bool:
-    if not app_secret:
-        return True  # Allow unsigned test deliveries ONLY when no WHATSAPP_APP_SECRET is configured
+    # Fail closed: never accept unauthenticated webhook posts when app_secret is unset.
+    if not app_secret or not str(app_secret).strip():
+        return False
     if not signature_header or not signature_header.startswith('sha256='):
         return False
     expected = 'sha256=' + hmac.new(app_secret.encode('utf-8'), raw_body, hashlib.sha256).hexdigest()

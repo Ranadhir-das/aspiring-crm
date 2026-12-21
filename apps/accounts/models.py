@@ -203,6 +203,11 @@ class CallerSession(models.Model):
     location_state_at = models.DateTimeField(null=True, blank=True)
     location_reason = models.CharField(max_length=32, blank=True, default='')
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['caller', 'logged_out_at', 'logged_in_at'], name='idx_csess_caller_active'),
+        ]
+
     @property
     def active_display(self):
         seconds = int(self.active_seconds)

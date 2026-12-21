@@ -1,6 +1,10 @@
 
+import os
+import sys
 import environ
 from pathlib import Path
+
+from config.demo_guard import validate_demo_settings
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -9,45 +13,94 @@ env = environ.Env()
 
 environ.Env.read_env(BASE_DIR / ".env", overwrite=True)
 
+# Demo mode is strictly opt-in and defaults to False in production/SaaS.
+DEMO_MODE = env.bool("DEMO_MODE", default=False)
+DEMO_BANNER_TEXT = env(
+    "DEMO_BANNER_TEXT",
+    default="VAANI DEMO ENVIRONMENT — Fictional sample data only.",
+)
+DEMO_BANNER_SUBTEXT = env(
+    "DEMO_BANNER_SUBTEXT",
+    default="Evaluation environment with synthetic records. Demo data may be reset at any time.",
+)
+DESKTOP_TRACKER_ENABLED = env.bool("DESKTOP_TRACKER_ENABLED", default=True)
+PUSH_NOTIFICATIONS_ENABLED = env.bool("PUSH_NOTIFICATIONS_ENABLED", default=not DEMO_MODE)
+
 # Publish metadata only after verifying the matching, signed APK on the server.
 # Empty defaults intentionally return 503 rather than advertise an unverified build.
+_default_apk_download_url = (
+    "https://demo.vaaniapp.co.in/app/"
+    if DEMO_MODE
+    else "https://vaaniapp.co.in/dist/vaani.apk"
+)
 CALLER_APP_UPDATE = {
     'latest_version': env('CALLER_APP_LATEST_VERSION', default=''),
     'version_code': env.int('CALLER_APP_VERSION_CODE', default=0),
     'minimum_version_code': env.int('CALLER_APP_MINIMUM_VERSION_CODE', default=1),
     'mandatory': env.bool('CALLER_APP_UPDATE_MANDATORY', default=False),
-    'download_url': env('CALLER_APP_DOWNLOAD_URL', default='https://vaaniapp.co.in/dist/vaani.apk'),
+    'download_url': env('CALLER_APP_DOWNLOAD_URL', default=_default_apk_download_url),
     'release_notes': env.json('CALLER_APP_RELEASE_NOTES', default=[]),
 }
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env("SECRET_KEY")
+SECRET_KEY = env("SECRET_KEY", default="") if DEMO_MODE else env("SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
 
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[
-    "localhost",
-    "127.0.0.1",
-    "testserver",
-    "192.168.31.191"
-])
+ALLOWED_HOSTS = (
+    env.list("ALLOWED_HOSTS", default=[])
+    if DEMO_MODE
+    else env.list("ALLOWED_HOSTS", default=[
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+        "192.168.31.191",
+    ])
+)
 
-CORS_ALLOWED_ORIGINS = env.list("WEBSITE_CORS_ALLOWED_ORIGINS", default=[
-    "https://authenticattest.com",
-    "https://www.authenticattest.com",
-])
+_default_cors = (
+    ["https://demo.vaaniapp.co.in"]
+    if DEMO_MODE
+    else [
+        "https://authenticattest.com",
+        "https://www.authenticattest.com",
+    ]
+)
+CORS_ALLOWED_ORIGINS = env.list(
+    "CORS_ALLOWED_ORIGINS",
+    default=env.list("WEBSITE_CORS_ALLOWED_ORIGINS", default=_default_cors),
+)
+
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+SESSION_COOKIE_NAME = (
+    env("SESSION_COOKIE_NAME", default="")
+    if DEMO_MODE
+    else env("SESSION_COOKIE_NAME", default="sessionid")
+)
+CSRF_COOKIE_NAME = (
+    env("CSRF_COOKIE_NAME", default="")
+    if DEMO_MODE
+    else env("CSRF_COOKIE_NAME", default="csrftoken")
+)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 if not DEBUG:
-    # Nginx terminates TLS and proxies plain HTTP to Gunicorn; without this,
+    # Nginx terminates TLS and proxies plain HTTP to Gunicorn/Daphne; without this,
     # Django thinks every request is insecure and rejects/loops on HTTPS checks.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
-    CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
 
 AUTH_USER_MODEL = "accounts.User"
 # Application definition
@@ -86,10 +139,14 @@ ASGI_APPLICATION = 'config.asgi.application'
 # In-memory channel layer works fine for local dev (single runserver process). Set
 # REDIS_URL in production so multiple Daphne/worker processes share the same pub-sub.
 REDIS_URL = env('REDIS_URL', default='')
+CHANNEL_REDIS_PREFIX = env('CHANNEL_REDIS_PREFIX', default='vaani_demo_ws' if DEMO_MODE else 'asgi')
 CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {'hosts': [REDIS_URL]},
+        'CONFIG': {
+            'hosts': [REDIS_URL],
+            'prefix': CHANNEL_REDIS_PREFIX,
+        },
     } if REDIS_URL else {
         'BACKEND': 'channels.layers.InMemoryChannelLayer',
     }
@@ -110,11 +167,12 @@ EMPLOYEE_LOCATION_MAX_SPEED_MPS = env.float('EMPLOYEE_LOCATION_MAX_SPEED_MPS', d
 # Shared cache for rate-limiting (login, signup, location, public intake) and temporary tokens.
 # In production with REDIS_URL, uses Redis with automatic in-process fallback to LocMemCache if Redis
 # is restarting or unreachable. In local development or tests without REDIS_URL, uses LocMemCache directly.
+CACHE_KEY_PREFIX = env('CACHE_KEY_PREFIX', default='vaani_demo' if DEMO_MODE else 'vaani')
 CACHES = {
     'default': {
         'BACKEND': 'config.cache_backends.FallbackRedisCache',
         'LOCATION': REDIS_URL,
-        'KEY_PREFIX': 'vaani',
+        'KEY_PREFIX': CACHE_KEY_PREFIX,
         'TIMEOUT': 300,
         'OPTIONS': {
             'socket_connect_timeout': 2,
@@ -123,7 +181,8 @@ CACHES = {
         },
     } if REDIS_URL else {
         'BACKEND': 'config.cache_backends.AtomicLocMemCache',
-        'LOCATION': 'vaani_locmem',
+        'LOCATION': f'{CACHE_KEY_PREFIX}_locmem',
+        'KEY_PREFIX': CACHE_KEY_PREFIX,
     },
 }
 
@@ -131,11 +190,18 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.accounts.api.authentication.VerifiedSessionAuthentication",
     ],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
     # Enforces trusted single-proxy header inspection behind Nginx to prevent
     # rate-limit bypass via spoofed X-Forwarded-For prefixes.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=1),
     "DEFAULT_THROTTLE_RATES": {
+        "anon": env("THROTTLE_ANON_RATE", default="180/min"),
+        "user": env("THROTTLE_USER_RATE", default="600/min"),
         "desktop_registration": "5/min",
+        "analytics_poll": env("THROTTLE_ANALYTICS_RATE", default="60/min"),
     },
 }
 
@@ -176,14 +242,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+_db_engine = env("DB_ENGINE", default="django.db.backends.postgresql")
+_is_pg = "postgresql" in _db_engine
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
+        "ENGINE": _db_engine,
         "NAME": env("DB_NAME"),
-        "USER": env("DB_USER"),
-        "PASSWORD": env("DB_PASSWORD"),
-        "HOST": env("DB_HOST"),
-        "PORT": env("DB_PORT"),
+        "USER": env("DB_USER") if _is_pg else env("DB_USER", default=""),
+        "PASSWORD": env("DB_PASSWORD") if _is_pg else env("DB_PASSWORD", default=""),
+        "HOST": env("DB_HOST") if _is_pg else env("DB_HOST", default=""),
+        "PORT": env("DB_PORT") if _is_pg else env("DB_PORT", default=""),
+        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=60) if _is_pg else 0,
+        "CONN_HEALTH_CHECKS": _is_pg,
+        **(
+            {
+                "OPTIONS": {
+                    "options": f"-c statement_timeout={env.int('DB_STATEMENT_TIMEOUT_MS', default=15000)}",
+                }
+            }
+            if _is_pg
+            else {}
+        ),
     }
 }
 
@@ -223,9 +302,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT = Path(env('STATIC_ROOT', default=str(BASE_DIR / 'staticfiles')))
 MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(env('MEDIA_ROOT', default=str(BASE_DIR / 'media')))
+PRIVATE_RECORDINGS_ROOT = Path(env('PRIVATE_RECORDINGS_ROOT', default=str(BASE_DIR / 'private-call-recordings')))
 try:
     MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 except OSError:
@@ -235,12 +315,11 @@ LOGIN_REDIRECT_URL = 'web:dashboard'
 LOGOUT_REDIRECT_URL = 'web:login'
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
+# Email (Django 6.1 uses MAILERS instead of deprecated EMAIL_BACKEND)
+_email_backend_cfg = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': _email_backend_cfg,
     },
 }
 
@@ -311,6 +390,26 @@ LOGGING = {
             'level': env('LEADS_LOG_LEVEL', default='INFO'),
             'propagate': False,
         },
+        'apps.accounts': {
+            'handlers': ['console'],
+            'level': env('APP_LOG_LEVEL', default='INFO'),
+            'propagate': False,
+        },
+        'apps.messaging': {
+            'handlers': ['console'],
+            'level': env('APP_LOG_LEVEL', default='INFO'),
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
     },
 }
 
@@ -319,8 +418,8 @@ from corsheaders.defaults import default_headers
 CORS_ALLOW_HEADERS = (*default_headers, "x-api-key")
 
 # Expo push credentials stay on the server.
-WEBSITE_LEAD_PUSH_ENABLED = env.bool("WEBSITE_LEAD_PUSH_ENABLED", default=True)
-EXPO_PUSH_ACCESS_TOKEN = env("EXPO_PUSH_ACCESS_TOKEN", default="")
+WEBSITE_LEAD_PUSH_ENABLED = env.bool("WEBSITE_LEAD_PUSH_ENABLED", default=not DEMO_MODE)
+EXPO_PUSH_ACCESS_TOKEN = "" if DEMO_MODE else env("EXPO_PUSH_ACCESS_TOKEN", default="")
 
 # Smart Caller Workload Monitoring
 CALLER_WORKLOAD_LOW_THRESHOLD = env.int("CALLER_WORKLOAD_LOW_THRESHOLD", default=10)
@@ -347,25 +446,30 @@ AI_OPENAI_LLM_MODEL = env("AI_OPENAI_LLM_MODEL", default="gpt-4o-mini")
 
 # Omnichannel WhatsApp & Email Messaging Integration
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="http://localhost:8000")
-WHATSAPP_PROVIDER = env("WHATSAPP_PROVIDER", default="sandbox")  # sandbox | meta_cloud | webhook_bsp | manual_handoff
+WHATSAPP_PROVIDER = "sandbox" if DEMO_MODE else env("WHATSAPP_PROVIDER", default="sandbox")  # sandbox | meta_cloud | webhook_bsp | manual_handoff
 WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v21.0")
-WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="")
-WHATSAPP_BUSINESS_ACCOUNT_ID = env("WHATSAPP_BUSINESS_ACCOUNT_ID", default="")
-WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
-WHATSAPP_APP_SECRET = env("WHATSAPP_APP_SECRET", default="")
-WHATSAPP_WEBHOOK_VERIFY_TOKEN = env("WHATSAPP_WEBHOOK_VERIFY_TOKEN", default="vaani-whatsapp-verify")
-WHATSAPP_BSP_WEBHOOK_URL = env("WHATSAPP_BSP_WEBHOOK_URL", default="")
-WHATSAPP_BSP_API_KEY = env("WHATSAPP_BSP_API_KEY", default="")
+WHATSAPP_PHONE_NUMBER_ID = "" if DEMO_MODE else env("WHATSAPP_PHONE_NUMBER_ID", default="")
+WHATSAPP_BUSINESS_ACCOUNT_ID = "" if DEMO_MODE else env("WHATSAPP_BUSINESS_ACCOUNT_ID", default="")
+WHATSAPP_ACCESS_TOKEN = "" if DEMO_MODE else env("WHATSAPP_ACCESS_TOKEN", default="")
+WHATSAPP_APP_SECRET = "" if DEMO_MODE else env("WHATSAPP_APP_SECRET", default="")
+WHATSAPP_WEBHOOK_VERIFY_TOKEN = env("WHATSAPP_WEBHOOK_VERIFY_TOKEN", default="")
+WHATSAPP_BSP_WEBHOOK_URL = "" if DEMO_MODE else env("WHATSAPP_BSP_WEBHOOK_URL", default="")
+WHATSAPP_BSP_API_KEY = "" if DEMO_MODE else env("WHATSAPP_BSP_API_KEY", default="")
 
-MESSAGING_EMAIL_PROVIDER = env("MESSAGING_EMAIL_PROVIDER", default="sandbox")  # sandbox | smtp | resend | brevo
-DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="Vaani Admissions")
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="admissions@vaaniapp.co.in")
+MESSAGING_EMAIL_PROVIDER = "sandbox" if DEMO_MODE else env("MESSAGING_EMAIL_PROVIDER", default="sandbox")  # sandbox | smtp | resend | brevo
+DEFAULT_FROM_NAME = env("DEFAULT_FROM_NAME", default="Vaani CRM")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@vaaniapp.co.in")
 DEFAULT_REPLY_TO_EMAIL = env("DEFAULT_REPLY_TO_EMAIL", default="")
-MESSAGING_SMTP_HOST = env("EMAIL_HOST", default="")
+MESSAGING_SMTP_HOST = "" if DEMO_MODE else env("EMAIL_HOST", default="")
 MESSAGING_SMTP_PORT = env.int("EMAIL_PORT", default=587)
 MESSAGING_SMTP_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 MESSAGING_SMTP_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
-MESSAGING_SMTP_USER = env("EMAIL_HOST_USER", default="")
-MESSAGING_SMTP_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-RESEND_API_KEY = env("RESEND_API_KEY", default="")
-BREVO_API_KEY = env("BREVO_API_KEY", default="")
+MESSAGING_SMTP_USER = "" if DEMO_MODE else env("EMAIL_HOST_USER", default="")
+MESSAGING_SMTP_PASSWORD = "" if DEMO_MODE else env("EMAIL_HOST_PASSWORD", default="")
+RESEND_API_KEY = "" if DEMO_MODE else env("RESEND_API_KEY", default="")
+BREVO_API_KEY = "" if DEMO_MODE else env("BREVO_API_KEY", default="")
+
+# Fail-closed startup guard when DEMO_MODE=True (skip during unit tests so @override_settings works cleanly)
+_RUNNING_TESTS = any(arg in sys.argv for arg in ("test", "pytest"))
+if DEMO_MODE and not _RUNNING_TESTS:
+    validate_demo_settings(sys.modules[__name__], env_map=os.environ)

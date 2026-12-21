@@ -116,7 +116,7 @@ class OmnichannelMessagingTests(TestCase):
             self.assertContains(resp, 'Messaging &amp; Campaigns')
             self.assertContains(resp, 'id="sidebar-rail-toggle"')
             self.assertContains(resp, 'id="msg-tablist"')
-            self.assertContains(resp, 'messaging/messaging.css?v=2')
+            self.assertContains(resp, 'messaging/messaging.css?v=3')
             self.assertContains(resp, 'messaging/messaging.js?v=2')
 
         # Non-messaging IT employee receives 403

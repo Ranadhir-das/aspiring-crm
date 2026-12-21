@@ -98,6 +98,24 @@ def render_message_text(template_str: str, context: dict) -> str:
     )
 
 
+def sign_click_url(tracking_token, destination_url: str) -> str:
+    """Compute a compact HMAC-SHA256 signature binding tracking_token + destination_url."""
+    import hashlib
+    import hmac
+    from django.conf import settings
+    secret = (getattr(settings, 'SECRET_KEY', '') or 'vaani').encode('utf-8')
+    payload = f"{tracking_token}|{(destination_url or '').strip()}".encode('utf-8')
+    return hmac.new(secret, payload, hashlib.sha256).hexdigest()[:32]
+
+
+def verify_click_url_signature(tracking_token, destination_url: str, sig: str) -> bool:
+    import hmac
+    if not sig or not tracking_token or not destination_url:
+        return False
+    expected = sign_click_url(tracking_token, destination_url)
+    return hmac.compare_digest(expected, str(sig).strip())
+
+
 def build_tracked_click_url(base_url: str, tracking_token, destination_url: str) -> str:
     dest = (destination_url or '').strip()
     if not dest or not dest.lower().startswith(('http://', 'https://')):
@@ -105,7 +123,8 @@ def build_tracked_click_url(base_url: str, tracking_token, destination_url: str)
     root = (base_url or '').rstrip('/')
     if not root or not tracking_token:
         return dest
-    qs = urllib.parse.urlencode({'u': dest})
+    sig = sign_click_url(tracking_token, dest)
+    qs = urllib.parse.urlencode({'u': dest, 'sig': sig})
     return f'{root}/m/c/{tracking_token}/?{qs}'
 
 

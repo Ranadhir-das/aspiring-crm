@@ -36,8 +36,9 @@ class PublicLeadBurstThrottle(SimpleRateThrottle):
         return settings.PUBLIC_LEAD_BURST_RATE
 
     def get_cache_key(self, request, view):
-        # Do not trust a client-supplied X-Forwarded-For header.
-        return self.cache_format % {'scope': self.scope, 'ident': request.META.get('REMOTE_ADDR', '')}
+        # Respects REST_FRAMEWORK['NUM_PROXIES'] behind Nginx instead of collapsing all traffic onto one Unix socket REMOTE_ADDR.
+        ident = self.get_ident(request)
+        return self.cache_format % {'scope': self.scope, 'ident': ident}
 
 
 class PublicLeadDailyThrottle(PublicLeadBurstThrottle):

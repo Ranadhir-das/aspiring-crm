@@ -8,9 +8,23 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
+
+_HAAR_LOCK = threading.Lock()
+_CACHED_HAAR_CASCADE = None
+
+
+def _get_cached_haar_cascade(cv2):
+    global _CACHED_HAAR_CASCADE
+    if _CACHED_HAAR_CASCADE is None:
+        with _HAAR_LOCK:
+            if _CACHED_HAAR_CASCADE is None:
+                cascade_path = getattr(getattr(cv2, 'data', None), 'haarcascades', '') + 'haarcascade_frontalface_default.xml'
+                _CACHED_HAAR_CASCADE = cv2.CascadeClassifier(cascade_path)
+    return _CACHED_HAAR_CASCADE
 
 MAX_SNAPSHOT_BYTES = 450 * 1024  # 450 KB cap per compressed snapshot
 
@@ -119,9 +133,8 @@ def analyze_snapshot_server(snapshot_bytes: Optional[bytes]) -> Dict[str, Any]:
         likely_obstructed = bool(brightness < 18.0 or contrast < 9.0)
 
         face_count = -1
-        cascade_path = getattr(getattr(cv2, 'data', None), 'haarcascades', '') + 'haarcascade_frontalface_default.xml'
-        cascade = cv2.CascadeClassifier(cascade_path)
-        if not cascade.empty():
+        cascade = _get_cached_haar_cascade(cv2)
+        if cascade is not None and not cascade.empty():
             h, w = gray.shape[:2]
             if w > 480:
                 scale = 480.0 / float(w)

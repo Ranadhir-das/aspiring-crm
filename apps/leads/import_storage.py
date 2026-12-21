@@ -15,7 +15,7 @@ def _get_temp_dir():
     target_dir = os.path.join(base_dir, IMPORT_TEMP_DIR_NAME)
     os.makedirs(target_dir, exist_ok=True)
     try:
-        os.chmod(target_dir, 0o777)
+        os.chmod(target_dir, 0o700)
     except OSError:
         pass
     return target_dir
@@ -67,7 +67,7 @@ def save_import_preview_file(user_id, uploaded_file):
     with open(file_path, 'wb') as f:
         f.write(content)
     try:
-        os.chmod(file_path, 0o666)
+        os.chmod(file_path, 0o600)
     except OSError:
         pass
 
@@ -82,7 +82,7 @@ def save_import_preview_file(user_id, uploaded_file):
     with open(meta_path, 'w', encoding='utf-8') as f:
         json.dump(meta, f)
     try:
-        os.chmod(meta_path, 0o666)
+        os.chmod(meta_path, 0o600)
     except OSError:
         pass
 

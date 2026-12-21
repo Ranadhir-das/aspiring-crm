@@ -634,10 +634,22 @@ def quiz_attempt_detail(request, pk, attempt_id):
             'duration_display': format_duration_compact(ans.duration_seconds if ans else 0),
         })
 
+    from django.db.models import BooleanField, Case, Value, When
+
     proctor_events = list(
-        attempt.proctor_events.select_related('question').order_by('created_at', 'id')
+        attempt.proctor_events.select_related('question')
+        .defer('snapshot')
+        .annotate(
+            has_snapshot=Case(
+                When(snapshot__isnull=True, then=Value(False)),
+                When(snapshot=b'', then=Value(False)),
+                default=Value(True),
+                output_field=BooleanField(),
+            )
+        )
+        .order_by('created_at', 'id')
     )
-    snapshot_events = [ev for ev in proctor_events if ev.snapshot]
+    snapshot_events = [ev for ev in proctor_events if ev.has_snapshot]
     violation_types = {'NO_FACE', 'MULTIPLE_FACES', 'LOOKING_AWAY', 'CAMERA_COVERED', 'APP_SWITCH', 'CAMERA_DENIED'}
     for ev in snapshot_events:
         if ev.event_type in violation_types:

@@ -164,8 +164,20 @@ def book_demo_view(request):
     """
     Handles public "Book a Free Demo" submissions.
     Reuses the existing Lead model safely (without triggering student caller distribution),
-    providing comprehensive input validation, CSRF verification, and honeypot spam protection.
+    providing comprehensive input validation, CSRF verification, rate limiting, and honeypot spam protection.
     """
+    from .rate_limit import check_rate_limit, trusted_client_ip
+    allowed, retry_after = check_rate_limit(
+        'public_book_demo', trusted_client_ip(request), limit=10, window_seconds=3600
+    )
+    if not allowed:
+        resp = JsonResponse(
+            {'success': False, 'message': 'Too many demo requests. Please try again later.'},
+            status=429,
+        )
+        resp['Retry-After'] = str(retry_after)
+        return resp
+
     data = {}
     if request.content_type == 'application/json':
         try:

@@ -55,10 +55,8 @@ def needs_onboarding(user):
 
 
 def client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
+    from apps.web.rate_limit import trusted_client_ip
+    return trusted_client_ip(request)
 
 
 def user_data(user):

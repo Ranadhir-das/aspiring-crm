@@ -1,12 +1,40 @@
 import base64
 import binascii
 import io
+import threading
 import warnings
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework.exceptions import ValidationError
 from rest_framework.exceptions import APIException
 from django.conf import settings
 from pathlib import Path
+
+_MODEL_LOCK = threading.Lock()
+_CACHED_RECOGNIZER = {}
+_CACHED_HAAR = None
+
+
+def _get_recognizer(cv2, recognizer_path: Path):
+    key = str(recognizer_path)
+    rec = _CACHED_RECOGNIZER.get(key)
+    if rec is None:
+        with _MODEL_LOCK:
+            rec = _CACHED_RECOGNIZER.get(key)
+            if rec is None:
+                rec = cv2.FaceRecognizerSF.create(key, '')
+                _CACHED_RECOGNIZER[key] = rec
+    return rec
+
+
+def _get_haar_detector(cv2):
+    global _CACHED_HAAR
+    if _CACHED_HAAR is None:
+        with _MODEL_LOCK:
+            if _CACHED_HAAR is None:
+                _CACHED_HAAR = cv2.CascadeClassifier(
+                    cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+                )
+    return _CACHED_HAAR
 
 
 class FaceServiceUnavailable(APIException):
@@ -31,8 +59,9 @@ def face_feature(photo):
         _, faces = detector.detect(image)
         if faces is None or len(faces) != 1 or min(faces[0][2:4]) < 70:
             raise ValidationError('Show exactly one clear face, looking at the camera in good light.')
-        recognizer = cv2.FaceRecognizerSF.create(str(recognizer_path), '')
-        return recognizer.feature(recognizer.alignCrop(image, faces[0])).copy()
+        recognizer = _get_recognizer(cv2, recognizer_path)
+        with _MODEL_LOCK:
+            return recognizer.feature(recognizer.alignCrop(image, faces[0])).copy()
     except cv2.error as exc:
         raise FaceServiceUnavailable() from exc
 
@@ -84,11 +113,12 @@ def validate_face_photo(encoded):
     image = decode_photo(encoded)
     import cv2
     import numpy as np
-    detector = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-    if detector.empty():
+    detector = _get_haar_detector(cv2)
+    if detector is None or detector.empty():
         raise ValidationError('Face detection is unavailable. Contact your administrator.')
     gray = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2GRAY)
-    faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(70, 70))
+    with _MODEL_LOCK:
+        faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(70, 70))
     if len(faces) != 1:
         raise ValidationError('Show exactly one face, looking at the camera in good light. Please retake the photo.')
     return encode_jpeg(image)
