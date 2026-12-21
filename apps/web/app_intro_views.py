@@ -11,8 +11,26 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 
+def _safe_is_file(path) -> bool:
+    if not path:
+        return False
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
+def _safe_stat(path):
+    if not path:
+        return None
+    try:
+        return Path(path).stat()
+    except OSError:
+        return None
+
+
 def _read_json_metadata(meta_path):
-    if not meta_path or not Path(meta_path).is_file():
+    if not _safe_is_file(meta_path):
         return {}
     try:
         data = json.loads(Path(meta_path).read_text(encoding='utf-8'))
@@ -32,8 +50,8 @@ def _normalize_download_url(raw_url, fallback):
 
 
 def _parse_release_datetime(raw_iso, file_path):
-    if file_path and Path(file_path).is_file():
-        stat = Path(file_path).stat()
+    stat = _safe_stat(file_path) if _safe_is_file(file_path) else None
+    if stat is not None:
         return timezone.make_aware(datetime.fromtimestamp(stat.st_mtime))
     if raw_iso:
         dt = parse_datetime(str(raw_iso))
@@ -50,14 +68,15 @@ def _apk_info():
     meta_path = getattr(settings, 'CALLER_APK_METADATA_PATH', None)
     metadata = _read_json_metadata(meta_path)
 
-    file_exists = path.is_file()
+    file_exists = _safe_is_file(path)
     raw_url = metadata.get('download_url') or metadata.get('apkUrl')
     meta_size = metadata.get('size') or metadata.get('file_size')
     release_notes = metadata.get('release_notes') or metadata.get('releaseNotes') or []
     if not isinstance(release_notes, list):
         release_notes = [str(release_notes)] if release_notes else []
 
-    size_bytes = path.stat().st_size if file_exists else (int(meta_size) if meta_size else None)
+    stat = _safe_stat(path) if file_exists else None
+    size_bytes = stat.st_size if stat is not None else (int(meta_size) if meta_size else None)
     available = file_exists or bool(raw_url)
     version = metadata.get('version') or metadata.get('latest_version') or None
     version_code = metadata.get('version_code') or metadata.get('versionCode') or None
@@ -113,7 +132,7 @@ def _desktop_tracker_info():
     meta_path = getattr(settings, 'DESKTOP_TRACKER_METADATA_PATH', None)
     metadata = _read_json_metadata(meta_path)
 
-    file_exists = bool(path and Path(path).is_file())
+    file_exists = _safe_is_file(path)
     raw_url = metadata.get('download_url') or metadata.get('stable_download_url')
     stable_url = metadata.get('stable_download_url') or '/app/download/VaaniTrackerSetup.exe'
     meta_size = metadata.get('size') or metadata.get('file_size')
@@ -121,7 +140,8 @@ def _desktop_tracker_info():
     if not isinstance(release_notes, list):
         release_notes = [str(release_notes)] if release_notes else []
 
-    size_bytes = Path(path).stat().st_size if file_exists else (int(meta_size) if meta_size else None)
+    stat = _safe_stat(path) if file_exists else None
+    size_bytes = stat.st_size if stat is not None else (int(meta_size) if meta_size else None)
     available = file_exists or bool(raw_url)
     version = metadata.get('version') or ('1.3.1' if file_exists else None)
 
@@ -185,7 +205,7 @@ def download_hub_redirect(request):
 def download_app(request):
     """Direct APK binary streaming fallback (used in local dev or /app/download/apk/)."""
     path = Path(settings.CALLER_APK_PATH)
-    if not path.is_file():
+    if not _safe_is_file(path):
         raise Http404('The app build is not available yet. Check back soon.')
     response = FileResponse(open(path, 'rb'), content_type='application/vnd.android.package-archive')
     response['Content-Disposition'] = 'attachment; filename="vaani-caller.apk"'

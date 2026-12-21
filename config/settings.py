@@ -337,19 +337,27 @@ GPS_GEOFENCE_ENFORCEMENT_ENABLED = env.bool('GPS_GEOFENCE_ENFORCEMENT_ENABLED', 
 # Local dev default assumes caller-app is checked out as a sibling directory and built via
 # scripts/build-android.ps1. Override with a real path once a signed release APK is hosted
 # (see the deferred VPS deployment plan — this needs to move off local disk at deploy time).
+_default_releases_dir = (
+    str(MEDIA_ROOT / 'releases')
+    if DEMO_MODE
+    else '/opt/vaani/app-download'
+)
 CALLER_APK_PATH = Path(env('CALLER_APK_PATH', default=str(
-    BASE_DIR.parent / 'caller-app' / 'android' / 'app' / 'build' / 'outputs' / 'apk' / 'debug' / 'app-debug.apk')))
+    Path(_default_releases_dir) / 'vaani-caller.apk'
+    if DEMO_MODE
+    else BASE_DIR.parent / 'caller-app' / 'android' / 'app' / 'build' / 'outputs' / 'apk' / 'debug' / 'app-debug.apk'
+)))
 CALLER_APK_METADATA_PATH = Path(env(
     'CALLER_APK_METADATA_PATH',
-    default='/opt/vaani/app-download/latest.json',
+    default=f'{_default_releases_dir}/latest.json',
 ))
 DESKTOP_TRACKER_INSTALLER_PATH = Path(env(
     'DESKTOP_TRACKER_INSTALLER_PATH',
-    default='/opt/vaani/app-download/VaaniTrackerSetup.exe',
+    default=f'{_default_releases_dir}/VaaniTrackerSetup.exe',
 ))
 DESKTOP_TRACKER_METADATA_PATH = Path(env(
     'DESKTOP_TRACKER_METADATA_PATH',
-    default='/opt/vaani/app-download/desktop-latest.json',
+    default=f'{_default_releases_dir}/desktop-latest.json',
 ))
 
 # Discover isolated app tests and converted root tests, not manual database smoke scripts.
