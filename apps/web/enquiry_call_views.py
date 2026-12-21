@@ -437,7 +437,7 @@ def enquiry_call_detail(request, pk):
     )
 
 
-@workspace
+@workspace()
 def enquiry_call_recording(request, pk):
     enquiry = permitted_enquiry_call(request.user, pk)
     return enquiry_playback(enquiry, request=request)
