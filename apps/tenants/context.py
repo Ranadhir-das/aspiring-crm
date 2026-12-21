@@ -27,11 +27,16 @@ def reset_current_organization(token) -> None:
 
 @contextmanager
 def organization_scope(org: Optional['Organization']):
+    from .scoping import apply_postgres_rls_context
+
+    prev_org = _current_org.get()
     token = _current_org.set(org)
+    apply_postgres_rls_context(org)
     try:
         yield org
     finally:
         _current_org.reset(token)
+        apply_postgres_rls_context(prev_org)
 
 
 def get_default_organization(create: bool = True) -> Optional['Organization']:

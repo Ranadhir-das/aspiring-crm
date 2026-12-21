@@ -94,61 +94,62 @@ def provision_organization(
         org.full_clean()
     org.save()
 
-    TenantSettings.objects.create(
-        organization=org,
-        company_display_name=clean_name,
-        support_email=clean_email,
-        geofence_enabled=False if is_demo else True,
-        enabled_modules={
-            'leads': True,
-            'calls': True,
-            'recordings': True,
-            'enquiry_calls': True,
-            'attendance': True,
-            'messaging': True,
-            'quizzes': plan_code in {'growth', 'business', 'enterprise'} or is_demo,
-            'desktop_tracker': True,
-            'location_tracking': True,
-            'vaani_ai': True,
-        },
-    )
-
-    # Create workspace owner account (unique username derived cleanly)
+    # Resolve globally unique owner username outside any tenant RLS filter
     base_username = (owner_username or clean_email.split('@')[0] or f'{clean_slug}_admin').strip().lower()
     base_username = ''.join(ch for ch in base_username if ch.isalnum() or ch in {'_', '.', '-'})[:40] or f'{clean_slug}_admin'
     final_username = base_username
     suffix = 1
-    while User.objects.filter(username__iexact=final_username).exists():
-        final_username = f'{base_username[:32]}_{clean_slug[:8]}_{suffix}'
-        suffix += 1
+    with organization_scope(None):
+        while User.objects.filter(username__iexact=final_username).exists():
+            final_username = f'{base_username[:32]}_{clean_slug[:8]}_{suffix}'
+            suffix += 1
 
-    owner = User.objects.create_user(
-        username=final_username,
-        email=clean_email,
-        password=owner_password,
-        first_name=(owner_first_name or clean_name.split()[0])[:150],
-        last_name=(owner_last_name or '')[:150],
-        phone=str(phone or '').strip()[:20],
-        role=User.Role.ADMIN,
-        designation='Workspace Owner',
-        organization=org,
-        is_active=True,
-        registration_pending=False,
-        can_contact_via_message=True,
-        shift_workflow_enabled=False,
-        shift_geofence_enforced=False,
-    )
-
-    TenantMembership.objects.create(
-        organization=org,
-        user=owner,
-        role=TenantMembership.Role.ORG_OWNER,
-        is_default=True,
-        is_active=True,
-    )
-
-    # Seed subscription & industry defaults inside the new organization scope
+    # Provision settings, owner, membership, subscription & starter defaults inside the new org scope
     with organization_scope(org):
+        TenantSettings.objects.create(
+            organization=org,
+            company_display_name=clean_name,
+            support_email=clean_email,
+            geofence_enabled=False if is_demo else True,
+            enabled_modules={
+                'leads': True,
+                'calls': True,
+                'recordings': True,
+                'enquiry_calls': True,
+                'attendance': True,
+                'messaging': True,
+                'quizzes': plan_code in {'growth', 'business', 'enterprise'} or is_demo,
+                'desktop_tracker': True,
+                'location_tracking': True,
+                'vaani_ai': True,
+            },
+        )
+
+        owner = User.objects.create_user(
+            username=final_username,
+            email=clean_email,
+            password=owner_password,
+            first_name=(owner_first_name or clean_name.split()[0])[:150],
+            last_name=(owner_last_name or '')[:150],
+            phone=str(phone or '').strip()[:20],
+            role=User.Role.ADMIN,
+            designation='Workspace Owner',
+            organization=org,
+            is_active=True,
+            registration_pending=False,
+            can_contact_via_message=True,
+            shift_workflow_enabled=False,
+            shift_geofence_enforced=False,
+        )
+
+        TenantMembership.objects.create(
+            organization=org,
+            user=owner,
+            role=TenantMembership.Role.ORG_OWNER,
+            is_default=True,
+            is_active=True,
+        )
+
         from apps.billing.entitlements import ensure_subscription
 
         subscription = ensure_subscription(org, plan_code=plan_code, trial_days=trial_days)

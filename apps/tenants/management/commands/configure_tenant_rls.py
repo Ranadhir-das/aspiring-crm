@@ -41,41 +41,57 @@ class Command(BaseCommand):
         with connection.cursor() as cursor:
             if options['check']:
                 cursor.execute(
-                    "SELECT relname, relrowsecurity FROM pg_class WHERE relname = ANY(%s) ORDER BY relname",
+                    "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ANY(%s) ORDER BY relname",
                     [tables],
                 )
-                status_map = dict(cursor.fetchall())
-                enabled = sum(1 for v in status_map.values() if v)
+                status_map = {row[0]: (bool(row[1]), bool(row[2])) for row in cursor.fetchall()}
+                enabled = sum(1 for rls, _ in status_map.values() if rls)
+                forced = sum(1 for rls, frc in status_map.values() if rls and frc)
                 for tbl in tables:
-                    flag = 'ENABLED' if status_map.get(tbl) else 'disabled'
+                    rls, frc = status_map.get(tbl, (False, False))
+                    flag = 'ENABLED+FORCED' if (rls and frc) else ('ENABLED' if rls else 'disabled')
                     self.stdout.write(f'  {tbl:42s} RLS={flag}')
-                self.stdout.write(self.style.SUCCESS(f'Checked {len(tables)} tenant tables ({enabled} RLS enabled).'))
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f'Checked {len(tables)} tenant tables ({enabled} RLS enabled, {forced} FORCE RLS).'
+                    )
+                )
                 return
 
             if options['apply']:
                 for tbl in tables:
                     q_tbl = connection.ops.quote_name(tbl)
                     cursor.execute(f'ALTER TABLE {q_tbl} ENABLE ROW LEVEL SECURITY;')
+                    cursor.execute(f'ALTER TABLE {q_tbl} FORCE ROW LEVEL SECURITY;')
                     cursor.execute(f'DROP POLICY IF EXISTS vaani_tenant_isolation ON {q_tbl};')
+                    if tbl == 'accounts_user':
+                        predicate = (
+                            "NULLIF(current_setting('app.current_org_id', true), '') IS NULL "
+                            "OR is_superuser = true "
+                            "OR organization_id IS NULL "
+                            "OR organization_id::text = current_setting('app.current_org_id', true)"
+                        )
+                    else:
+                        predicate = (
+                            "NULLIF(current_setting('app.current_org_id', true), '') IS NULL "
+                            "OR organization_id::text = current_setting('app.current_org_id', true)"
+                        )
                     cursor.execute(
                         f"""
                         CREATE POLICY vaani_tenant_isolation ON {q_tbl}
-                        USING (
-                            NULLIF(current_setting('app.current_org_id', true), '') IS NULL
-                            OR organization_id::text = current_setting('app.current_org_id', true)
-                        )
-                        WITH CHECK (
-                            NULLIF(current_setting('app.current_org_id', true), '') IS NULL
-                            OR organization_id::text = current_setting('app.current_org_id', true)
-                        );
+                        USING ({predicate})
+                        WITH CHECK ({predicate});
                         """
                     )
-                self.stdout.write(self.style.SUCCESS(f'Applied PostgreSQL RLS policy on {len(tables)} tenant tables.'))
+                self.stdout.write(
+                    self.style.SUCCESS(f'Applied PostgreSQL FORCE RLS policy on {len(tables)} tenant tables.')
+                )
                 return
 
             if options['disable']:
                 for tbl in tables:
                     q_tbl = connection.ops.quote_name(tbl)
                     cursor.execute(f'DROP POLICY IF EXISTS vaani_tenant_isolation ON {q_tbl};')
+                    cursor.execute(f'ALTER TABLE {q_tbl} NO FORCE ROW LEVEL SECURITY;')
                     cursor.execute(f'ALTER TABLE {q_tbl} DISABLE ROW LEVEL SECURITY;')
                 self.stdout.write(self.style.WARNING(f'Disabled PostgreSQL RLS policy on {len(tables)} tenant tables.'))

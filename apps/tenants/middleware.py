@@ -166,13 +166,19 @@ class OrganizationMiddleware:
                 status=402,
             )
 
+        is_authenticated = bool(user is not None and getattr(user, 'is_authenticated', False))
+        # On the central SaaS portal (no subdomain/header and not DEMO_MODE), anonymous requests
+        # (pricing, self-serve signup, login, public API-key lead intake, webhooks) must not be
+        # prematurely locked to the 'default' workspace before credentials or API keys resolve the tenant.
+        scope_org = org if (explicit_slug or is_authenticated or getattr(settings, 'DEMO_MODE', False)) else None
+
         request.organization = org
-        token = set_current_organization(org)
-        apply_postgres_rls_context(org)
+        token = set_current_organization(scope_org)
+        apply_postgres_rls_context(scope_org)
         try:
             response = self.get_response(request)
-            if org is not None:
-                response['X-Vaani-Workspace'] = org.slug
+            if scope_org is not None:
+                response['X-Vaani-Workspace'] = scope_org.slug
             return response
         finally:
             apply_postgres_rls_context(None)

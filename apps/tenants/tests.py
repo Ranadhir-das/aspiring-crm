@@ -316,3 +316,32 @@ class VaaniMultiTenantAndBillingTests(TestCase):
         # Org A cannot see this lead!
         with organization_scope(self.org_a):
             self.assertFalse(Lead.objects.filter(pk=lead_id).exists())
+
+    @override_settings(TENANT_POSTGRES_RLS_ENABLED=True)
+    def test_9_central_portal_login_signup_and_rls_context_switching(self):
+        # Central portal login on app.vaaniapp.co.in must authenticate any tenant user cleanly
+        c = Client(HTTP_HOST='app.vaaniapp.co.in', secure=True)
+        resp_login = c.post(
+            '/login/',
+            {'username': self.owner_b.username, 'password': 'GlobexPassword123!'},
+            secure=True,
+        )
+        self.assertEqual(resp_login.status_code, 302)
+        # Once logged in, authenticated central-portal request strictly scopes to Org B
+        resp_leads = c.get('/leads/', secure=True)
+        self.assertEqual(resp_leads.status_code, 200)
+        self.assertEqual(resp_leads.get('X-Vaani-Workspace'), 'globex-b2b')
+
+        # Central portal self-serve signup with TENANT_POSTGRES_RLS_ENABLED=True succeeds cleanly
+        c_anon = Client(HTTP_HOST='app.vaaniapp.co.in', secure=True)
+        resp_signup = c_anon.post('/signup/', {
+            'company_name': 'Apex RLS Corp',
+            'slug': 'apex-rls',
+            'industry_preset': 'B2B_SERVICES',
+            'plan_code': 'starter',
+            'owner_first_name': 'Aarav',
+            'owner_email': 'aarav@apexrls.test',
+            'password': 'ApexRlsPassword123!',
+        }, secure=True)
+        self.assertEqual(resp_signup.status_code, 302)
+        self.assertTrue(Organization.objects.filter(slug='apex-rls').exists())
