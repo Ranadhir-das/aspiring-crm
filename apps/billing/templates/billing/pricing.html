@@ -1,96 +1,179 @@
 {% extends "billing/_saas_shell.html" %}
 {% block content %}
-<section style="text-align:center;max-width:740px;margin:0 auto 2rem;">
-  <span class="badge badge-info">14-Day Free Trial · No Credit Card Required</span>
-  <h1 style="font-size:clamp(1.85rem,3.5vw,2.65rem);margin:.7rem 0 .6rem;line-height:1.15;">Simple, transparent pricing for modern calling &amp; sales teams</h1>
-  <p style="color:var(--muted);font-size:1.05rem;margin:0 0 1.25rem;">
-    Every plan includes your dedicated <strong>&lt;company&gt;.{{ saas_base_domain }}</strong> workspace, Android Caller App, Windows Desktop Tracker &amp; Indian landline support.
+<section style="text-align:center;max-width:740px;margin:0 auto 36px;">
+  <span class="vn-kicker">Transparent INR Pricing &middot; 14-Day Free Trial</span>
+  <h1 class="vn-h1" style="font-size:clamp(1.95rem,3.6vw,2.75rem);">Simple plans for calling, field, and office teams.</h1>
+  <p class="vn-lead" style="margin-top:12px;">
+    Every workspace includes a dedicated <span class="vn-mono">&lt;company&gt;.{{ saas_base_domain }}</span> instance, Android Caller App, Windows Desktop Tracker, 3-sheet payroll exports, and 18% GST tax invoicing.
   </p>
-  <div style="display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px;gap:4px;" role="group" aria-label="Billing period">
-    <button type="button" id="btn-monthly" class="btn btn-primary btn-sm" style="border-radius:999px;" onclick="setCycle('monthly')">Monthly</button>
-    <button type="button" id="btn-annual" class="btn btn-outline btn-sm" style="border-radius:999px;border-color:transparent;" onclick="setCycle('annual')">Annual (2 Months Free)</button>
+
+  <div style="margin-top:22px;">
+    <div class="vn-cycle-toggle" role="group" aria-label="Billing period">
+      <button type="button" id="btn-monthly" class="vn-cycle-btn" aria-pressed="true" data-billing-cycle="monthly">Monthly</button>
+      <button type="button" id="btn-annual" class="vn-cycle-btn" aria-pressed="false" data-billing-cycle="annual">Annual &middot; 2 Months Free</button>
+    </div>
   </div>
 </section>
 
-<section class="grid grid-3" style="margin-bottom:2.2rem;">
+<section class="vn-pricing-grid" style="margin-bottom:44px;" aria-label="Subscription plans">
   {% for plan in plans %}
-  <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;{% if plan.is_popular %}border:2px solid var(--brand);box-shadow:0 10px 28px rgba(37,99,235,.12);{% endif %}">
-    <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
-        <h2 style="margin:0;font-size:1.3rem;">{{ plan.name }}</h2>
-        {% if plan.is_popular %}<span class="badge badge-info">Most Popular</span>{% endif %}
-      </div>
-      <p style="color:var(--muted);font-size:.9rem;margin:.45rem 0 1rem;">{{ plan.tagline }}</p>
-      <div style="margin-bottom:1.1rem;">
-        <span class="price-monthly" style="font-size:2rem;font-weight:800;">₹{{ plan.monthly_price_inr|floatformat:0 }}</span>
-        <span class="price-annual" style="font-size:2rem;font-weight:800;display:none;">₹{{ plan.annual_price_inr|floatformat:0 }}</span>
-        <span class="price-unit" style="color:var(--muted);font-size:.9rem;">/ month + GST</span>
-      </div>
-      <ul style="list-style:none;padding:0;margin:0 0 1.25rem;display:grid;gap:.45rem;font-size:.9rem;">
-        <li>✓ Up to <strong>{{ plan.max_active_users }}</strong> active employees</li>
-        <li>✓ <strong>{% if plan.max_leads == 0 %}Unlimited{% else %}{{ plan.max_leads }}{% endif %}</strong> CRM leads</li>
-        <li>✓ <strong>{{ plan.monthly_ai_minutes }}</strong> AI call transcription mins / mo</li>
-        <li>✓ <strong>{{ plan.max_storage_gb }} GB</strong> cloud recording storage</li>
-        {% if plan.features.messaging %}<li>✓ AiSensy-Grade WhatsApp &amp; Email Hub</li>{% endif %}
-        {% if plan.features.quizzes %}<li>✓ Employee Quizzes &amp; AI Camera Proctoring</li>{% endif %}
-        {% if plan.features.vaani_ai_bot %}<li>✓ Vaani AI Floating Voice Assistant</li>{% endif %}
+  <article class="vn-plan-card{% if plan.is_popular %} vn-plan-card--featured{% endif %}">
+    <div class="vn-plan-head">
+      <h2 class="vn-h3" style="font-size:1.25rem;">{{ plan.name }}</h2>
+      {% if plan.is_popular %}
+        <span class="vn-badge vn-badge-brand">Most Popular</span>
+      {% else %}
+        <span class="vn-badge vn-badge-muted">Up to {{ plan.max_active_users|floatformat:"0g" }} seats</span>
+      {% endif %}
+    </div>
+
+    <p class="vn-plan-tagline">{{ plan.tagline }}</p>
+
+    <div class="vn-plan-price-row">
+      <span class="vn-plan-price price-monthly">₹{{ plan.monthly_price_inr|floatformat:"0g" }}</span>
+      <span class="vn-plan-price price-annual" hidden>₹{{ plan.annual_price_inr|floatformat:"0g" }}</span>
+      <span class="vn-plan-unit price-unit">/ month + GST</span>
+    </div>
+
+    <div class="vn-plan-features">
+      <ul class="vn-check-list">
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span>Up to <strong class="vn-tabular">{{ plan.max_active_users|floatformat:"0g" }}</strong> active employees</span>
+        </li>
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span><strong class="vn-tabular">{% if plan.max_leads == 0 %}Unlimited{% else %}{{ plan.max_leads|floatformat:"0g" }}{% endif %}</strong> CRM leads (mobile + landline)</span>
+        </li>
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span><strong class="vn-tabular">{{ plan.monthly_ai_minutes|floatformat:"0g" }}</strong> AI transcription mins / month</span>
+        </li>
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span><strong class="vn-tabular">{{ plan.max_storage_gb|floatformat:"0g" }} GB</strong> private recording storage</span>
+        </li>
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span>Android Caller App, Windows Tracker &amp; 3-sheet payroll</span>
+        </li>
+        {% if plan.features.messaging %}
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span>Official WhatsApp Business &amp; Email Campaigns</span>
+        </li>
+        {% endif %}
+        {% if plan.features.quizzes %}
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span>Employee Quizzes &amp; Proctored Assessments</span>
+        </li>
+        {% endif %}
+        {% if plan.features.vaani_ai_bot %}
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <span>Vaani Voice &amp; Natural-Language Excel Reporting</span>
+        </li>
+        {% endif %}
       </ul>
     </div>
-    <a href="{% url 'billing:signup' %}?plan={{ plan.code }}" class="btn {% if plan.is_popular %}btn-primary{% else %}btn-outline{% endif %}" style="width:100%;">
+
+    <a href="{% url 'billing:signup' %}?plan={{ plan.code }}" class="vn-btn {% if plan.is_popular %}vn-btn-primary{% else %}vn-btn-outline{% endif %} vn-btn-full">
       Start 14-Day Free Trial
     </a>
   </article>
   {% endfor %}
 </section>
 
-<div tabindex="0" role="region" aria-labelledby="compare-caption" class="table-wrapper">
-  <table class="saas-table">
-    <caption id="compare-caption">Full Feature Comparison</caption>
-    <thead>
-      <tr>
-        <th scope="col">Capability</th>
-        {% for plan in plans %}<th scope="col">{{ plan.name }}</th>{% endfor %}
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row">Active Employee Seats</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{{ plan.max_active_users }} seats</td>{% endfor %}
-      </tr>
-      <tr>
-        <th scope="row">AI Transcription &amp; Summary Quota</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{{ plan.monthly_ai_minutes }} mins / mo</td>{% endfor %}
-      </tr>
-      <tr>
-        <th scope="row">AiSensy-Grade WhatsApp &amp; Email Campaigns</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.messaging %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">Add-on</span>{% endif %}</td>{% endfor %}
-      </tr>
-      <tr>
-        <th scope="row">Employee Quizzes &amp; AI Camera Proctoring</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.quizzes %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
-      </tr>
-      <tr>
-        <th scope="row">Windows Desktop Work Tracker &amp; PC Attendance</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.desktop_tracker %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
-      </tr>
-      <tr>
-        <th scope="row">Vaani AI Voice Assistant</th>
-        {% for plan in plans %}<td data-label="{{ plan.name }}">{% if plan.features.vaani_ai_bot %}<span class="badge badge-ok">Included</span>{% else %}<span class="badge badge-muted">—</span>{% endif %}</td>{% endfor %}
-      </tr>
-    </tbody>
-  </table>
-</div>
+<section style="margin-bottom:44px;">
+  <div class="vn-table-wrap" tabindex="0" role="region" aria-labelledby="compare-heading">
+    <div class="vn-table-head-bar">
+      <h2 id="compare-heading">Full Feature Comparison</h2>
+      <span class="vn-mono" style="font-size:.76rem;color:var(--muted);">Prices exclude 18% GST (SAC 998314)</span>
+    </div>
+    <table class="vn-table">
+      <thead>
+        <tr>
+          <th scope="col">Capability</th>
+          {% for plan in plans %}<th scope="col">{{ plan.name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Active Employee Seats</th>
+          {% for plan in plans %}<td>{{ plan.max_active_users|floatformat:"0g" }} seats</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">CRM Lead Capacity</th>
+          {% for plan in plans %}<td>{% if plan.max_leads == 0 %}Unlimited{% else %}{{ plan.max_leads|floatformat:"0g" }} leads{% endif %}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Call Recording Storage</th>
+          {% for plan in plans %}<td>{{ plan.max_storage_gb|floatformat:"0g" }} GB</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">AI Call Transcription &amp; 100-Point Lead Scoring</th>
+          {% for plan in plans %}<td>{{ plan.monthly_ai_minutes|floatformat:"0g" }} mins / mo</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Android SIM Caller App &amp; Enquiry Call Sync</th>
+          {% for plan in plans %}<td><span class="vn-badge vn-badge-ok">Included</span></td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Windows Desktop Tracker &amp; 3-Sheet Payroll Excel</th>
+          {% for plan in plans %}<td>{% if plan.features.desktop_tracker %}<span class="vn-badge vn-badge-ok">Included</span>{% else %}<span class="vn-badge vn-badge-muted">—</span>{% endif %}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Official WhatsApp Business &amp; Email Campaigns</th>
+          {% for plan in plans %}<td>{% if plan.features.messaging %}<span class="vn-badge vn-badge-ok">Included</span>{% else %}<span class="vn-badge vn-badge-muted">Add-on</span>{% endif %}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Employee Quizzes &amp; Proctored Assessments</th>
+          {% for plan in plans %}<td>{% if plan.features.quizzes %}<span class="vn-badge vn-badge-ok">Included</span>{% else %}<span class="vn-badge vn-badge-muted">—</span>{% endif %}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th scope="row">Vaani Voice &amp; Excel Reporting Assistant</th>
+          {% for plan in plans %}<td>{% if plan.features.vaani_ai_bot %}<span class="vn-badge vn-badge-ok">Included</span>{% else %}<span class="vn-badge vn-badge-muted">—</span>{% endif %}</td>{% endfor %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="vn-card" style="background:var(--bg-subtle);">
+  <div class="vn-grid vn-grid-3">
+    <div>
+      <h3 class="vn-h3" style="font-size:1rem;">14-Day Full Trial, ₹0 Today</h3>
+      <p style="margin:6px 0 0;font-size:.88rem;color:var(--muted);">No credit card needed. Launch your isolated workspace in 10 seconds and test with real calls and PC shifts.</p>
+    </div>
+    <div>
+      <h3 class="vn-h3" style="font-size:1rem;">GST Tax Invoicing (SAC 998314)</h3>
+      <p style="margin:6px 0 0;font-size:.88rem;color:var(--muted);">Pay via UPI or Bank NEFT/IMPS with immediate plan activation and printable 18% GST invoices from your Billing screen.</p>
+    </div>
+    <div>
+      <h3 class="vn-h3" style="font-size:1rem;">Need 250+ Seats or Custom Hosting?</h3>
+      <p style="margin:6px 0 0;font-size:.88rem;color:var(--muted);">Dedicated VPS deployment and custom seat packs are available. <a href="{% url 'web:landing' %}#demo">Book an enterprise call &rarr;</a></p>
+    </div>
+  </div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-function setCycle(mode) {
-  const annual = mode === 'annual';
-  document.querySelectorAll('.price-monthly').forEach(el => el.style.display = annual ? 'none' : 'inline');
-  document.querySelectorAll('.price-annual').forEach(el => el.style.display = annual ? 'inline' : 'none');
-  document.querySelectorAll('.price-unit').forEach(el => el.textContent = annual ? '/ year + GST' : '/ month + GST');
-  document.getElementById('btn-monthly').className = annual ? 'btn btn-outline btn-sm' : 'btn btn-primary btn-sm';
-  document.getElementById('btn-annual').className = annual ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
-}
+(function () {
+  var btns = document.querySelectorAll('[data-billing-cycle]');
+  function setCycle(mode) {
+    var annual = mode === 'annual';
+    document.querySelectorAll('.price-monthly').forEach(function (el) { el.hidden = annual; });
+    document.querySelectorAll('.price-annual').forEach(function (el) { el.hidden = !annual; });
+    document.querySelectorAll('.price-unit').forEach(function (el) { el.textContent = annual ? '/ year + GST' : '/ month + GST'; });
+    btns.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-billing-cycle') === mode ? 'true' : 'false');
+    });
+  }
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () { setCycle(b.getAttribute('data-billing-cycle')); });
+  });
+})();
 </script>
 {% endblock %}

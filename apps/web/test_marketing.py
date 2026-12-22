@@ -50,7 +50,7 @@ class MarketingWebsiteTests(TestCase):
         )
         self.assertIn('name="description"', content)
         self.assertIn('name="keywords"', content)
-        self.assertIn('name="theme-color" content="#7165e3"', content)
+        self.assertIn('name="theme-color" content="#1d4ed8"', content)
         self.assertIn('<link rel="canonical" href="http://testserver/">', content)
 
         # 2. Clean Open Graph & Twitter Cards (verify no double-appended URL bug)
@@ -91,7 +91,8 @@ class MarketingWebsiteTests(TestCase):
         self.assertIn('Desktop Tracker', content)
         self.assertIn('Payment Attendance', content)
         self.assertIn('3-Sheet', content)
-        self.assertIn('id="marquee-toggle-btn"', content)
+        self.assertIn('href="/pricing/"', content)
+        self.assertIn('href="/signup/"', content)
         self.assertIn('id="demo-form"', content)
         self.assertIn('name="website_url" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true"', content)
 
@@ -551,3 +552,13 @@ class MarketingWebsiteTests(TestCase):
             with self.subTest(url=internal_url):
                 resp = self.client.get(internal_url)
                 self.assertIn(resp.status_code, [302, 401, 403])
+
+    def test_work_email_login_and_favicon_route(self):
+        """Verify /login/ accepts Work Email as well as username and /favicon.ico never 404s."""
+        resp = self.client.post('/login/', {
+            'username': 'admin@vaani.com',
+            'password': 'TestPassword123!',
+        })
+        self.assertEqual(resp.status_code, 302)
+        fav = self.client.get('/favicon.ico')
+        self.assertIn(fav.status_code, [200, 301, 302])

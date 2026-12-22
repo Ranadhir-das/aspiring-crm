@@ -1,0 +1,65 @@
+{% load static %}
+<footer class="vn-footer">
+  <div class="vn-container">
+    <div class="vn-footer-grid">
+      <div class="vn-footer-brand">
+        <a href="{% url 'web:landing' %}{% if request.user.is_authenticated %}?landing=1{% endif %}" class="vn-brand vn-brand--footer" aria-label="Vaani CRM Home">
+          <picture>
+            <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
+            <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="vn-brand-mark" width="28" height="20" loading="lazy" decoding="async">
+          </picture>
+          <span class="vn-brand-name">Vaani</span>
+        </a>
+        <p class="vn-footer-copy">
+          Multi-tenant telecalling CRM, call recording, WhatsApp messaging, and workforce attendance software built for Indian sales and operations teams.
+        </p>
+        <p class="vn-footer-meta">
+          GST Tax Invoicing (SAC 998314) &middot; Isolated Tenant Data &middot; Web, Android &amp; Windows
+        </p>
+      </div>
+
+      <div>
+        <p class="vn-footer-col-title">Platform</p>
+        <ul class="vn-footer-links">
+          <li><a href="{% url 'web:landing' %}#features">Core Workflows</a></li>
+          <li><a href="{% url 'billing:pricing' %}">Pricing &amp; Plans</a></li>
+          <li><a href="{% url 'billing:signup' %}">Start 14-Day Free Trial</a></li>
+          <li><a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener">Interactive Live Demo</a></li>
+          <li><a href="{% url 'web:landing' %}#compare">Compare with Spreadsheets</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <p class="vn-footer-col-title">Capabilities</p>
+        <ul class="vn-footer-links">
+          <li><a href="{% url 'web:app-intro' %}#module-03">Android SIM Calling &amp; Logs</a></li>
+          <li><a href="{% url 'web:app-intro' %}#module-04">Call Recordings &amp; Transcripts</a></li>
+          <li><a href="{% url 'web:app-intro' %}#module-06">WhatsApp &amp; Email Campaigns</a></li>
+          <li><a href="{% url 'web:app-intro' %}#module-11">Windows PC Work Tracker</a></li>
+          <li><a href="{% url 'web:app-intro' %}#module-12">3-Sheet Monthly Payroll Excel</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <p class="vn-footer-col-title">Employee Apps &amp; Access</p>
+        <ul class="vn-footer-links">
+          <li><a href="{% url 'web:app-intro' %}">Download Center (Android &amp; PC)</a></li>
+          <li><a href="{% url 'web:app-intro' %}?platform=mobile#download-hub">Android Caller APK</a></li>
+          <li><a href="{% url 'web:app-intro' %}?platform=desktop#download-hub">Windows Desktop Installer</a></li>
+          <li><a href="{% url 'web:login' %}">Workspace Sign In</a></li>
+          <li><a href="{% url 'web:landing' %}#demo">Book a Guided Walkthrough</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="vn-footer-bottom">
+      <p>&copy; {% now "Y" %} Vaani Cloud CRM Technologies. All rights reserved.</p>
+      <div class="vn-footer-bottom-links">
+        <a href="{% url 'billing:pricing' %}">Pricing</a>
+        <a href="{% url 'web:app-intro' %}">Downloads</a>
+        <a href="{% url 'web:login' %}">Sign in</a>
+        <a href="{% url 'web:register' %}">Employee Access</a>
+      </div>
+    </div>
+  </div>
+</footer>

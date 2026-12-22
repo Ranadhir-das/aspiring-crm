@@ -13,12 +13,12 @@ from apps.tenants.models import Organization
 from .models import BillingAuditLog, Plan, Subscription, SubscriptionInvoice, UsageCounter
 
 FEATURE_LABELS = (
-    ('messaging', 'AiSensy-Grade WhatsApp & Email Campaigns'),
-    ('quizzes', 'Employee Quizzes & AI Camera Proctoring'),
-    ('ai_transcription', 'AI Call Transcription & Lead Scoring'),
+    ('messaging', 'Official WhatsApp Business & Email Campaigns'),
+    ('quizzes', 'Employee Quizzes & Proctored Assessments'),
+    ('ai_transcription', 'Call Recording Transcription & Lead Scoring'),
     ('desktop_tracker', 'Windows PC Work Tracker & Attendance'),
-    ('location_tracking', 'Employee Live GPS & Route History'),
-    ('vaani_ai_bot', 'Vaani AI Floating Voice Assistant'),
+    ('location_tracking', 'Employee GPS Check-In & Route History'),
+    ('vaani_ai_bot', 'Vaani Voice & Natural-Language Reporting'),
     ('api_webhooks', 'Website Lead API & Meta Webhooks'),
     ('custom_branding', 'Custom Subdomain & Branding'),
 )

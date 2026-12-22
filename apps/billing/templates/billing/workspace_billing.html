@@ -1,84 +1,84 @@
 {% extends "billing/_saas_shell.html" %}
 {% block content %}
-<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem;">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;margin-bottom:24px;">
   <div>
-    <h1 style="margin:0;font-size:1.7rem;">Subscription &amp; Billing</h1>
-    <p style="margin:.25rem 0 0;color:var(--muted);">
-      Workspace: <strong>{{ org.name }}</strong> (<code>{{ org.subdomain_host }}</code>)
+    <span class="vn-kicker" style="margin-bottom:6px;">Workspace Subscription</span>
+    <h1 class="vn-h2" style="font-size:1.75rem;">Subscription &amp; Billing</h1>
+    <p style="margin:4px 0 0;color:var(--muted);font-size:.92rem;">
+      Workspace: <strong style="color:var(--ink);">{{ org.name }}</strong> (<code class="vn-mono">{{ org.subdomain_host }}</code>)
     </p>
   </div>
-  <div style="display:flex;gap:.5rem;align-items:center;">
+  <div style="display:flex;gap:8px;align-items:center;">
     {% if org.status == 'ACTIVE' %}
-      <span class="badge badge-ok">{{ org.get_status_display }}</span>
+      <span class="vn-badge vn-badge-ok">{{ org.get_status_display }}</span>
     {% elif org.status == 'TRIAL' %}
-      <span class="badge badge-info">Free Trial · {{ org.trial_days_remaining }}d left</span>
+      <span class="vn-badge vn-badge-brand">Free Trial &middot; {{ org.trial_days_remaining }}d left</span>
     {% else %}
-      <span class="badge badge-err">{{ org.get_status_display }}</span>
+      <span class="vn-badge vn-badge-err">{{ org.get_status_display }}</span>
     {% endif %}
-    <a href="/dashboard/" class="btn btn-outline btn-sm">Back to CRM</a>
+    <a href="/dashboard/" class="vn-btn vn-btn-outline vn-btn-sm">Back to CRM</a>
   </div>
 </div>
 
-<section class="grid grid-3" style="margin-bottom:1.5rem;">
-  <div class="card">
-    <div class="kpi-label">Current Plan</div>
-    <div class="kpi-value">{{ summary.plan.name }}</div>
-    <p style="margin:.35rem 0 0;font-size:.86rem;color:var(--muted);">
-      {{ summary.subscription.get_billing_cycle_display }} · ₹{{ summary.plan.monthly_price_inr|floatformat:0 }}/mo
+<section class="vn-grid vn-grid-3" style="margin-bottom:24px;">
+  <div class="vn-card">
+    <div class="vn-kpi-label">Current Plan</div>
+    <div class="vn-kpi-value">{{ summary.plan.name }}</div>
+    <p style="margin:6px 0 0;font-size:.86rem;color:var(--muted);">
+      {{ summary.subscription.get_billing_cycle_display }} &middot; ₹{{ summary.plan.monthly_price_inr|floatformat:"0g" }}/mo
       {% if summary.subscription.current_period_end %}
         <br>Valid until <strong>{{ summary.subscription.current_period_end|date:"d M Y" }}</strong>
       {% endif %}
     </p>
   </div>
-  <div class="card">
-    <div class="kpi-label">Active Employee Seats</div>
-    <div class="kpi-value">{{ summary.seats_used }} / {{ summary.seats_max }}</div>
-    <div class="progress-track" style="margin-top:.5rem;"><div class="progress-fill" style="width:{{ summary.seats_pct }}%;"></div></div>
-    <p style="margin:.4rem 0 0;font-size:.82rem;color:var(--muted);">{{ summary.seats_pct }}% of plan seat limit used</p>
+  <div class="vn-card">
+    <div class="vn-kpi-label">Active Employee Seats</div>
+    <div class="vn-kpi-value">{{ summary.seats_used }} / {{ summary.seats_max }}</div>
+    <div class="vn-progress-track"><div class="vn-progress-fill" style="width:{{ summary.seats_pct }}%;"></div></div>
+    <p style="margin:8px 0 0;font-size:.82rem;color:var(--muted);">{{ summary.seats_pct }}% of plan seat limit used</p>
   </div>
-  <div class="card">
-    <div class="kpi-label">Monthly AI Call Minutes</div>
-    <div class="kpi-value">{{ summary.ai_used }} / {{ summary.ai_max }}</div>
-    <div class="progress-track" style="margin-top:.5rem;"><div class="progress-fill" style="width:{{ summary.ai_pct }}%;"></div></div>
-    <p style="margin:.4rem 0 0;font-size:.82rem;color:var(--muted);">WhatsApp msgs this month: <strong>{{ summary.whatsapp_sent }}</strong></p>
+  <div class="vn-card">
+    <div class="vn-kpi-label">Monthly AI Call Minutes</div>
+    <div class="vn-kpi-value">{{ summary.ai_used|floatformat:"0g" }} / {{ summary.ai_max|floatformat:"0g" }}</div>
+    <div class="vn-progress-track"><div class="vn-progress-fill" style="width:{{ summary.ai_pct }}%;"></div></div>
+    <p style="margin:8px 0 0;font-size:.82rem;color:var(--muted);">WhatsApp messages this month: <strong>{{ summary.whatsapp_sent|floatformat:"0g" }}</strong></p>
   </div>
 </section>
 
-<div class="grid grid-2" style="margin-bottom:1.5rem;">
-  <section class="card">
-    <h2 style="margin:0 0 .85rem;font-size:1.15rem;">Plan Features &amp; Entitlements</h2>
-    <ul style="list-style:none;padding:0;margin:0;display:grid;gap:.55rem;font-size:.92rem;">
+<div class="vn-grid vn-grid-2" style="margin-bottom:24px;align-items:start;">
+  <section class="vn-card">
+    <h2 class="vn-h3" style="margin-bottom:14px;">Plan Features &amp; Entitlements</h2>
+    <ul style="list-style:none;padding:0;margin:0;display:grid;gap:10px;font-size:.91rem;">
       {% for f in summary.features %}
-        <li style="display:flex;justify-content:space-between;align-items:center;padding-bottom:.45rem;border-bottom:1px solid var(--border);">
+        <li style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);">
           <span>{{ f.label }}</span>
           {% if f.enabled %}
-            <span class="badge badge-ok">Enabled</span>
+            <span class="vn-badge vn-badge-ok">Enabled</span>
           {% else %}
-            <span class="badge badge-muted">Upgrade</span>
+            <span class="vn-badge vn-badge-muted">Upgrade</span>
           {% endif %}
         </li>
       {% endfor %}
     </ul>
   </section>
 
-  <section class="card">
-    <h2 style="margin:0 0 .4rem;font-size:1.15rem;">Upgrade or Renew Plan (Manual Activation)</h2>
-    <p style="margin:0 0 1rem;font-size:.86rem;color:var(--muted);">
-      Transfer via UPI (<code>{{ manual_payment_upi }}</code>) or Bank NEFT/IMPS and submit your UTR below — our billing desk activates plans immediately and issues a GST tax invoice.
-      <span class="badge badge-muted" style="margin-left:.25rem;">Razorpay Online Checkout — Coming Soon</span>
+  <section class="vn-card">
+    <h2 class="vn-h3" style="margin-bottom:6px;">Upgrade or Renew Plan</h2>
+    <p style="margin:0 0 16px;font-size:.87rem;color:var(--muted);">
+      Transfer via UPI (<code>{{ manual_payment_upi }}</code>) or Bank NEFT/IMPS and submit your UTR below for immediate plan activation and GST tax invoicing.
     </p>
     <form method="post" action="{% url 'billing:request-upgrade' %}">
       {% csrf_token %}
-      <div class="grid grid-2">
-        <div class="field">
+      <div class="vn-form-row-2">
+        <div class="vn-field">
           <label for="plan_code">Select Plan</label>
           <select id="plan_code" name="plan_code" required>
             {% for p in plans %}
-              <option value="{{ p.code }}" {% if p.code == summary.plan.code %}selected{% endif %}>{{ p.name }} (₹{{ p.monthly_price_inr|floatformat:0 }}/mo · {{ p.max_active_users }} seats)</option>
+              <option value="{{ p.code }}" {% if p.code == summary.plan.code %}selected{% endif %}>{{ p.name }} (₹{{ p.monthly_price_inr|floatformat:"0g" }}/mo &middot; {{ p.max_active_users }} seats)</option>
             {% endfor %}
           </select>
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="billing_cycle">Billing Cycle</label>
           <select id="billing_cycle" name="billing_cycle">
             <option value="MONTHLY">Monthly</option>
@@ -86,46 +86,41 @@
           </select>
         </div>
       </div>
-      <div class="grid grid-2">
-        <div class="field">
-          <label for="payment_reference">UPI / NEFT UTR Reference (optional)</label>
-          <input type="text" id="payment_reference" name="payment_reference" placeholder="e.g. UTR432198765432">
+      <div class="vn-form-row-2">
+        <div class="vn-field">
+          <label for="payment_reference">UPI / NEFT UTR Reference</label>
+          <input type="text" id="payment_reference" name="payment_reference" placeholder="UTR432198765432">
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="requested_seats">Custom Seat Count (optional)</label>
-          <input type="number" id="requested_seats" name="requested_seats" min="1" max="5000" placeholder="Leave blank for plan default">
+          <input type="number" id="requested_seats" name="requested_seats" min="1" max="5000" placeholder="Plan default">
         </div>
       </div>
-      <div class="field">
+      <div class="vn-field">
         <label for="note">Notes / GSTIN Update</label>
-        <textarea id="note" name="note" rows="2" placeholder="Any GST billing details or preferred activation date"></textarea>
+        <textarea id="note" name="note" rows="2" placeholder="Company GSTIN or preferred activation date"></textarea>
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Submit Activation / Renewal Request</button>
+      <button type="submit" class="vn-btn vn-btn-primary vn-btn-full">Submit Activation Request</button>
     </form>
   </section>
 </div>
 
 {% if upgrade_requests %}
-<section style="margin-bottom:1.5rem;">
-  <div tabindex="0" role="region" aria-labelledby="req-caption" class="table-wrapper">
-    <table class="saas-table">
-      <caption id="req-caption">Recent Upgrade &amp; Activation Requests</caption>
+<section style="margin-bottom:24px;">
+  <div class="vn-table-wrap" tabindex="0" role="region" aria-labelledby="req-caption">
+    <div class="vn-table-head-bar"><h2 id="req-caption">Recent Upgrade &amp; Activation Requests</h2></div>
+    <table class="vn-table">
       <thead>
-        <tr>
-          <th scope="col">Date</th><th scope="col">Requested Plan</th><th scope="col">Cycle</th>
-          <th scope="col">UTR / Ref</th><th scope="col">Status</th>
-        </tr>
+        <tr><th scope="col">Date</th><th scope="col">Requested Plan</th><th scope="col">Cycle</th><th scope="col">UTR / Ref</th><th scope="col">Status</th></tr>
       </thead>
       <tbody>
         {% for req in upgrade_requests %}
         <tr>
-          <td data-label="Date">{{ req.created_at|date:"d M Y, H:i" }}</td>
-          <td data-label="Plan"><strong>{{ req.requested_plan.name }}</strong>{% if req.requested_seats %} ({{ req.requested_seats }} seats){% endif %}</td>
-          <td data-label="Cycle">{{ req.get_billing_cycle_display }}</td>
-          <td data-label="Reference"><code>{{ req.payment_reference|default:"—" }}</code></td>
-          <td data-label="Status">
-            <span class="badge {% if req.status == 'APPROVED' %}badge-ok{% elif req.status == 'PENDING' %}badge-warn{% else %}badge-err{% endif %}">{{ req.get_status_display }}</span>
-          </td>
+          <td>{{ req.created_at|date:"d M Y, H:i" }}</td>
+          <td><strong>{{ req.requested_plan.name }}</strong>{% if req.requested_seats %} ({{ req.requested_seats }} seats){% endif %}</td>
+          <td>{{ req.get_billing_cycle_display }}</td>
+          <td><code>{{ req.payment_reference|default:"—" }}</code></td>
+          <td><span class="vn-badge {% if req.status == 'APPROVED' %}vn-badge-ok{% elif req.status == 'PENDING' %}vn-badge-warn{% else %}vn-badge-err{% endif %}">{{ req.get_status_display }}</span></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -135,28 +130,25 @@
 {% endif %}
 
 <section>
-  <div tabindex="0" role="region" aria-labelledby="inv-caption" class="table-wrapper">
-    <table class="saas-table">
-      <caption id="inv-caption">GST Tax Invoices (SAC 998314)</caption>
+  <div class="vn-table-wrap" tabindex="0" role="region" aria-labelledby="inv-caption">
+    <div class="vn-table-head-bar"><h2 id="inv-caption">GST Tax Invoices (SAC 998314)</h2></div>
+    <table class="vn-table">
       <thead>
-        <tr>
-          <th scope="col">Invoice #</th><th scope="col">Plan</th><th scope="col">Period</th>
-          <th scope="col">Total (incl. 18% GST)</th><th scope="col">Payment Ref</th><th scope="col">Status</th><th scope="col">Action</th>
-        </tr>
+        <tr><th scope="col">Invoice #</th><th scope="col">Plan</th><th scope="col">Period</th><th scope="col">Total (incl. 18% GST)</th><th scope="col">Payment Ref</th><th scope="col">Status</th><th scope="col">Action</th></tr>
       </thead>
       <tbody>
         {% for inv in invoices %}
         <tr>
           <th scope="row"><code>{{ inv.invoice_number }}</code></th>
-          <td data-label="Plan">{{ inv.plan_name_snapshot }} ({{ inv.billing_cycle }})</td>
-          <td data-label="Period">{% if inv.period_start %}{{ inv.period_start|date:"d M Y" }} – {{ inv.period_end|date:"d M Y" }}{% else %}—{% endif %}</td>
-          <td data-label="Total"><strong>₹{{ inv.total_inr }}</strong></td>
-          <td data-label="Ref">{{ inv.payment_reference|default:"—" }}</td>
-          <td data-label="Status"><span class="badge {% if inv.status == 'PAID' %}badge-ok{% else %}badge-warn{% endif %}">{{ inv.get_status_display }}</span></td>
-          <td data-label="Action"><a href="{% url 'billing:invoice-detail' inv.pk %}" class="btn btn-outline btn-sm">View / Print GST</a></td>
+          <td>{{ inv.plan_name_snapshot }} ({{ inv.billing_cycle }})</td>
+          <td>{% if inv.period_start %}{{ inv.period_start|date:"d M Y" }} – {{ inv.period_end|date:"d M Y" }}{% else %}—{% endif %}</td>
+          <td><strong>₹{{ inv.total_inr|floatformat:"2g" }}</strong></td>
+          <td>{{ inv.payment_reference|default:"—" }}</td>
+          <td><span class="vn-badge {% if inv.status == 'PAID' %}vn-badge-ok{% else %}vn-badge-warn{% endif %}">{{ inv.get_status_display }}</span></td>
+          <td><a href="{% url 'billing:invoice-detail' inv.pk %}" class="vn-btn vn-btn-outline vn-btn-sm">View / Print GST</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem;">No subscription invoices issued yet. Invoices appear here once your paid plan is activated.</td></tr>
+        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No subscription invoices issued yet. Invoices appear here once your paid plan is activated.</td></tr>
         {% endfor %}
       </tbody>
     </table>

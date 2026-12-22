@@ -7,18 +7,8 @@
   "@type": "BreadcrumbList",
   "@id": "{{ canonical_base }}/app/#breadcrumb",
   "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "{{ canonical_base }}/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Apps & Downloads",
-      "item": "{{ canonical_base }}/app/"
-    }
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "{{ canonical_base }}/" },
+    { "@type": "ListItem", "position": 2, "name": "Apps & Downloads", "item": "{{ canonical_base }}/app/" }
   ]
 },
 {
@@ -26,194 +16,85 @@
   "@id": "{{ canonical_base }}/app/#android-app",
   "name": "Vaani Android Caller App",
   "operatingSystem": "Android 8.0+",
-  "softwareVersion": "{{ apk.version|default:'2.5.0' }}",
+  "softwareVersion": "{{ apk.version|default:'2.7.0' }}",
   "applicationCategory": "BusinessApplication",
   "downloadUrl": "{{ canonical_base }}{{ apk.download_url|default:'/app/download/vaani-caller.apk' }}",
   "installUrl": "{{ canonical_base }}/app/#download-hub",
-  "description": "Native Android SIM telecalling app with 1-tap dialing, automatic call duration & recording sync, AI call summaries, selfie attendance, push follow-up reminders, and 1-tap WhatsApp templates.",
-  "publisher": {
-    "@id": "{{ canonical_base }}/#organization"
-  }
+  "description": "Universal multi-tenant Android SIM telecalling app with 1-tap dialing, automatic call duration & recording sync, AI summaries, attendance, quizzes, and WhatsApp templates.",
+  "publisher": { "@id": "{{ canonical_base }}/#organization" }
 },
 {
   "@type": "SoftwareApplication",
   "@id": "{{ canonical_base }}/app/#desktop-tracker",
   "name": "Vaani Windows Desktop Tracker",
   "operatingSystem": "Windows 10, Windows 11 (64-bit)",
-  "softwareVersion": "{{ desktop_tracker.version|default:'1.3.1' }}",
+  "softwareVersion": "{{ desktop_tracker.version|default:'1.4.0' }}",
   "applicationCategory": "BusinessApplication",
   "downloadUrl": "{{ canonical_base }}{{ desktop_tracker.download_url|default:'/app/download/VaaniTrackerSetup.exe' }}",
-  "description": "Lightweight Windows desktop workforce client for office and remote staff: start/pause/end shifts, submit daily work reports directly from PC with no mobile phone required, light & dark themes, and locked tamper-proof policies.",
-  "publisher": {
-    "@id": "{{ canonical_base }}/#organization"
-  }
+  "description": "Lightweight Windows desktop workforce client for office and remote staff: start/pause/end shifts, submit daily work reports directly from PC with no mobile phone required, and privacy-safe activity tracking.",
+  "publisher": { "@id": "{{ canonical_base }}/#organization" }
 },
 {
   "@type": "HowTo",
   "@id": "{{ canonical_base }}/app/#howto-install",
-  "name": "How to Install and Start Using Vaani Android Caller App and Windows Desktop Tracker",
-  "description": "Get your telecalling and office team live on Vaani CRM in under 5 minutes.",
+  "name": "How to Install Vaani Android Caller App and Windows Desktop Tracker",
+  "description": "Get your telecalling and office team connected to your Vaani workspace in under 5 minutes.",
   "totalTime": "PT5M",
   "step": [
-    {
-      "@type": "HowToStep",
-      "position": 1,
-      "name": "Download the Android APK or Windows Desktop Installer",
-      "text": "Download the official Vaani Android Caller APK on Android 8.0+ phones or the Vaani Windows Desktop Tracker (.exe) on Windows 10/11 64-bit PCs directly from the Download Hub."
-    },
-    {
-      "@type": "HowToStep",
-      "position": 2,
-      "name": "Sign In and Pair Your Employee Account",
-      "text": "Sign in with your organization Vaani CRM credentials. No admin rights are required on Windows, and Android automatically links your assigned lead queue and SIM dialer."
-    },
-    {
-      "@type": "HowToStep",
-      "position": 3,
-      "name": "Start Shift, Dial Leads, Submit Work Reports & Ask Vaani AI",
-      "text": "Start your shift from either Android or Windows PC, dial leads with automatic AI recording sync, submit daily work reports right from desktop, and use the floating Vaani AI assistant for instant Excel reports."
-    }
+    { "@type": "HowToStep", "position": 1, "name": "Download your device installer", "text": "Download the official Vaani Android Caller APK on Android 8.0+ phones or the Windows Desktop Tracker (.exe) on Windows 10/11 PCs." },
+    { "@type": "HowToStep", "position": 2, "name": "Connect your company workspace", "text": "Enter your workspace code (e.g. acme or demo) and sign in with your employee email or username." },
+    { "@type": "HowToStep", "position": 3, "name": "Start shift and work seamlessly", "text": "Dial leads via SIM with automatic recording sync on Android, or run PC shifts and daily work reports on Windows." }
   ]
 },
 {
   "@type": "FAQPage",
   "@id": "{{ canonical_base }}/app/#faq",
   "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Do employees need a mobile phone if they use the Vaani Windows Desktop Tracker?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Office and remote staff can log in, start, pause, and end their shift, and submit their Daily Work Report directly inside the Vaani Windows Desktop Tracker without needing a mobile phone."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does the Windows Desktop Tracker require Administrator rights to install?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. The Vaani Desktop Tracker installer supports per-user installation on Windows 10 and Windows 11 (64-bit), includes Light & Dark theme support, queues events offline, and locks company security policies against tampering."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How does the Vaani Android Caller App sync incoming and outgoing call recordings?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Callers dial via their regular Android SIM card (zero VoIP fees). When OEM call recording is enabled on the device, the app automatically matches both outgoing and incoming call audio to the lead timeline and uploads it securely for Hindi, Hinglish, and English AI transcription."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What reports can the Floating Vaani AI Bot generate from inside the CRM?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Type or speak commands in English, Hindi, or Hinglish to instantly generate signed Excel (.xlsx) workbooks for interested lead calls, employee activity, AI call recordings, or 3-sheet monthly payment attendance—or jump straight to the pre-filtered CRM screen."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How does the 3-Sheet Monthly Payment Attendance Excel export work?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Vaani combines mobile selfie check-ins and Windows Desktop Tracker shifts into a simple monthly attendance ledger and exports an accountant-ready 3-sheet .xlsx workbook containing Payment Summary (with live Excel SUM and Est. Net Pay formulas), a color-coded Monthly Matrix, and daily Attendance Records."
-      }
-    }
+    { "@type": "Question", "name": "Do employees need a mobile phone if they use the Vaani Windows Desktop Tracker?", "acceptedAnswer": { "@type": "Answer", "text": "No. Office and remote staff can sign in, start, pause, and end shifts, and submit Daily Work Reports directly from the Windows Desktop Tracker with no mobile phone required." } },
+    { "@type": "Question", "name": "Does the Windows Desktop Tracker require Administrator rights?", "acceptedAnswer": { "@type": "Answer", "text": "No. It installs per-user on Windows 10/11 (64-bit), queues events locally in SQLite when offline, and never takes screenshots or logs keystrokes." } },
+    { "@type": "Question", "name": "Can one installer connect to any customer workspace?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Both Android Caller App v2.7.0 and Windows Desktop Tracker v1.4.0 are universal multi-tenant binaries — staff simply enter their company workspace slug or choose Live Demo." } },
+    { "@type": "Question", "name": "How does Android call recording sync work?", "acceptedAnswer": { "@type": "Answer", "text": "Callers dial via their cellular SIM card with zero VoIP fees. When OEM call recording is active, Vaani automatically matches outgoing and incoming audio files and uploads them securely to your tenant vault." } },
+    { "@type": "Question", "name": "How does the 3-Sheet Monthly Payment Attendance Excel export work?", "acceptedAnswer": { "@type": "Answer", "text": "Vaani unifies mobile and Windows Desktop Tracker shifts into one ledger and exports Payment Summary (with live Excel formulas), Monthly Matrix, and Daily Attendance Records." } }
   ]
 }
 {% endblock %}
 
 {% block content %}
 <!-- ========================================================================
-     1. HERO + DUAL LIVE DOWNLOAD HUB (ANDROID APK + WINDOWS DESKTOP TRACKER)
+     1. DOWNLOAD CENTER HERO + SMART DEVICE-FIRST CARDS
      ======================================================================== -->
-<section class="tc-hero hero-gradient app-hero-section" id="app-hero">
-  <div class="tc-orb tc-orb-hero-left float-slow" aria-hidden="true"></div>
-  <div class="tc-orb tc-orb-hero-right float-medium" aria-hidden="true"></div>
-  <div class="ind-grid" aria-hidden="true"></div>
+<section class="vn-section-tight vn-bg-subtle" id="app-hero">
+  <div class="vn-container">
+    <div style="max-width:740px;margin-bottom:28px;">
+      <span class="vn-kicker">Official Employee Apps &middot; Universal SaaS Installers</span>
+      <h1 class="vn-h1" style="font-size:clamp(1.95rem,3.6vw,2.75rem);">Download Vaani for Android &amp; Windows.</h1>
+      <p class="vn-lead" style="margin-top:12px;">
+        One verified installer works for every Vaani customer workspace. Enter your company code on launch — or test instantly with the built-in Live Demo.
+      </p>
+    </div>
 
-  <div class="tc-container text-center" style="position:relative;z-index:2;max-width:1080px;">
-    <div class="eyebrow" style="margin-bottom:14px;">Official Employee Apps · Download Center</div>
-
-    <h1 class="tc-hero-h1" style="text-align:center;margin-inline:auto;max-width:900px;">
-      Vaani Web CRM, Android Caller App &amp; <span class="tc-text-brand gradient-text">Windows Desktop Tracker</span>
-    </h1>
-
-    <p class="tc-hero-sub" style="text-align:center;margin-inline:auto;max-width:760px;">
-      Download the official verified installer matched for your device — native Android SIM dialing with AI call recordings, or Windows PC shifts &amp; daily work reports with zero mobile phone dependency.
-    </p>
-
-    <!-- SMART DEVICE-FIRST DOWNLOAD HUB TOOLBAR -->
     <div
-      class="tc-dl-hub-shell"
       id="download-hub"
       data-recommended-platform="{{ recommended_platform }}"
       data-platform-override="{% if platform_override_active %}true{% else %}false{% endif %}"
       data-detected-os="{{ detected_os_label }}"
     >
-      <div class="tc-dl-toolbar">
-        <div class="tc-dl-detect-pill" id="dl-detect-status">
-          <span class="tc-dl-detect-dot" aria-hidden="true"></span>
-          <span>
-            {% if platform_override_active %}
-              Viewing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
-            {% else %}
-              Detected <strong>{{ detected_os_label }}</strong> &middot; Showing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
-            {% endif %}
-          </span>
+      <div class="vn-dl-toolbar">
+        <div id="dl-detect-status">
+          {% if platform_override_active %}
+            Showing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
+          {% else %}
+            Detected <strong>{{ detected_os_label }}</strong> &middot; Showing <strong>{% if recommended_platform == 'mobile' %}Android Caller App{% else %}Windows Desktop Tracker{% endif %}</strong> first
+          {% endif %}
         </div>
 
-        <div class="tc-dl-switcher" role="group" aria-label="Choose which app appears first">
-          {% if recommended_platform == 'mobile' %}
-            <button
-              type="button"
-              class="tc-dl-switch-btn active"
-              data-switch-platform="mobile"
-              aria-pressed="true"
-            >
-              <span aria-hidden="true">📱</span>
-              <span>Android App</span>
-              <span class="tc-dl-switch-tag">Mobile</span>
-            </button>
-            <button
-              type="button"
-              class="tc-dl-switch-btn"
-              data-switch-platform="desktop"
-              aria-pressed="false"
-            >
-              <span aria-hidden="true">🖥️</span>
-              <span>Desktop Tracker</span>
-              <span class="tc-dl-switch-tag">Windows</span>
-            </button>
-          {% else %}
-            <button
-              type="button"
-              class="tc-dl-switch-btn active"
-              data-switch-platform="desktop"
-              aria-pressed="true"
-            >
-              <span aria-hidden="true">🖥️</span>
-              <span>Desktop Tracker</span>
-              <span class="tc-dl-switch-tag">Windows</span>
-            </button>
-            <button
-              type="button"
-              class="tc-dl-switch-btn"
-              data-switch-platform="mobile"
-              aria-pressed="false"
-            >
-              <span aria-hidden="true">📱</span>
-              <span>Android App</span>
-              <span class="tc-dl-switch-tag">Mobile</span>
-            </button>
-          {% endif %}
+        <div class="vn-cycle-toggle" role="group" aria-label="Choose which app appears first">
+          <button type="button" class="vn-cycle-btn" data-switch-platform="desktop" aria-pressed="{% if recommended_platform == 'desktop' %}true{% else %}false{% endif %}">Windows PC</button>
+          <button type="button" class="vn-cycle-btn" data-switch-platform="mobile" aria-pressed="{% if recommended_platform == 'mobile' %}true{% else %}false{% endif %}">Android Mobile</button>
         </div>
       </div>
 
-      <div id="dl-copy-status" class="visually-hidden" role="status" aria-live="polite"></div>
-
-      <!-- DUAL LIVE DOWNLOAD HUB (AUTO-ORDERED FOR MOBILE VS DESKTOP) -->
-      <div class="tc-dl-hub-grid" id="dl-cards-grid" aria-label="Official Employee App Downloads">
+      <div class="vn-dl-grid" data-dl-grid>
         {% if recommended_platform == 'mobile' %}
           {% include 'web/partials/download_card_android.html' with is_primary=True %}
           {% include 'web/partials/download_card_desktop.html' with is_primary=False %}
@@ -223,911 +104,221 @@
         {% endif %}
       </div>
     </div>
+  </div>
+</section>
 
-    <!-- 3-App Synergy Pill -->
-    <div class="app-synergy-pill" style="margin-top:26px;" aria-label="Ecosystem integration: Web CRM, Android Caller App, and Windows Desktop Tracker">
-      <div class="asp-item">
-        <span class="asp-icon" aria-hidden="true">🌐</span>
-        <div class="asp-text">
-          <strong>Vaani Web CRM</strong>
-          <span class="asp-sub">AI Bot · Recordings · Payroll</span>
-        </div>
-      </div>
-      <div class="asp-sync-bridge" aria-hidden="true">
-        <span class="asp-sync-line"></span>
-        <span class="asp-sync-pulse">⚡ Sub-50ms Sync</span>
-        <span class="asp-sync-line"></span>
-      </div>
-      <div class="asp-item">
-        <span class="asp-icon" aria-hidden="true">📱</span>
-        <div class="asp-text">
-          <strong>Android Caller App</strong>
-          <span class="asp-sub">Native SIM · Audio Sync</span>
-        </div>
-      </div>
-      <div class="asp-sync-bridge" aria-hidden="true">
-        <span class="asp-sync-line"></span>
-      </div>
-      <div class="asp-item">
-        <span class="asp-icon" aria-hidden="true">🖥️</span>
-        <div class="asp-text">
-          <strong>Windows Desktop Tracker</strong>
-          <span class="asp-sub">PC Shifts &amp; Work Reports</span>
-        </div>
-      </div>
+<!-- ========================================================================
+     2. ALL 12 PLATFORM MODULES (Clean Index + Zero Double Sticky Bar)
+     ======================================================================== -->
+<section class="vn-section" id="modules">
+  <div class="vn-container">
+    <div class="vn-section-head">
+      <span class="vn-kicker">Complete Platform Architecture</span>
+      <h2 class="vn-h2">All 12 modules included in the Vaani suite.</h2>
+      <p class="vn-lead">Jump straight to any capability to see how Web CRM, Android Caller App, and Windows Desktop Tracker work together.</p>
     </div>
 
-    <div class="tc-hero-ctas" style="justify-content:center;margin-top:24px;">
-      <a href="#app-modules" class="tc-btn-secondary tc-btn-lg">Explore All 12 Modules ↓</a>
-      {% if user_is_authenticated %}
-        <a href="{% url 'web:dashboard' %}" class="tc-btn-ghost tc-btn-lg">Open CRM Dashboard ↗</a>
-      {% else %}
-        <a href="{% url 'web:login' %}" class="tc-btn-ghost tc-btn-lg">Sign In to Vaani CRM ↗</a>
-      {% endif %}
-      <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener noreferrer" class="tc-btn-ghost tc-btn-lg">Try Interactive Sandbox ↗</a>
+    <nav class="vn-module-index" aria-label="Platform module directory">
+      <a href="#module-01" class="vn-module-index-link" data-target="module-01"><span class="vn-module-num">01</span><span>Lead Pipeline &amp; Routing</span></a>
+      <a href="#module-02" class="vn-module-index-link" data-target="module-02"><span class="vn-module-num">02</span><span>100-Point AI Lead Scoring</span></a>
+      <a href="#module-03" class="vn-module-index-link" data-target="module-03"><span class="vn-module-num">03</span><span>Android SIM Auto-Dialer</span></a>
+      <a href="#module-04" class="vn-module-index-link" data-target="module-04"><span class="vn-module-num">04</span><span>Call Recordings &amp; AI</span></a>
+      <a href="#module-05" class="vn-module-index-link" data-target="module-05"><span class="vn-module-num">05</span><span>Follow-Ups &amp; SLA Alerts</span></a>
+      <a href="#module-06" class="vn-module-index-link" data-target="module-06"><span class="vn-module-num">06</span><span>WhatsApp &amp; Team Chat</span></a>
+      <a href="#module-07" class="vn-module-index-link" data-target="module-07"><span class="vn-module-num">07</span><span>Performance &amp; Quizzes</span></a>
+      <a href="#module-08" class="vn-module-index-link" data-target="module-08"><span class="vn-module-num">08</span><span>GPS Location History</span></a>
+      <a href="#module-09" class="vn-module-index-link" data-target="module-09"><span class="vn-module-num">09</span><span>Admissions &amp; Projects</span></a>
+      <a href="#module-10" class="vn-module-index-link" data-target="module-10"><span class="vn-module-num">10</span><span>Voice AI &amp; Excel Bot</span></a>
+      <a href="#module-11" class="vn-module-index-link" data-target="module-11"><span class="vn-module-num">11</span><span>Windows Desktop Tracker</span></a>
+      <a href="#module-12" class="vn-module-index-link" data-target="module-12"><span class="vn-module-num">12</span><span>3-Sheet Payroll Excel</span></a>
+    </nav>
+
+    <div class="vn-modules-grid">
+      <article class="vn-card vn-module-card" id="module-01">
+        <span class="vn-step-num">MODULE 01</span>
+        <h3 class="vn-h3">Multi-Source Lead Pipeline &amp; Routing</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Capture leads from websites, ad portals, and CSV/Excel sheets (accepting both Indian mobile and STD landline numbers) with indexed per-tenant deduplication and service-eligibility assignment.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-02">
+        <span class="vn-step-num">MODULE 02</span>
+        <h3 class="vn-h3">100-Point AI Lead Scoring</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Automatically rank leads from 0 to 100 into Hot, Warm, Interested, Cold, and Inactive tiers using call outcomes, talktime, buying signals, and objections.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-03">
+        <span class="vn-step-num">MODULE 03</span>
+        <h3 class="vn-h3">Native Android SIM Dialer &amp; Enquiry Calls</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">1-tap cellular calling with zero VoIP markup, automatic off-hook duration logging, post-call outcome capture, and automatic scanning of incoming and missed enquiry numbers.</p>
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/app-showcase/android-caller-app.webp' %}">
+          <img src="{% static 'web/images/app-showcase/android-caller-app.png' %}" alt="Vaani Android Caller App workspace" style="border-radius:10px;border:1px solid var(--border);margin-top:6px;" loading="lazy" decoding="async">
+        </picture>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-04">
+        <span class="vn-step-num">MODULE 04</span>
+        <h3 class="vn-h3">Call Recordings, Transcription &amp; Sentiment</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Automatically matches outgoing and incoming device recordings (including Xiaomi/Poco and ColorOS paths) into a private authenticated playback vault with Hindi, Hinglish, and English summaries.</p>
+        <picture>
+          <source type="image/webp" srcset="{% static 'web/images/app-showcase/crm-dashboard.webp' %}">
+          <img src="{% static 'web/images/app-showcase/crm-dashboard.png' %}" alt="Vaani Web CRM Dashboard and Call Analytics" style="border-radius:10px;border:1px solid var(--border);margin-top:6px;" loading="lazy" decoding="async">
+        </picture>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-05">
+        <span class="vn-step-num">MODULE 05</span>
+        <h3 class="vn-h3">Smart Follow-Ups &amp; SLA Escalation</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Push reminders for due callbacks, overdue follow-up queues, and manager escalation views so interested leads never go cold.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-06">
+        <span class="vn-step-num">MODULE 06</span>
+        <h3 class="vn-h3">Official WhatsApp Campaigns &amp; Internal Team Chat</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Meta Cloud API template messaging, bulk campaigns, click-tracked email sequences, and per-organization internal team channels with file attachments.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-07">
+        <span class="vn-step-num">MODULE 07</span>
+        <h3 class="vn-h3">Performance Leaderboards &amp; Proctored Quizzes</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Transparent caller points, conversion scorecards, and timed employee quizzes with optional front-camera monitoring and face-movement snapshot review.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-08">
+        <span class="vn-step-num">MODULE 08</span>
+        <h3 class="vn-h3">Selective Employee GPS &amp; Route History</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Enable live GPS tracking selectively per employee for field teams, view daily movement timelines on an interactive map, and verify branch geofence check-ins.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-09">
+        <span class="vn-step-num">MODULE 09</span>
+        <h3 class="vn-h3">Counselling, Admissions, Apostille &amp; IT Projects</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Specialized downstream pipelines including counselor desks, admission verification, B2B apostille tracking, and IT Team Lead project delegation with due-date extension approvals.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-10">
+        <span class="vn-step-num">MODULE 10</span>
+        <h3 class="vn-h3">Floating Vaani AI Voice &amp; Excel Bot</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Type or speak in English, Hindi, or Hinglish to search CRM entities or download signed Excel reports directly from any page.</p>
+        <div class="vn-ai-console tc-ai-preview-box" style="margin-top:6px;">
+          <div class="vn-ai-presets">
+            <button type="button" class="vn-ai-preset-btn is-active" data-ai-preset="excel_calls">Interested Excel</button>
+            <button type="button" class="vn-ai-preset-btn" data-ai-preset="hindi_voice">Hindi Check</button>
+            <button type="button" class="vn-ai-preset-btn" data-ai-preset="payroll_sheet">Payroll .xlsx</button>
+          </div>
+          <div class="vn-ai-body">
+            <div class="vn-ai-prompt" id="ai-preview-prompt">Export all interested leads from this week with call duration over 2 minutes to Excel.</div>
+            <div class="vn-ai-reply" id="ai-preview-reply">Found 48 qualified leads across 6 callers. Generated signed workbook interested_leads_weekly.xlsx.</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-11">
+        <span class="vn-step-num">MODULE 11</span>
+        <h3 class="vn-h3">Windows Desktop Tracker &amp; Daily Work Report</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Full shift lifecycle (Start, Pause, End, 12:00 AM IST midnight auto-end) and Daily Work Report submission directly from Windows 10/11 PCs — no mobile phone required. Privacy-first architecture with zero screenshots or keylogging.</p>
+      </article>
+
+      <article class="vn-card vn-module-card" id="module-12">
+        <span class="vn-step-num">MODULE 12</span>
+        <h3 class="vn-h3">3-Sheet Monthly Payment Attendance Excel</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:.92rem;">Combines Android and Windows PC attendance into an accountant-ready .xlsx workbook with three structured sheets:</p>
+        <div class="vn-sheet-tabs tc-sheet-tabs-row">
+          <span class="vn-sheet-tab is-active">Payment Summary</span>
+          <span class="vn-sheet-tab">Monthly Matrix</span>
+          <span class="vn-sheet-tab">Attendance Records</span>
+        </div>
+        <div class="tc-mini-matrix" style="margin-top:6px;">
+          <table class="vn-mini-sheet">
+            <thead><tr><th>Employee</th><th>Source</th><th>Payable</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Ananya Roy</strong></td><td>Android App</td><td>28.0 / 30d</td></tr>
+              <tr><td><strong>Siddharth Das</strong></td><td>Windows PC</td><td>29.0 / 30d</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
     </div>
   </div>
 </section>
 
 <!-- ========================================================================
-     2. ECOSYSTEM SYNCHRONIZATION ARCHITECTURE (4-Node Pipeline)
+     3. APPS FAQ
      ======================================================================== -->
-<section class="tc-section tc-bg-white app-ecosystem-section" id="app-architecture">
-  <div class="tc-container">
-    <div class="tc-section-header text-center">
-      <div class="eyebrow">Unified Cloud Architecture</div>
-      <h2 class="tc-section-title">How Web CRM, Android App &amp; Desktop Tracker Work Together</h2>
-      <p class="tc-section-desc mx-auto">
-        One closed-loop operations engine connecting marketing intake, AI scoring, mobile &amp; desktop employee workflows, AI call intelligence, and accountant-ready payroll attendance.
-      </p>
+<section class="vn-section vn-bg-subtle" id="faq">
+  <div class="vn-container">
+    <div class="vn-section-head vn-section-head--center">
+      <span class="vn-kicker">App Support FAQ</span>
+      <h2 class="vn-h2">Common questions about installing Vaani apps</h2>
     </div>
 
-    <div class="app-ecosystem-grid">
-      <div class="app-ecosystem-card tc-feat-card">
-        <div class="aec-header">
-          <span class="aec-step">01</span>
-          <span class="tc-mini-badge">INGEST CORE</span>
-        </div>
-        <h3 class="tc-feat-title">1. Multi-Channel Lead Intake</h3>
-        <p class="tc-feat-desc">Meta Ads, Google Ads, portals, webhooks, and bulk CSVs stream into one intake engine with phone normalization and instant de-duplication.</p>
-        <span class="aec-tag">15+ Native Integrations</span>
-      </div>
-
-      <div class="app-ecosystem-card tc-feat-card">
-        <div class="aec-header">
-          <span class="aec-step">02</span>
-          <span class="tc-mini-badge">AI SCORER</span>
-        </div>
-        <h3 class="tc-feat-title">2. 100-Point AI Scoring &amp; Routing</h3>
-        <p class="tc-feat-desc">Every lead gets an automatic 0–100 AI Readiness Score (Hot, Warm, Interested, Cold) and routes to authorized, active callers in sub-50ms.</p>
-        <span class="aec-tag">Hot 80–100 Priority</span>
-      </div>
-
-      <div class="app-ecosystem-card tc-feat-card">
-        <div class="aec-header">
-          <span class="aec-step">03</span>
-          <span class="tc-mini-badge">MOBILE + PC</span>
-        </div>
-        <h3 class="tc-feat-title">3. Android SIM &amp; Windows PC</h3>
-        <p class="tc-feat-desc">Callers dial with 1-tap Android SIM &amp; auto-sync recordings; office &amp; remote teams run full shifts and submit daily work reports right on Windows PC.</p>
-        <span class="aec-tag">Zero Phone Needed for PC Staff</span>
-      </div>
-
-      <div class="app-ecosystem-card tc-feat-card">
-        <div class="aec-header">
-          <span class="aec-step">04</span>
-          <span class="tc-mini-badge">AI BOT + PAYROLL</span>
-        </div>
-        <h3 class="tc-feat-title">4. AI Bot, Recordings &amp; Payroll</h3>
-        <p class="tc-feat-desc">AI transcribes calls in Hindi &amp; English, computes 3-sheet monthly payroll attendance Excel, and lets you pull any report via the Floating Voice AI Bot.</p>
-        <span class="aec-tag">Voice-to-Excel Ready</span>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ========================================================================
-     3. STICKY 12-MODULE QUICK-JUMP NAVIGATION BAR
-     ======================================================================== -->
-<nav class="app-module-nav-wrap" id="app-modules" aria-label="12 Product Modules Navigation">
-  <div class="tc-container">
-    <div class="app-module-nav-inner" role="tablist">
-      <a href="#module-01" class="app-module-pill active" role="tab" aria-selected="true" data-target="module-01">01 Command Center</a>
-      <a href="#module-02" class="app-module-pill" role="tab" aria-selected="false" data-target="module-02">02 AI Lead Scoring</a>
-      <a href="#module-03" class="app-module-pill" role="tab" aria-selected="false" data-target="module-03">03 Android App</a>
-      <a href="#module-04" class="app-module-pill" role="tab" aria-selected="false" data-target="module-04">04 AI Call Recordings</a>
-      <a href="#module-05" class="app-module-pill" role="tab" aria-selected="false" data-target="module-05">05 Follow-Ups</a>
-      <a href="#module-06" class="app-module-pill" role="tab" aria-selected="false" data-target="module-06">06 WhatsApp &amp; Chat</a>
-      <a href="#module-07" class="app-module-pill" role="tab" aria-selected="false" data-target="module-07">07 Performance &amp; 360°</a>
-      <a href="#module-08" class="app-module-pill" role="tab" aria-selected="false" data-target="module-08">08 Analytics BI</a>
-      <a href="#module-09" class="app-module-pill" role="tab" aria-selected="false" data-target="module-09">09 Admissions</a>
-      <a href="#module-10" class="app-module-pill" role="tab" aria-selected="false" data-target="module-10">10 War Room &amp; RBAC</a>
-      <a href="#module-11" class="app-module-pill" role="tab" aria-selected="false" data-target="module-11">11 Desktop Tracker</a>
-      <a href="#module-12" class="app-module-pill" role="tab" aria-selected="false" data-target="module-12">12 AI Bot &amp; Payroll</a>
-    </div>
-  </div>
-</nav>
-
-<!-- ========================================================================
-     4. 12 ALTERNATING FEATURE DEEP-DIVES
-     ======================================================================== -->
-<div class="app-deepdive-section">
-
-  <!-- MODULE 01: UPGRADED REAL-TIME CRM COMMAND CENTER -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-01">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">01 · Upgraded Desktop Command Center</div>
-        <h2 class="tc-feature-h2">Real-Time CRM Overview &amp; Floor Control</h2>
-        <p class="tc-feature-p">
-          A high-velocity operations headquarters for directors, managers, counselors, and callers. Monitor outgoing and incoming call counts, AI-analyzed call recordings, Hot AI leads, overdue follow-ups, and active PC workstations on one clean screen.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Upgraded KPI strip: Outgoing &amp; Incoming Calls, AI Recordings, Hot AI Leads &amp; Conversions</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Live pipeline health across Pending, Interested, Call Back, and Admission Done stages</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Built-in Floating Vaani AI Bot accessible on every page from the bottom-right corner</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Strict role-tailored views for Admin, Branch Manager, Counselor &amp; Telecaller</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="window-frame lift tc-desktop-frame">
-          <div class="window-bar">
-            <span class="window-dot" style="background:#ff5f57;"></span>
-            <span class="window-dot" style="background:#febc2e;"></span>
-            <span class="window-dot" style="background:#28c840;"></span>
-            <span class="window-url">vaaniapp.co.in/dashboard/ — Operations Command Center</span>
-            <span class="window-live-pill">● LIVE</span>
-          </div>
-          <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/crm-dashboard.webp' %}">
-            <img src="{% static 'web/images/app-showcase/crm-dashboard.png' %}" alt="Vaani CRM Upgraded Command Center Dashboard with Outgoing, Incoming Calls and AI Insights" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="787">
-          </picture>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 02: 100-POINT AI LEAD SCORING & AUTO-DISTRIBUTION -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-02">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="window-frame lift tc-desktop-frame">
-          <div class="window-bar">
-            <span class="window-dot" style="background:#ff5f57;"></span>
-            <span class="window-dot" style="background:#febc2e;"></span>
-            <span class="window-dot" style="background:#28c840;"></span>
-            <span class="window-url">Leads Directory — 100-Point AI Scoring &amp; Auto-Router</span>
-            <span class="window-live-pill">AI SCORED</span>
-          </div>
-          <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/lead-management.webp' %}">
-            <img src="{% static 'web/images/app-showcase/lead-management.png' %}" alt="Vaani CRM 100-Point AI Lead Scoring and Service-Eligibility Auto-Distribution" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="788">
-          </picture>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">02 · AI Lead Prioritization &amp; Routing</div>
-        <h2 class="tc-feature-h2">100-Point AI Lead Scoring &amp; Auto-Distribution</h2>
-        <p class="tc-feature-p">
-          Stop guessing which inquiry deserves the next call. Vaani continuously scores every lead from 0 to 100 across recency, call engagement, AI recording sentiment, and follow-up signals — routing prospects to the exact authorized caller in sub-50ms.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Automatic Readiness Tiers: Hot (80–100), Warm, Interested, Cold &amp; Inactive</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Bulk CSV/Excel import with phone normalization &amp; zero-leak duplicate blocking</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Service-eligibility routing (callers only receive authorized courses or services)</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Full audit timeline uniting calls, AI recordings, WhatsApp dispatches &amp; counselor notes</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 03: NATIVE ANDROID CALLER APP -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-03">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">03 · Mobile Calling Suite</div>
-        <h2 class="tc-feature-h2">Native Android SIM Caller App</h2>
-        <p class="tc-feature-p">
-          Your telecallers' complete workflow runs right on their Android phone using their regular SIM card — zero expensive VoIP minutes, higher answer rates from familiar numbers, and instant cloud synchronization with the CRM.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>1-tap cellular SIM dialer with automatic outgoing &amp; incoming call duration capture</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Clean split between Assigned Queue, Claimable Website Leads &amp; Due Callbacks</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Photo-verified selfie attendance check-in, break tracking &amp; daily scorecard</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Background call-recording upload &amp; offline resilience on patchy mobile networks</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="window-frame lift tc-desktop-frame">
-          <div class="window-bar">
-            <span class="window-dot" style="background:#ff5f57;"></span>
-            <span class="window-dot" style="background:#febc2e;"></span>
-            <span class="window-dot" style="background:#28c840;"></span>
-            <span class="window-url">Vaani Android Caller App — Native SIM Workspace</span>
-            <span class="window-live-pill">ANDROID APK</span>
-          </div>
-          <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/android-caller-app.webp' %}">
-            <img src="{% static 'web/images/app-showcase/android-caller-app.png' %}" alt="Vaani Native Android Caller App Screens showing Dialer, Queue, and Attendance" class="tc-window-img tc-desktop-screenshot" loading="lazy" decoding="async" width="1280" height="853">
-          </picture>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 04: INCOMING & OUTGOING CALL RECORDINGS + AI TRANSCRIPTION VAULT -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-04">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-phone-stage lift">
-          <div class="tc-phone-stage-split">
-            <div class="tc-phone-frame">
-              <div class="tc-phone-notch" aria-hidden="true"></div>
-              <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/calling-history.webp' %}">
-            <img src="{% static 'web/images/app-showcase/calling-history.png' %}" alt="Vaani Outgoing and Incoming Call History with Auto-Synced Recordings" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
-          </picture>
-            </div>
-            <div class="tc-phone-companion">
-              <div class="tc-companion-card">
-                <span class="tc-mini-badge">AI RECORDING VAULT</span>
-                <h3>Incoming &amp; Outgoing AI Insights</h3>
-                <p>Auto-matched OEM recordings transcribed in Hindi, Hinglish &amp; English with instant summaries and objection flags.</p>
-                <div class="tc-companion-stat-row">
-                  <div><strong>Out + In</strong><span>Both Directions</span></div>
-                  <div><strong>Positive</strong><span>AI Sentiment</span></div>
-                </div>
-              </div>
-              <div class="tc-audio-player-box">
-                <span class="tc-audio-play-circle" aria-hidden="true">▶</span>
-                <div style="flex:1;min-width:0;">
-                  <div class="tc-audio-bar-bg"><div class="tc-audio-bar-fill"></div></div>
-                  <div class="tc-audio-times"><span>01:42</span><span>03:48 · AI Transcript Ready</span></div>
-                </div>
-                <span class="tc-badge-emerald">92/100</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">04 · Call Intelligence &amp; Compliance · NEW</div>
-        <h2 class="tc-feature-h2">Incoming &amp; Outgoing Call Recordings + AI Transcription Vault</h2>
-        <p class="tc-feature-p">
-          Capture both outgoing lead calls and incoming customer callbacks (including external calls) automatically. Every synced recording is securely stored and analyzed by Vaani AI so managers coach faster without scrubbing hours of raw audio.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Auto-captures Outgoing, Incoming &amp; External SIM calls with mandatory post-call outcomes</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Hindi, Hinglish &amp; English AI transcripts, executive call summaries &amp; next-action suggestions</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Automatic sentiment tags, quality scorecards, and customer objection flagging</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Authenticated waveform player strictly gated by role &amp; branch permissions</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 05: FOLLOW-UPS & SMART PUSH REMINDERS -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-05">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">05 · Zero-Miss Callbacks</div>
-        <h2 class="tc-feature-h2">Scheduled Follow-ups &amp; Smart Push Alerts</h2>
-        <p class="tc-feature-p">
-          Schedule a callback in one tap right from the post-call outcome sheet. High-priority push reminders alert the caller right on time, overdue tasks highlight automatically, and managers track follow-up discipline across every desk.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>1-tap callback presets (+15 min, Today 5 PM, Tomorrow) or custom date/time</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Instant Android push notifications before every scheduled callback</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Synced Today / Overdue / Upcoming filter views across Web CRM and Android</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Direct 1-tap dial &amp; completion flow so zero hot leads go cold</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-phone-stage lift">
-          <div class="tc-phone-stage-split">
-            <div class="tc-phone-frame">
-              <div class="tc-phone-notch" aria-hidden="true"></div>
-              <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/followups-notifications.webp' %}">
-            <img src="{% static 'web/images/app-showcase/followups-notifications.png' %}" alt="Vaani Scheduled Follow-ups and Smart Push Reminders" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
-          </picture>
-            </div>
-            <div class="tc-phone-companion">
-              <div class="tc-companion-card">
-                <span class="tc-mini-badge">CALLBACK SENTINEL</span>
-                <h3>Zero Dropped Follow-Ups</h3>
-                <p>Automatic push alerts trigger before every scheduled prospect callback so callers never forget.</p>
-                <div class="tc-companion-stat-row">
-                  <div><strong>100%</strong><span>Push Delivery</span></div>
-                  <div><strong>3 Views</strong><span>Today · Due · Next</span></div>
-                </div>
-              </div>
-              <div class="tc-companion-alert">
-                <span class="tc-ping-wrap" aria-hidden="true"><span class="tc-ping-ring"></span><span class="tc-ping-dot"></span></span>
-                <span><strong>Due in 5m:</strong> Callback · Riya Sen (MBBS 2026)</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 06: WHATSAPP CAMPAIGNS & INTERNAL TEAM CHAT -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-06">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-ui-widget-card lift">
-          <div class="tc-conv-header">
-            <strong>Candidate Timeline · Soumya Mukherjee</strong>
-            <span>One Unified Thread</span>
-          </div>
-          <div class="tc-conv-body">
-            <div class="tc-bubble-left">
-              <span class="tc-bubble-tag emerald">Inbound Inquiry · Hot 91/100</span>
-              <p>Looking for MBBS 2026 admission details &amp; state quota fee structure.</p>
-            </div>
-            <div class="tc-bubble-right">
-              <span class="tc-bubble-tag light">SIM Call · 03m 48s · AI Recorded</span>
-              <p>Connected via Android App. Qualified NEET score (542) &amp; explained seat matrix.</p>
-            </div>
-            <div class="tc-bubble-right">
-              <span class="tc-bubble-tag light">1-Tap WhatsApp Template</span>
-              <p>Hi Soumya, attached is the official 2026 MBBS Fee Structure &amp; Hostel Brochure PDF.</p>
-            </div>
-            <div class="tc-conv-actions-bar">
-              <span>📞 Call</span>
-              <span>💬 WhatsApp</span>
-              <span>🔔 Follow-up</span>
-              <span>🎓 Convert</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">06 · Multi-Channel Outreach &amp; Collaboration</div>
-        <h2 class="tc-feature-h2">WhatsApp Campaigns, 1-Tap Templates &amp; Team Chat</h2>
-        <p class="tc-feature-p">
-          Bridge voice calls and instant messaging effortlessly. Send personalized WhatsApp brochures, admission checklists, and fee structures right after a call while coordinating counselors in internal team chat channels.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Reusable WhatsApp templates with automatic candidate name &amp; course placeholders</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>1-tap WhatsApp handoff straight from Android Caller App or Lead Detail screen</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Built-in internal team chat channels, direct messages, file attachments &amp; notices</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Complete activity audit log tracking every brochure &amp; campaign message sent</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 07: UPGRADED PERFORMANCE LEADERBOARD, POINTS & 360° EMPLOYEE PROFILE -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-07">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">07 · Upgraded Performance &amp; 360° Team Profiles</div>
-        <h2 class="tc-feature-h2">Performance Leaderboard, Points (+15/+30) &amp; 360° Profiles</h2>
-        <p class="tc-feature-p">
-          Our upgraded Performance and Employee 360° pages unite every modern KPI per team member: outgoing &amp; incoming calls, synced AI recordings, Hot AI leads, conversions, PC active hours, monthly attendance days, gamified points, and peer appreciation.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Unified 360° Employee Profile: Out/In Calls, AI Recordings, PC Hours &amp; Daily Work Reports</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>+15 points for preferred course conversion, +30 points for alternate course conversion</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Structured monthly peer appreciation reviews &amp; auditable bonus ledger</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Live caller leaderboards visible across Web CRM and Android Caller App</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-phone-stage lift">
-          <div class="tc-phone-stage-split">
-            <div class="tc-phone-frame">
-              <div class="tc-phone-notch" aria-hidden="true"></div>
-              <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/points-peer.webp' %}">
-            <img src="{% static 'web/images/app-showcase/points-peer.png' %}" alt="Vaani Gamified Points Engine and Upgraded Performance Leaderboard" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
-          </picture>
-            </div>
-            <div class="tc-phone-companion">
-              <div class="tc-companion-card">
-                <span class="tc-mini-badge">360° SCORECARD</span>
-                <h3>Calls + AI Recordings + PC Hours</h3>
-                <p>Compare every caller across Out/In calls, AI quality scores, conversions, and desktop shift consistency.</p>
-                <div class="tc-companion-stat-row">
-                  <div><strong>+15 pts</strong><span>Preferred Course</span></div>
-                  <div><strong>+30 pts</strong><span>Alternate Course</span></div>
-                </div>
-              </div>
-              <div class="tc-companion-alert">
-                <span aria-hidden="true">🏆</span>
-                <span><strong>Rank #1 Caller:</strong> Tuhina Roy · 1,480 Pts · 42 AI Recs</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 08: REAL-TIME CONVERSION ANALYTICS & BI -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-08">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-phone-stage lift">
-          <div class="tc-phone-stage-split">
-            <div class="tc-phone-frame">
-              <div class="tc-phone-notch" aria-hidden="true"></div>
-              <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/conversion-analytics.webp' %}">
-            <img src="{% static 'web/images/app-showcase/conversion-analytics.png' %}" alt="Vaani Real-Time Conversion Analytics and ROI Funnel" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
-          </picture>
-            </div>
-            <div class="tc-phone-companion">
-              <div class="tc-companion-card">
-                <span class="tc-mini-badge">SUB-50MS ANALYTICS</span>
-                <h3>Conversion Velocity Funnel</h3>
-                <p>Slice outgoing &amp; incoming call volume, connect rates, and campaign ROI across 7, 30, and 90-day cohorts.</p>
-                <div class="tc-companion-stat-row">
-                  <div><strong>68.4%</strong><span>Connect Rate</span></div>
-                  <div><strong>3.2x</strong><span>ROI Lift</span></div>
-                </div>
-              </div>
-              <div class="tc-companion-alert">
-                <span aria-hidden="true">📈</span>
-                <span><strong>Live Cohort:</strong> MBBS &amp; BDS 2026 Intake</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">08 · Data-Driven Intelligence</div>
-        <h2 class="tc-feature-h2">Real-Time Conversion Analytics &amp; BI Reports</h2>
-        <p class="tc-feature-p">
-          Identify your highest-ROI ad campaigns, peak calling hours, and top-converting counselors in real time — then download clean Excel snapshots with one click or by asking the Vaani AI Bot.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Sub-50ms analytics overview API for instant interactive trend charts</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Outgoing vs incoming call breakdown, connect ratio &amp; talk-time benchmarks</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Multi-window cohort filters (Today, 7 Days, 30 Days, 90 Days, Custom)</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Campaign source attribution and downloadable executive Excel reports</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 09: COUNSELLING, ADMISSIONS & APOSTILLE PIPELINE -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-09">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">09 · Admissions &amp; Specialized Pipelines</div>
-        <h2 class="tc-feature-h2">Counselling, Admissions &amp; Apostille Workflow</h2>
-        <p class="tc-feature-p">
-          Purpose-built for education consultants, medical admission cells, overseas counselors, and document attestation teams. Guide candidates smoothly from raw inquiry through Senior Counselor Desk review to verified enrollment.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Dedicated workflows for MBBS, BDS, BTech, Nursing, Pharmacy, MBA, MD/MS &amp; Apostille</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Structured capture for NEET score, rank, PCB %, intake year &amp; document checklists</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Senior Counselor Desk for structured admission request approval &amp; fee tracking</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Automatic points credit and notification alerts when an admission is confirmed</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-ui-widget-card lift">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:8px;">
-            <div>
-              <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);font-weight:700;">Active Admission Pipeline</div>
-              <div style="font-size:28px;font-weight:800;color:var(--secondary);margin-top:2px;">428 Qualified Seats</div>
-            </div>
-            <span class="tc-badge-emerald">2026 Intake</span>
-          </div>
-          <div class="tc-stage-bars">
-            <div class="tc-stage-row">
-              <div class="tc-stage-lbl"><span>Interested · MBBS / BDS</span><span>184 Leads · <strong>43%</strong></span></div>
-              <div class="tc-stage-track"><div class="tc-stage-fill" style="width:43%;"></div></div>
-            </div>
-            <div class="tc-stage-row">
-              <div class="tc-stage-lbl"><span>Counselor Desk Review</span><span>112 Leads · <strong>65%</strong></span></div>
-              <div class="tc-stage-track"><div class="tc-stage-fill" style="width:65%;"></div></div>
-            </div>
-            <div class="tc-stage-row">
-              <div class="tc-stage-lbl"><span>Document &amp; Apostille Verification</span><span>78 Leads · <strong>82%</strong></span></div>
-              <div class="tc-stage-track"><div class="tc-stage-fill" style="width:82%;"></div></div>
-            </div>
-            <div class="tc-stage-row">
-              <div class="tc-stage-lbl"><span>Confirmed Admissions Won</span><span>54 Enrollments · <strong>100%</strong></span></div>
-              <div class="tc-stage-track"><div class="tc-stage-fill" style="width:100%;"></div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 10: LIVE WAR ROOM, BRANCHES, GEOFENCING & RBAC -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-10">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-phone-stage lift">
-          <div class="tc-phone-stage-split">
-            <div class="tc-phone-frame">
-              <div class="tc-phone-notch" aria-hidden="true"></div>
-              <picture>
-            <source type="image/webp" srcset="{% static 'web/images/app-showcase/full-shift-phone.webp' %}">
-            <img src="{% static 'web/images/app-showcase/full-shift-phone.png' %}" alt="Vaani Live War Room and Biometric Selfie Shift Check-In" class="tc-phone-img" loading="lazy" decoding="async" width="210" height="469">
-          </picture>
-            </div>
-            <div class="tc-phone-companion">
-              <div class="tc-companion-card">
-                <span class="tc-mini-badge">SHIFT &amp; WAR ROOM</span>
-                <h3>Biometric Selfie &amp; Branch Controls</h3>
-                <p>See live floor status, verify branch check-ins, approve leaves, and isolate branch data cleanly.</p>
-                <div class="tc-companion-stat-row">
-                  <div><strong>18 Live</strong><span>Agents On Floor</span></div>
-                  <div><strong>RBAC</strong><span>Data Isolation</span></div>
-                </div>
-              </div>
-              <div class="tc-companion-alert">
-                <span class="tc-ping-wrap" aria-hidden="true"><span class="tc-ping-ring"></span><span class="tc-ping-dot"></span></span>
-                <span><strong>Shift Active:</strong> Kolkata HQ · Morning Batch</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">10 · Live Floor View, Branches &amp; Security</div>
-        <h2 class="tc-feature-h2">Live War Room, Branch Geofencing &amp; Role Security</h2>
-        <p class="tc-feature-p">
-          Know who is actively dialing, in wrap-up, on break, working on PC, or on leave in real time. Enforce strict branch-level RBAC so callers only access their assigned queue while directors oversee every branch from one war room.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Real-time floor presence: On-Call, Wrap-Up, PC Active, Idle, Break &amp; On Leave</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Photo selfie check-in/out with branch geofencing &amp; field location verification</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Leave request workflow, holiday calendars &amp; broadcast company notices</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Strict Role-Based Access Control (RBAC) protecting leads, audio &amp; payroll exports</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 11: NEW — VAANI WINDOWS DESKTOP TRACKER & PC DAILY WORK REPORTS -->
-  <section class="tc-feature-row bg-surface app-showcase-card" id="module-11">
-    <div class="tc-container tc-feature-row-grid">
-      <div class="tc-feature-copy">
-        <div class="eyebrow">11 · Windows PC Workforce Suite · NEW</div>
-        <h2 class="tc-feature-h2">Vaani Windows Desktop Tracker &amp; PC Work Reports</h2>
-        <p class="tc-feature-p">
-          Built for office desks, counselors, backend ops, and hybrid employees who work on a Windows PC. Employees log in, start/pause/end their shift, and submit their Daily Work Report straight from the desktop app — <strong>no mobile phone required</strong>.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Full Shift &amp; Daily Work Report on PC:</strong> Start, Pause, End Shift &amp; submit EOD work logs right from Windows</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Zero Phone Dependency:</strong> Eliminates needing a personal mobile device just for daily check-ins or reporting</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Light &amp; Dark Theme + Offline Queue:</strong> Comfortable modern UI that buffers heartbeats if internet drops</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Tamper-Proof Security Policies:</strong> Company tracking rules are server-locked and sync straight to Payroll Attendance</span></li>
-        </ul>
-      </div>
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-ui-widget-card lift">
-          <div class="tc-tracker-top">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <span class="tc-dl-icon-wrap" style="width:36px;height:36px;font-size:1rem;" aria-hidden="true">🖥️</span>
-              <div>
-                <strong style="display:block;font-size:0.95rem;">Vaani Desktop Tracker</strong>
-                <span style="font-size:0.74rem;color:var(--muted);">Windows 10/11 · Light &amp; Dark Theme</span>
-              </div>
-            </div>
-            <span class="tc-badge-emerald">● Shift Active</span>
-          </div>
-
-          <div class="tc-tracker-shift-row">
-            <div class="tc-tracker-kpi">
-              <strong>06h 42m</strong>
-              <span>Active PC Time</span>
-            </div>
-            <div class="tc-tracker-kpi">
-              <strong>00h 18m</strong>
-              <span>Break / Idle</span>
-            </div>
-            <div class="tc-tracker-kpi">
-              <strong>Synced</strong>
-              <span>To CRM Payroll</span>
-            </div>
-          </div>
-
-          <div class="tc-tracker-report-box">
-            <strong>📝 Daily Work Report (Submitted from Desktop):</strong><br>
-            "Completed 38 NEET counseling follow-ups, verified 6 MBBS document checklists, and uploaded 4 admission requests to Senior Desk."
-          </div>
-
-          <div class="tc-tracker-policy-bar">
-            <span>🔒 Policy Locked by Admin · Offline Queue Ready</span>
-            {% if desktop_tracker.available %}
-              <a href="{{ desktop_tracker.download_url }}" class="tc-text-brand" style="font-weight:700;" download>Download v{{ desktop_tracker.version }} ↓</a>
-            {% else %}
-              <a href="#download-hub" class="tc-text-brand" style="font-weight:700;">Get Desktop App ↑</a>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- MODULE 12: NEW — FLOATING VAANI AI VOICE BOT & 3-SHEET PAYMENT ATTENDANCE EXCEL -->
-  <section class="tc-feature-row tc-bg-white app-showcase-card" id="module-12">
-    <div class="tc-container tc-feature-row-grid tc-reverse">
-      <div class="tc-feature-visual">
-        <div class="tc-visual-glow" aria-hidden="true"></div>
-        <div class="tc-ui-widget-card lift">
-          <!-- Part A: Interactive Floating Vaani AI Bot Preview -->
-          <div class="tc-ai-preview-box" style="margin-top:0;margin-bottom:16px;" aria-label="Interactive Vaani AI Assistant Demo">
-            <div class="tc-ai-preview-top">
-              <span class="tc-ai-preview-title">
-                <span aria-hidden="true">✨</span>
-                <span>Floating Vaani AI Search &amp; Voice Bot</span>
-              </span>
-              <span class="tc-new-badge">English + Hindi Voice</span>
-            </div>
-            <div class="tc-ai-prompt-chips" role="group" aria-label="Try sample AI assistant commands">
-              <button type="button" class="tc-ai-prompt-chip active" data-ai-preset="excel_calls" aria-pressed="true">Excel of interested calls today</button>
-              <button type="button" class="tc-ai-prompt-chip" data-ai-preset="absent_today" aria-pressed="false">Who is absent today?</button>
-              <button type="button" class="tc-ai-prompt-chip" data-ai-preset="ai_recordings" aria-pressed="false">AI recordings with objections</button>
-              <button type="button" class="tc-ai-prompt-chip" data-ai-preset="hindi_voice" aria-pressed="false">🎤 Hindi Voice Command</button>
-            </div>
-            <div class="tc-ai-reply-bubble">
-              <p data-ai-reply style="margin:0;">Found 14 interested lead calls today across 4 callers (38m 15s talk time · 11 recordings). Ready to download as Excel (.xlsx) or open filtered Call Activity.</p>
-              <div class="tc-ai-reply-actions">
-                <span class="tc-ai-excel-pill" data-ai-excel>⬇ interested_lead_calls_today.xlsx (14 rows)</span>
-                <span class="tc-ai-link-pill" data-ai-link>↗ Open Filtered Calls Page</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Part B: 3-Sheet Monthly Payment Attendance Excel Preview -->
-          <div class="tc-sheet-tabs-row" aria-label="3-Sheet Attendance Excel Workbook Tabs">
-            <span class="tc-sheet-tab active">1. Payment Summary (SUM + Net Pay)</span>
-            <span class="tc-sheet-tab">2. Monthly Matrix</span>
-            <span class="tc-sheet-tab">3. Attendance Records</span>
-          </div>
-          <div style="overflow-x:auto;">
-            <table class="tc-mini-matrix" aria-label="Sample Monthly Payment Attendance Matrix">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Mon</th>
-                  <th>Tue</th>
-                  <th>Wed</th>
-                  <th>Paid Days</th>
-                  <th>Est. Net Pay</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>R. Sharma</strong></td>
-                  <td><span class="tc-cell-code p">P</span></td>
-                  <td><span class="tc-cell-code p">P</span></td>
-                  <td><span class="tc-cell-code h">H</span></td>
-                  <td><strong>26.5</strong></td>
-                  <td><strong>=SUM(...)</strong></td>
-                </tr>
-                <tr>
-                  <td><strong>P. Das</strong></td>
-                  <td><span class="tc-cell-code p">P</span></td>
-                  <td><span class="tc-cell-code l">L</span></td>
-                  <td><span class="tc-cell-code p">P</span></td>
-                  <td><strong>27.0</strong></td>
-                  <td><strong>=SUM(...)</strong></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      <div class="tc-feature-copy">
-        <div class="eyebrow">12 · Floating AI Assistant &amp; Payment Payroll · NEW</div>
-        <h2 class="tc-feature-h2">Floating Voice AI Bot &amp; 3-Sheet Monthly Payment Attendance Excel</h2>
-        <p class="tc-feature-p">
-          Command your entire CRM without clicking across ten menus. Speak or type in English, Hindi, or Hinglish to the bottom-right Vaani AI Bot to pull instant signed Excel workbooks, clarify filters, or jump straight to the right page — alongside our simplified monthly payment attendance engine.
-        </p>
-        <ul class="tc-feature-bullets">
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Voice &amp; Text CRM Bot:</strong> Ask for today's interested lead calls, employee KPIs, or filtered pages in seconds</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Interactive Follow-Up Questions:</strong> Bot clarifies employee, date range, or export type before generating signed <code>.xlsx</code> files</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Simple Monthly Payment Attendance:</strong> Merges mobile check-ins, PC shifts &amp; leaves into clear P / H / L / A payable days</span></li>
-          <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span><strong>3-Sheet Accountant Excel:</strong> Payment Summary with live Excel formulas, color-coded Monthly Matrix &amp; daily audit log</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-</div>
-
-<!-- ========================================================================
-     5. APP INSTALLATION & COMPATIBILITY FAQ (Matches FAQPage JSON-LD)
-     ======================================================================== -->
-<section class="tc-section tc-faq-section" id="app-faq">
-  <div class="tc-container" style="max-width:860px;">
-    <div class="tc-section-header text-center">
-      <div class="eyebrow">App Setup &amp; Compatibility</div>
-      <h2 class="tc-section-title">Frequently Asked Questions About Vaani Apps</h2>
-      <p class="tc-section-desc mx-auto">
-        Quick answers on deploying the Android Caller App, Windows Desktop Tracker, AI Voice Assistant, and Payroll Excel exports.
-      </p>
-    </div>
-
-    <div class="tc-faq-list">
-      <details class="tc-faq-item" name="app-faq" open>
-        <summary class="tc-faq-summary">
-          <span class="tc-faq-q">Do employees need a mobile phone if they use the Vaani Windows Desktop Tracker?</span>
-          <svg class="tc-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </summary>
-        <div class="tc-faq-body">
-          No. Office and remote staff can log in, start, pause, and end their shift, and submit their Daily Work Report directly inside the Vaani Windows Desktop Tracker without needing a mobile phone.
-        </div>
+    <div class="vn-faq-list">
+      <details class="vn-faq-item">
+        <summary class="tc-faq-summary"><span>Do desk employees need a mobile phone if they use Windows Desktop Tracker?</span><svg class="vn-faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="vn-faq-answer">No. Staff can start, pause, and end shifts and submit Daily Work Reports completely from Windows Desktop Tracker with no mobile phone required.</div>
       </details>
-
-      <details class="tc-faq-item" name="app-faq">
-        <summary class="tc-faq-summary">
-          <span class="tc-faq-q">Does the Windows Desktop Tracker require Administrator rights to install?</span>
-          <svg class="tc-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </summary>
-        <div class="tc-faq-body">
-          No. The Vaani Desktop Tracker installer supports per-user installation on Windows 10 and Windows 11 (64-bit), includes Light &amp; Dark theme support, queues events offline, and locks company security policies against tampering.
-        </div>
+      <details class="vn-faq-item">
+        <summary class="tc-faq-summary"><span>Does the Windows Desktop Tracker require Administrator rights to install?</span><svg class="vn-faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="vn-faq-answer">No. VaaniTrackerSetup.exe uses a clean per-user installation under Windows 10/11 (64-bit), buffers activity offline in a tenant-isolated SQLite database, and never captures screenshots or keystrokes.</div>
       </details>
-
-      <details class="tc-faq-item" name="app-faq">
-        <summary class="tc-faq-summary">
-          <span class="tc-faq-q">How does the Vaani Android Caller App sync incoming and outgoing call recordings?</span>
-          <svg class="tc-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </summary>
-        <div class="tc-faq-body">
-          Callers dial via their regular Android SIM card (zero VoIP fees). When OEM call recording is enabled on the device, the app automatically matches both outgoing and incoming call audio to the lead timeline and uploads it securely for Hindi, Hinglish, and English AI transcription.
-        </div>
+      <details class="vn-faq-item">
+        <summary class="tc-faq-summary"><span>Can the same installer connect to our company's private SaaS workspace?</span><svg class="vn-faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="vn-faq-answer">Yes. Both installers are universal multi-tenant binaries. On launch, enter your company workspace code (such as acme) or select Try Live Demo.</div>
       </details>
-
-      <details class="tc-faq-item" name="app-faq">
-        <summary class="tc-faq-summary">
-          <span class="tc-faq-q">What reports can the Floating Vaani AI Bot generate from inside the CRM?</span>
-          <svg class="tc-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </summary>
-        <div class="tc-faq-body">
-          Type or speak commands in English, Hindi, or Hinglish to instantly generate signed Excel (.xlsx) workbooks for interested lead calls, employee activity, AI call recordings, or 3-sheet monthly payment attendance — or jump straight to the pre-filtered CRM screen.
-        </div>
+      <details class="vn-faq-item">
+        <summary class="tc-faq-summary"><span>How do incoming and outgoing Android call recordings sync?</span><svg class="vn-faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="vn-faq-answer">With your Android phone's native OEM call recording enabled, the Vaani Caller App matches outgoing and incoming audio files automatically and uploads them securely to your tenant vault.</div>
       </details>
-
-      <details class="tc-faq-item" name="app-faq">
-        <summary class="tc-faq-summary">
-          <span class="tc-faq-q">How does the 3-Sheet Monthly Payment Attendance Excel export work?</span>
-          <svg class="tc-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </summary>
-        <div class="tc-faq-body">
-          Vaani combines mobile selfie check-ins and Windows Desktop Tracker shifts into a simple monthly attendance ledger and exports an accountant-ready 3-sheet .xlsx workbook containing Payment Summary (with live Excel SUM and Est. Net Pay formulas), a color-coded Monthly Matrix, and daily Attendance Records.
-        </div>
+      <details class="vn-faq-item">
+        <summary class="tc-faq-summary"><span>How do updates work after installation?</span><svg class="vn-faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="vn-faq-answer">Both apps check signed release metadata hosted over HTTPS on app.vaaniapp.co.in and validate SHA-256 checksums before applying updates.</div>
       </details>
     </div>
   </div>
 </section>
 
 <!-- ========================================================================
-     6. BRAND-MESH CTA + ACCESSIBLE BOOK A FREE DEMO FORM (#demo)
+     4. SINGLE CLEAN DEMO SECTION (Flows Directly Into Footer)
      ======================================================================== -->
-<section class="tc-section brand-mesh" id="demo">
-  <div class="tc-mesh-orb-1" aria-hidden="true"></div>
-  <div class="tc-mesh-orb-2" aria-hidden="true"></div>
-
-  <div class="tc-container">
-    <div class="tc-demo-grid">
-      <div class="tc-demo-left">
-        <span class="tc-mesh-pill">● Ready to Deploy in 5 Minutes</span>
-        <h2 class="tc-mesh-h2">Deploy Vaani Web CRM, Android App &amp; Desktop Tracker Today</h2>
-        <p class="tc-mesh-desc">
-          Book a guided walkthrough with our onboarding specialists to configure your lead sources, AI call recordings, Windows PC work reports, and monthly payroll Excel exports.
-        </p>
-
-        <ul class="tc-demo-benefits">
-          <li>
-            <span class="tc-mesh-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span>
-            <span><strong>Fast Onboarding:</strong> Calling floor &amp; desktop staff live within 5 minutes</span>
-          </li>
-          <li>
-            <span class="tc-mesh-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span>
-            <span><strong>Android + Windows Included:</strong> Native SIM dialing + PC shift &amp; work report client</span>
-          </li>
-          <li>
-            <span class="tc-mesh-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span>
-            <span><strong>AI Included:</strong> Floating Voice AI Excel Bot, 100-Point Lead Scoring &amp; Call Transcription</span>
-          </li>
-        </ul>
-
-        <div class="tc-demo-quick-btns">
-          {% if user_is_authenticated %}
-            <a href="{% url 'web:dashboard' %}" class="tc-btn-white-mesh pulse-ring">
-              <span>Open Your CRM Dashboard</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
-            </a>
-          {% else %}
-            <a href="{% url 'web:login' %}" class="tc-btn-white-mesh pulse-ring">
-              <span>Sign In to Vaani CRM</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
-            </a>
-          {% endif %}
-          <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener noreferrer" class="tc-btn-ghost" style="background:rgba(255,255,255,0.14);color:#ffffff;border-color:rgba(255,255,255,0.34);">
-            <span>Explore Live Sandbox ↗</span>
-          </a>
+<section class="vn-section vn-bg-dark" id="demo">
+  <div class="vn-container">
+    <div class="vn-demo-grid">
+      <div>
+        <span class="vn-kicker">Rollout Support</span>
+        <h2 class="vn-h2">Need help rolling out Vaani across your team?</h2>
+        <p style="margin:14px 0 22px;">Start a 14-day free trial immediately, or request a guided onboarding call for your calling floor and office staff.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+          <a href="{% url 'billing:signup' %}" class="vn-btn vn-btn-on-dark">Start 14-Day Free Trial</a>
+          <a href="{% url 'billing:pricing' %}" class="vn-btn vn-btn-outline-dark">View Pricing</a>
         </div>
       </div>
 
-      <div class="tc-demo-right">
-        <div class="tc-form-card">
-          <h3 class="tc-form-title">Book a Free Demo</h3>
-          <p class="tc-form-sub">Share your team setup and our specialists will schedule a live walkthrough.</p>
-
-          <div id="demo-form-alert" class="form-status-alert" role="alert" aria-live="polite"></div>
-
-          <form id="demo-form" action="{% url 'web:book-demo' %}" method="post" novalidate>
-            {% csrf_token %}
-            <input type="text" name="website_url" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
-
-            <div class="tc-form-fields">
-              <div class="tc-form-row">
-                <div class="tc-form-group">
-                  <label for="demo-name" class="tc-label">Full Name <span class="req">*</span></label>
-                  <input type="text" id="demo-name" name="name" class="tc-input form-input" placeholder="e.g. Rahul Sharma" required autocomplete="name" enterkeyhint="next">
-                  <span id="demo-name-error" class="field-error"></span>
-                </div>
-                <div class="tc-form-group">
-                  <label for="demo-company" class="tc-label">Company / Institution <span class="req">*</span></label>
-                  <input type="text" id="demo-company" name="company" class="tc-input form-input" placeholder="e.g. Apex Consultants" required autocomplete="organization" enterkeyhint="next">
-                  <span id="demo-company-error" class="field-error"></span>
-                </div>
-              </div>
-
-              <div class="tc-form-row">
-                <div class="tc-form-group">
-                  <label for="demo-phone" class="tc-label">Phone Number <span class="req">*</span></label>
-                  <input type="tel" id="demo-phone" name="phone" class="tc-input form-input" placeholder="e.g. +91 98765 43210" required autocomplete="tel" inputmode="tel" enterkeyhint="next">
-                  <span id="demo-phone-error" class="field-error"></span>
-                </div>
-                <div class="tc-form-group">
-                  <label for="demo-email" class="tc-label">Work Email <span class="req">*</span></label>
-                  <input type="email" id="demo-email" name="email" class="tc-input form-input" placeholder="e.g. rahul@apex.com" required autocomplete="email" inputmode="email" enterkeyhint="next">
-                  <span id="demo-email-error" class="field-error"></span>
-                </div>
-              </div>
-
-              <div class="tc-form-group">
-                <label for="demo-employees" class="tc-label">Calling &amp; Office Team Size <span class="req">*</span></label>
-                <select id="demo-employees" name="employees" class="tc-select form-select" required>
-                  <option value="" disabled selected>Select organization size</option>
-                  <option value="1-10">1 – 10 Employees</option>
-                  <option value="11-50">11 – 50 Employees</option>
-                  <option value="51-200">51 – 200 Employees</option>
-                  <option value="201+">200+ Enterprise Staff</option>
-                </select>
-                <span id="demo-employees-error" class="field-error"></span>
-              </div>
-
-              <div class="tc-form-group">
-                <label for="demo-message" class="tc-label">Specific Requirements</label>
-                <textarea id="demo-message" name="message" class="tc-textarea form-textarea" rows="3" placeholder="Tell us about your calling floor, Windows PC staff, or attendance payroll setup..." enterkeyhint="send"></textarea>
-              </div>
-
-              <button type="submit" id="demo-submit-btn" class="tc-btn-primary tc-btn-lg shadow-brand-glow" style="width:100%;justify-content:center;">
-                <span>Book a Free Demo</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
-              </button>
-            </div>
-          </form>
-        </div>
+      <div class="vn-demo-card">
+        <h3 class="vn-h3" id="demo-form-title">Schedule Onboarding Walkthrough</h3>
+        <div id="demo-form-alert" class="vn-alert" role="alert" aria-live="polite" hidden></div>
+        <form id="demo-form" action="{% url 'web:book-demo' %}" method="post" aria-labelledby="demo-form-title" style="margin-top:16px;">
+          {% csrf_token %}
+          <input type="text" name="website_url" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div class="vn-form-row-2">
+            <div class="vn-field"><label for="demo-name">Full Name <span class="vn-req">*</span></label><input id="demo-name" name="name" required autocomplete="name"></div>
+            <div class="vn-field"><label for="demo-company">Company <span class="vn-req">*</span></label><input id="demo-company" name="company" required autocomplete="organization"></div>
+          </div>
+          <div class="vn-form-row-2">
+            <div class="vn-field"><label for="demo-phone">Phone <span class="vn-req">*</span></label><input id="demo-phone" name="phone" type="tel" required autocomplete="tel"></div>
+            <div class="vn-field"><label for="demo-email">Work Email <span class="vn-req">*</span></label><input id="demo-email" name="email" type="email" required autocomplete="email"></div>
+          </div>
+          <div class="vn-field">
+            <label for="demo-employees">Team Size <span class="vn-req">*</span></label>
+            <select id="demo-employees" name="employees" required>
+              <option value="" disabled selected>Select team size</option>
+              <option value="1-10">1 – 10 Employees</option>
+              <option value="11-50">11 – 50 Employees</option>
+              <option value="51-200">51 – 200 Employees</option>
+              <option value="201+">200+ Enterprise Staff</option>
+            </select>
+          </div>
+          <button type="submit" id="demo-submit-btn" class="vn-btn vn-btn-primary vn-btn-full">Request Guided Demo</button>
+        </form>
       </div>
     </div>
   </div>

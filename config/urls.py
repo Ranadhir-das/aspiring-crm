@@ -2,6 +2,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic.base import RedirectView
 from apps.accounts.api.location import (
     EmployeeLocationHistory,
     EmployeeLocationTrackingSettingsView,
@@ -12,6 +13,7 @@ from apps.tenants.api_views import WorkspaceResolveAPIView
 from apps.web import error_views
 
 urlpatterns = [
+    path('favicon.ico', RedirectView.as_view(url='/static/web/favicon.ico', permanent=True)),
     path('api/v1/auth/webview-bridge/', webview_sso_bridge, name='auth-webview-bridge'),
     path('api/v1/auth/webview-ticket/', WebViewSSOTicketView.as_view(), name='auth-webview-ticket'),
     path('errors/<int:code>/', error_views.error_preview_view, name='error-preview'),

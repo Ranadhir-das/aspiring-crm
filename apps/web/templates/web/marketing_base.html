@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#7165e3">
+  <meta name="theme-color" content="#1d4ed8">
   <script>
     (function() {
       try {
-        var saved = localStorage.getItem("vaani-theme") || localStorage.getItem("aspiring-crm-theme") || localStorage.getItem("theme");
+        var saved = localStorage.getItem("vaani-theme");
         var theme = (saved === "dark" || saved === "light") ? saved : "light";
         document.documentElement.setAttribute("data-theme", theme);
         document.documentElement.className = "theme-" + theme;
@@ -19,50 +19,43 @@
   </script>
 
   <title>{{ page_title|default:"Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite" }}</title>
-  <meta name="description" content="{{ meta_description|default:'Vaani is India\'s AI-powered Telecalling & Workforce CRM: Android SIM dialer, incoming & outgoing AI call recordings, floating voice AI Excel bot, Windows Desktop Tracker & 3-sheet payroll attendance.' }}">
+  <meta name="description" content="{{ meta_description|default:'Vaani is India\'s multi-tenant Telecalling & Workforce CRM: native Android SIM dialer, automatic call recordings, WhatsApp campaigns, Windows Desktop Tracker & 3-sheet payroll attendance.' }}">
   {% if meta_keywords %}
     <meta name="keywords" content="{{ meta_keywords }}">
   {% endif %}
-  <meta name="author" content="Vaani CRM">
+  <meta name="author" content="Vaani Cloud CRM">
   <link rel="canonical" href="{{ canonical_url|default:default_canonical_url }}">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 
-  <!-- Open Graph / Social Sharing -->
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_IN">
   <meta property="og:site_name" content="Vaani CRM">
   <meta property="og:title" content="{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite' }}">
-  <meta property="og:description" content="{{ meta_description|default:'Android SIM dialer, AI call recordings & transcription, 100-point AI lead scoring, floating voice AI assistant, Windows Desktop Tracker, and 3-sheet monthly payroll attendance Excel.' }}">
+  <meta property="og:description" content="{{ meta_description|default:'Native Android SIM dialer, automatic call recordings, 100-point lead scoring, WhatsApp campaigns, Windows Desktop Tracker, and 3-sheet monthly payroll attendance.' }}">
   <meta property="og:url" content="{{ canonical_url|default:default_canonical_url }}">
   <meta property="og:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ canonical_base }}{% static 'web/vaani-logo.png' %}{% endif %}">
   <meta property="og:image:type" content="{{ og_image_type|default:'image/png' }}">
   {% if og_image_width %}<meta property="og:image:width" content="{{ og_image_width }}">{% endif %}
   {% if og_image_height %}<meta property="og:image:height" content="{{ og_image_height }}">{% endif %}
-  <meta property="og:image:alt" content="{{ og_image_alt|default:'Vaani CRM — AI Telecalling, Call Recordings & Workforce Platform' }}">
+  <meta property="og:image:alt" content="{{ og_image_alt|default:'Vaani CRM — Telecalling, Call Recordings & Workforce Platform' }}">
 
-  <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite' }}">
-  <meta name="twitter:description" content="{{ meta_description|default:'Turn every lead into an admission with Vaani AI Telecalling CRM, Android Caller App, and Windows Desktop Tracker.' }}">
+  <meta name="twitter:description" content="{{ meta_description|default:'Run your calling floor, field team, WhatsApp campaigns, and payroll from one isolated workspace.' }}">
   <meta name="twitter:image" content="{% if og_image_url %}{{ og_image_url }}{% else %}{{ canonical_base }}{% static 'web/vaani-logo.png' %}{% endif %}">
-  <meta name="twitter:image:alt" content="{{ og_image_alt|default:'Vaani CRM — AI Telecalling, Call Recordings & Workforce Platform' }}">
+  <meta name="twitter:image:alt" content="{{ og_image_alt|default:'Vaani CRM — Telecalling, Call Recordings & Workforce Platform' }}">
 
-  <!-- Favicons -->
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'web/favicon.png' %}?v=1">
   <link rel="icon" type="image/x-icon" href="{% static 'web/favicon.ico' %}?v=1">
   <link rel="apple-touch-icon" sizes="180x180" href="{% static 'web/apple-touch-icon.png' %}?v=1">
 
-  <!-- Performance Resource Hints & Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Marketing Design System Stylesheet -->
-  <link rel="stylesheet" href="{% static 'web/marketing.css' %}?v=23">
-
+  <link rel="stylesheet" href="{% static 'web/saas_brand.css' %}?v=1">
   {% block extra_head %}{% endblock %}
 
-  <!-- Rich JSON-LD Structured Data (@graph: Organization, WebSite, WebPage, SoftwareApplication) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -86,16 +79,14 @@
           "availableLanguage": ["English", "Hindi"],
           "url": "{{ canonical_base }}/#demo"
         },
-        "description": "Vaani provides India's AI-powered Telecalling CRM, Android SIM Caller App, Windows Desktop Tracker, AI Call Recordings, and Monthly Payroll Attendance platform."
+        "description": "Multi-tenant Telecalling CRM, Android SIM Caller App, Windows Desktop Tracker, Call Recordings, and Monthly Payroll Attendance platform."
       },
       {
         "@type": "WebSite",
         "@id": "{{ canonical_base }}/#website",
         "name": "Vaani CRM",
         "url": "{{ canonical_base }}/",
-        "publisher": {
-          "@id": "{{ canonical_base }}/#organization"
-        },
+        "publisher": { "@id": "{{ canonical_base }}/#organization" },
         "inLanguage": "en-IN"
       },
       {
@@ -103,13 +94,9 @@
         "@id": "{{ canonical_url|default:default_canonical_url }}#webpage",
         "url": "{{ canonical_url|default:default_canonical_url }}",
         "name": "{{ page_title|default:'Vaani CRM | AI Telecalling CRM, Call Recordings & Workforce Suite'|escapejs }}",
-        "description": "{{ meta_description|default:'Vaani AI Telecalling CRM, Android Caller App & Windows Desktop Tracker.'|escapejs }}",
-        "isPartOf": {
-          "@id": "{{ canonical_base }}/#website"
-        },
-        "about": {
-          "@id": "{{ canonical_base }}/#software"
-        },
+        "description": "{{ meta_description|default:'Vaani Telecalling CRM, Android Caller App & Windows Desktop Tracker.'|escapejs }}",
+        "isPartOf": { "@id": "{{ canonical_base }}/#website" },
+        "about": { "@id": "{{ canonical_base }}/#software" },
         "inLanguage": "en-IN"
       },
       {
@@ -120,27 +107,14 @@
         "operatingSystem": "Web, Android 8.0+, Windows 10/11",
         "url": "{{ canonical_base }}/",
         "downloadUrl": "{{ canonical_base }}/app/",
-        "publisher": {
-          "@id": "{{ canonical_base }}/#organization"
-        },
+        "publisher": { "@id": "{{ canonical_base }}/#organization" },
         "offers": {
           "@type": "Offer",
-          "price": "0",
+          "price": "2499",
           "priceCurrency": "INR",
-          "description": "Free guided demo and tailored organization plans"
+          "description": "14-day free trial with Starter, Growth, and Business plans"
         },
-        "featureList": [
-          "Floating Vaani AI Search & Voice Assistant (English & Hindi/Hinglish) with instant Excel exports",
-          "Incoming & Outgoing Call Recordings with AI Transcription, Summaries, Sentiment & Objection Detection",
-          "100-Point AI Lead Scoring & Readiness Tiers (Hot, Warm, Interested, Cold)",
-          "Native Android SIM Auto-Dialer with automatic call duration & post-call outcome capture",
-          "Windows Desktop Tracker with shift start/end, daily work reports from PC & tamper-proof policy locks",
-          "Monthly Payment Attendance Management with 3-Sheet Accountant Excel (.xlsx) Export",
-          "15+ Lead Source Integrations, Service-Eligibility Routing & Duplicate Prevention",
-          "WhatsApp Campaigns, 1-Tap Brochure Templates & Internal Team Chat",
-          "Counselling, Admissions & Apostille Pipelines with Gamified Leaderboards"
-        ],
-        "description": "All-in-one AI Telecalling, Call Recording, Workforce Attendance, and Admission CRM for Web, Android, and Windows."
+        "description": "Multi-tenant telecalling, call recording, WhatsApp messaging, attendance, and payroll CRM for Web, Android, and Windows."
       }
       {% block jsonld_extra %}{% endblock %}
     ]
@@ -151,314 +125,15 @@
   {% include 'web/demo_banner.html' %}
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- ====================================================================
-       STICKY GLASSMORPHIC NAVBAR (Light & Dark Mode, Zero-Wrap Layout)
-       ==================================================================== -->
-  <header class="tc-header marketing-header" id="site-header">
-    <nav class="tc-container tc-nav" aria-label="Main Navigation">
-      <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-brand" aria-label="Vaani CRM Home">
-        <span class="tc-brand-logo-box">
-          <picture>
-            <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
-            <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="tc-brand-mark" width="28" height="20" decoding="async">
-          </picture>
-        </span>
-        <span class="tc-brand-text">
-          <span class="tc-brand-name-row">
-            <span class="tc-brand-name">Vaani</span>
-            <span class="tc-brand-pill">AI CRM</span>
-          </span>
-          <span class="tc-brand-badge">Telecalling &amp; Workforce</span>
-        </span>
-      </a>
+  {% include 'web/partials/_public_header.html' %}
 
-      <!-- Desktop Centered Pill Navigation Track (6 Crisp Single-Line Links) -->
-      <div class="tc-nav-links">
-        <a href="{% if current_section == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="tc-nav-link">Features</a>
-        <a href="{% url 'web:app-intro' %}" class="tc-nav-link {% if current_section == 'app' %}active{% endif %}">
-          <span>Apps</span>
-          <span class="tc-nav-dot" aria-hidden="true" title="Android APK &amp; Windows Desktop Tracker available"></span>
-        </a>
-
-        <!-- Hover + Click Dropdown: Industries & Use Cases -->
-        <div class="tc-dropdown-group" id="nav-industries-group">
-          <button type="button" class="tc-nav-link tc-dropdown-trigger" id="nav-industries-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="nav-industries-panel">
-            <span>Industries</span>
-            <svg class="tc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
-          </button>
-          <div class="tc-dropdown-panel" id="nav-industries-panel" role="menu" aria-label="Industries and Use Cases">
-            <div class="tc-dropdown-card">
-              <div class="tc-dropdown-header">
-                <span class="tc-dropdown-kicker">Industries &amp; Solutions</span>
-                <span class="tc-dropdown-sub">Built for calling, counselling &amp; hybrid office teams</span>
-              </div>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Education &amp; Admission CRM</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Medical / NEET Counselling</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Engineering &amp; MBA Intake</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Overseas Study &amp; Apostille</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">EdTech &amp; Coaching Institutes</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Call Center &amp; BPO Teams</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Real Estate &amp; Property Sales</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Financial &amp; Loan DSA CRM</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Healthcare &amp; Clinic Inquiries</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Recruitment &amp; Staffing</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">B2B Inside Sales Teams</a>
-              <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}" class="tc-dropdown-item" role="menuitem">Hybrid Office &amp; Remote Staff</a>
-              <a href="{% url 'web:app-intro' %}" class="tc-dropdown-footer" role="menuitem">Explore All 12 Modules, Android APK &amp; Windows Tracker →</a>
-            </div>
-          </div>
-        </div>
-
-        <a href="{% if current_section == 'landing' %}#integrations{% else %}{% url 'web:landing' %}#integrations{% endif %}" class="tc-nav-link">Integrations</a>
-        <a href="{% if current_section == 'landing' %}#compare{% else %}{% url 'web:landing' %}#compare{% endif %}" class="tc-nav-link">Compare</a>
-        <a href="{% if current_section == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="tc-nav-link">FAQ</a>
-      </div>
-
-      <!-- Desktop Right CTAs + Crisp Icon Theme Toggle -->
-      <div class="tc-nav-actions">
-        <button
-          type="button"
-          class="tc-theme-toggle-btn"
-          id="theme-toggle-btn"
-          aria-label="Switch to dark mode"
-          title="Switch between Light and Dark mode">
-          <span class="tc-theme-icon tc-theme-icon-moon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </span>
-          <span class="tc-theme-icon tc-theme-icon-sun" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="5"></circle>
-              <line x1="12" y1="1" x2="12" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="23"></line>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-              <line x1="1" y1="12" x2="3" y2="12"></line>
-              <line x1="21" y1="12" x2="23" y2="12"></line>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-            </svg>
-          </span>
-        </button>
-
-        {% if user_is_authenticated %}
-          <a href="{% url 'web:dashboard' %}" class="tc-login-link">Dashboard ↗</a>
-        {% else %}
-          <a href="{% url 'web:login' %}" class="tc-login-link">Sign In</a>
-        {% endif %}
-        <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white">
-          <span>Book Free Demo</span>
-          <svg class="tc-cta-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14M13 5l7 7-7 7"></path>
-          </svg>
-        </a>
-      </div>
-
-      <!-- Mobile Controls -->
-      <div class="tc-mobile-controls">
-        <button
-          type="button"
-          class="tc-theme-toggle-btn tc-theme-toggle-mobile-bar"
-          id="mobile-bar-theme-toggle-btn"
-          aria-label="Toggle dark or light mode"
-          title="Toggle theme">
-          <span class="tc-theme-icon tc-theme-icon-moon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </span>
-          <span class="tc-theme-icon tc-theme-icon-sun" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="5"></circle>
-              <line x1="12" y1="1" x2="12" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="23"></line>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-              <line x1="1" y1="12" x2="3" y2="12"></line>
-              <line x1="21" y1="12" x2="23" y2="12"></line>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-            </svg>
-          </span>
-        </button>
-        <button type="button" class="tc-mobile-toggle mobile-toggle" id="mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-          <svg class="tc-burger-open" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16"></path>
-          </svg>
-          <svg class="tc-burger-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6L6 18M6 6l12 12"></path>
-          </svg>
-        </button>
-      </div>
-    </nav>
-
-    <!-- Mobile Frosted Drawer -->
-    <div class="mobile-menu" id="mobile-menu">
-      <div class="mobile-menu-inner">
-        <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="mobile-nav-link">Home</a>
-        <a href="{% if current_section == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="mobile-nav-link">Features</a>
-        <a href="{% url 'web:app-intro' %}" class="mobile-nav-link mobile-nav-highlight">
-          <span>Apps &amp; Downloads</span>
-          <span class="mobile-nav-tag">Android + PC</span>
-        </a>
-        <details class="mobile-nav-details">
-          <summary class="mobile-nav-link mobile-nav-summary">
-            <span>Industries</span>
-            <svg class="tc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-          </summary>
-          <div class="mobile-nav-sublist">
-            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Education &amp; NEET Counselling</a>
-            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Overseas Study &amp; Apostille</a>
-            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Call Centers, BPO &amp; Inside Sales</a>
-            <a href="{% if current_section == 'landing' %}#one-platform{% else %}{% url 'web:landing' %}#one-platform{% endif %}">Real Estate, Finance &amp; Hybrid Teams</a>
-          </div>
-        </details>
-        <a href="{% if current_section == 'landing' %}#integrations{% else %}{% url 'web:landing' %}#integrations{% endif %}" class="mobile-nav-link">Integrations</a>
-        <a href="{% if current_section == 'landing' %}#compare{% else %}{% url 'web:landing' %}#compare{% endif %}" class="mobile-nav-link">Compare Us</a>
-        <a href="{% if current_section == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="mobile-nav-link">FAQ</a>
-
-        <div class="mobile-menu-actions">
-          {% if user_is_authenticated %}
-            <a href="{% url 'web:dashboard' %}" class="tc-btn-outline-white">Open CRM Dashboard ↗</a>
-          {% else %}
-            <a href="{% url 'web:login' %}" class="tc-btn-outline-white">Sign In to CRM</a>
-          {% endif %}
-          <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-cta-white" style="width:100%;justify-content:center;">
-            <span>Book a Free Demo</span>
-            <svg class="tc-cta-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14M13 5l7 7-7 7"></path>
-            </svg>
-          </a>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Content -->
   <main id="main-content">
     {% block content %}{% endblock %}
   </main>
 
-  <!-- ====================================================================
-       DARK SLATE TWO-TIER FOOTER (Matching demo.vaaniapp.co.in)
-       ==================================================================== -->
-  <footer class="tc-footer">
-    <!-- Top Footer CTA Banner -->
-    <section class="tc-footer-top" aria-label="Get started with Vaani CRM">
-      <div class="tc-footer-glow-left" aria-hidden="true"></div>
-      <div class="tc-container tc-footer-top-inner">
-        <div>
-          <h2 class="tc-footer-cta-title">Ready to transform your calling &amp; workforce operations?</h2>
-          <p class="tc-footer-cta-sub">Book a guided walkthrough, download the Android Caller App &amp; Windows Desktop Tracker, or explore our live interactive sandbox.</p>
-        </div>
-        <div class="tc-footer-cta-btns">
-          <a href="{% if current_section == 'landing' %}#demo{% else %}{% url 'web:landing' %}#demo{% endif %}" class="tc-btn-indigo">Book a Free Demo</a>
-          <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener" class="tc-btn-slate-outline">Try Live Sandbox ↗</a>
-        </div>
-      </div>
-    </section>
+  {% include 'web/partials/_public_footer.html' %}
 
-    <!-- Main Footer Links & App Column -->
-    <section class="tc-footer-main" aria-label="Footer navigation">
-      <div class="tc-footer-glow-center" aria-hidden="true"></div>
-      <div class="tc-container tc-footer-grid">
-        <!-- Brand Column -->
-        <div class="tc-footer-brand-col">
-          <a href="{% url 'web:landing' %}{% if user_is_authenticated %}?landing=1{% endif %}" class="tc-brand" style="margin-bottom:16px;display:inline-flex;">
-            <span class="tc-brand-logo-box">
-              <picture>
-                <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
-                <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="tc-brand-mark" width="32" height="23" loading="lazy" decoding="async">
-              </picture>
-            </span>
-            <span class="tc-brand-text">
-              <span class="tc-brand-name">Vaani</span>
-              <span class="tc-brand-badge">AI Telecalling CRM</span>
-            </span>
-          </a>
-          <p class="tc-footer-desc">
-            India's AI-powered Telecalling, Call Recording &amp; Workforce CRM. Combine Web CRM, Android SIM Dialing, Windows Desktop Tracking, Floating Voice AI, and 3-Sheet Monthly Payroll Attendance in one unified platform.
-          </p>
-          <div class="tc-social-row">
-            <a href="{% url 'web:landing' %}#demo" aria-label="Contact Vaani on LinkedIn" class="tc-social-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-            </a>
-            <a href="{% url 'web:landing' %}#demo" aria-label="Contact Vaani on X" class="tc-social-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-            </a>
-            <a href="{% url 'web:app-intro' %}" aria-label="Download Vaani Android and Windows Apps" class="tc-social-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg>
-            </a>
-          </div>
-        </div>
-
-        <!-- Column 1: Product -->
-        <div>
-          <p class="tc-footer-heading">Product</p>
-          <ul class="tc-footer-list">
-            <li><a href="{% url 'web:landing' %}#features">All Features</a></li>
-            <li><a href="{% url 'web:landing' %}#call-intelligence">Vaani AI Voice Bot</a></li>
-            <li><a href="{% url 'web:app-intro' %}">Android Caller App</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-11">Windows Desktop Tracker</a></li>
-            <li><a href="{% url 'web:landing' %}#integrations">15+ Lead Integrations</a></li>
-            <li><a href="{% url 'web:landing' %}#compare">Compare Us</a></li>
-            <li><a href="{% url 'web:landing' %}#faq">FAQ</a></li>
-          </ul>
-        </div>
-
-        <!-- Column 2: Capabilities -->
-        <div>
-          <p class="tc-footer-heading">Capabilities</p>
-          <ul class="tc-footer-list">
-            <li><a href="{% url 'web:app-intro' %}#module-04">AI Call Recordings &amp; Transcripts</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-02">100-Point AI Lead Scoring</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-12">3-Sheet Payment Attendance Excel</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-06">WhatsApp Campaigns &amp; Chat</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-07">Gamified Points &amp; Leaderboards</a></li>
-            <li><a href="{% url 'web:app-intro' %}#module-09">Admissions &amp; Apostille Pipeline</a></li>
-          </ul>
-        </div>
-
-        <!-- Column 3: Employee Apps -->
-        <div>
-          <p class="tc-footer-heading">Employee Apps</p>
-          <p class="tc-footer-app-note">Download the Android Caller App for SIM calling &amp; recordings, or the Windows Desktop Tracker for PC shifts &amp; daily work reports.</p>
-          <a href="{% url 'web:app-intro' %}" class="tc-play-badge">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="color:#a7f3d0;flex-shrink:0;" aria-hidden="true">
-              <path d="M3 20.5v-17c0-.83.94-1.3 1.6-.8l14 8.5c.6.37.6 1.23 0 1.6l-14 8.5c-.66.5-1.6.03-1.6-.8z"/>
-            </svg>
-            <div>
-              <span class="tc-play-sub">ANDROID &amp; WINDOWS</span>
-              <span class="tc-play-title">Download Vaani Apps</span>
-            </div>
-          </a>
-          <div style="margin-top:12px;">
-            <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener" class="tc-footer-sandbox-pill">
-              <span class="tc-green-dot" aria-hidden="true"></span>
-              <span>Interactive Demo Available ↗</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <div class="tc-container tc-footer-bottom">
-        <p>&copy; {% now "Y" %} Vaani CRM. All rights reserved.</p>
-        <div class="tc-footer-bottom-links">
-          <a href="{% url 'web:landing' %}#features">Platform</a>
-          <a href="{% url 'web:app-intro' %}">Mobile &amp; Desktop Apps</a>
-          <a href="{% url 'web:login' %}">CRM Workspace</a>
-          <a href="{% url 'web:register' %}">Request Access</a>
-          <span class="tc-made-in">🇮🇳 Built for High-Velocity Teams in India</span>
-        </div>
-      </div>
-    </section>
-  </footer>
-
-  <!-- Main Marketing Interactive Script -->
-  <script src="{% static 'web/marketing.js' %}?v=23" defer></script>
+  <script src="{% static 'web/saas_shell.js' %}?v=1" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

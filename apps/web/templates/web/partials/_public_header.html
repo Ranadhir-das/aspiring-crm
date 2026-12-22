@@ -1,0 +1,93 @@
+{% load static %}
+{% with url_name=request.resolver_match.url_name|default:'' %}
+<header class="vn-header" id="site-header">
+  <div class="vn-container vn-header-inner">
+    <a href="{% url 'web:landing' %}{% if request.user.is_authenticated %}?landing=1{% endif %}" class="vn-brand" aria-label="Vaani CRM Home">
+      <picture>
+        <source type="image/webp" srcset="{% static 'web/vaani-mark-96.webp' %}?v=1">
+        <img src="{% static 'web/vaani-mark-96.png' %}?v=1" alt="" class="vn-brand-mark" width="30" height="22" decoding="async">
+      </picture>
+      <span class="vn-brand-name">Vaani</span>
+    </a>
+
+    <nav class="vn-nav" aria-label="Primary">
+      <a href="{% if url_name == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="vn-nav-link">Product</a>
+      <a href="{% url 'web:app-intro' %}" class="vn-nav-link" {% if url_name == 'app-intro' %}aria-current="page"{% endif %}>Apps</a>
+      <a href="{% url 'billing:pricing' %}" class="vn-nav-link" {% if url_name == 'pricing' %}aria-current="page"{% endif %}>Pricing</a>
+      <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener" class="vn-nav-link">Live Demo</a>
+      <a href="{% if url_name == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="vn-nav-link">FAQ</a>
+    </nav>
+
+    <div class="vn-header-actions">
+      <button
+        type="button"
+        class="vn-icon-btn"
+        id="theme-toggle-btn"
+        aria-label="Toggle color theme"
+        title="Switch between light and dark theme">
+        <svg class="vn-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <svg class="vn-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+      </button>
+
+      {% if request.user.is_authenticated %}
+        <a href="{% url 'web:dashboard' %}" class="vn-btn vn-btn-ghost vn-btn-sm">Dashboard</a>
+        <a href="{% url 'billing:workspace-billing' %}" class="vn-btn vn-btn-ghost vn-btn-sm" {% if url_name == 'workspace-billing' %}aria-current="page"{% endif %}>Billing</a>
+        {% if request.user.is_superuser %}
+          <a href="{% url 'billing:platform-admin' %}" class="vn-btn vn-btn-primary vn-btn-sm" {% if url_name == 'platform-admin' %}aria-current="page"{% endif %}>Platform Admin</a>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'web:login' %}" class="vn-btn vn-btn-ghost vn-btn-sm" {% if url_name == 'login' %}aria-current="page"{% endif %}>Sign in</a>
+        {% if url_name != 'signup' %}
+          <a href="{% url 'billing:signup' %}" class="vn-btn vn-btn-primary vn-btn-sm">Start Free Trial</a>
+        {% else %}
+          <a href="{% url 'billing:pricing' %}" class="vn-btn vn-btn-outline vn-btn-sm">View Plans</a>
+        {% endif %}
+      {% endif %}
+
+      <button
+        type="button"
+        class="vn-icon-btn vn-menu-btn"
+        id="mobile-toggle"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="mobile-menu">
+        <svg class="vn-burger-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+        <svg class="vn-burger-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="vn-mobile-drawer" id="mobile-menu" hidden>
+    <nav class="vn-mobile-nav" aria-label="Mobile Navigation">
+      <a href="{% url 'web:landing' %}{% if request.user.is_authenticated %}?landing=1{% endif %}" class="vn-mobile-link" {% if url_name == 'landing' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{% if url_name == 'landing' %}#features{% else %}{% url 'web:landing' %}#features{% endif %}" class="vn-mobile-link">Product &amp; Features</a>
+      <a href="{% url 'web:app-intro' %}" class="vn-mobile-link" {% if url_name == 'app-intro' %}aria-current="page"{% endif %}>Apps &amp; Downloads</a>
+      <a href="{% url 'billing:pricing' %}" class="vn-mobile-link" {% if url_name == 'pricing' %}aria-current="page"{% endif %}>Pricing</a>
+      <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener" class="vn-mobile-link">Interactive Live Demo</a>
+      <a href="{% if url_name == 'landing' %}#faq{% else %}{% url 'web:landing' %}#faq{% endif %}" class="vn-mobile-link">FAQ</a>
+
+      <div class="vn-mobile-actions">
+        {% if request.user.is_authenticated %}
+          <a href="{% url 'web:dashboard' %}" class="vn-btn vn-btn-outline vn-btn-full">Open Dashboard</a>
+          <a href="{% url 'billing:workspace-billing' %}" class="vn-btn vn-btn-outline vn-btn-full">Subscription &amp; Billing</a>
+          {% if request.user.is_superuser %}
+            <a href="{% url 'billing:platform-admin' %}" class="vn-btn vn-btn-primary vn-btn-full">Platform Admin</a>
+          {% endif %}
+        {% else %}
+          <a href="{% url 'web:login' %}" class="vn-btn vn-btn-outline vn-btn-full">Sign in</a>
+          <a href="{% url 'billing:signup' %}" class="vn-btn vn-btn-primary vn-btn-full">Start 14-Day Free Trial</a>
+        {% endif %}
+      </div>
+    </nav>
+  </div>
+</header>
+{% endwith %}

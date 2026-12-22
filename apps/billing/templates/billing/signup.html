@@ -1,47 +1,89 @@
 {% extends "billing/_saas_shell.html" %}
 {% block content %}
-<div style="max-width:640px;margin:0 auto;">
-  <div class="card">
-    <span class="badge badge-info">Instant Setup · 14-Day Free Trial</span>
-    <h1 style="margin:.6rem 0 .35rem;font-size:1.75rem;">Create your Vaani CRM workspace</h1>
-    <p style="color:var(--muted);margin:0 0 1.35rem;font-size:.94rem;">
-      Your company gets an isolated workspace, pre-loaded services, and admin access in under 10 seconds.
+<div class="vn-signup-grid">
+  <!-- Left Value & Plan Summary Panel -->
+  <aside class="vn-signup-aside">
+    <span class="vn-kicker">14-Day Free Trial &middot; Instant Provisioning</span>
+    <h1 class="vn-h2" style="font-size:clamp(1.7rem,3vw,2.25rem);">Create your isolated Vaani workspace.</h1>
+    <p style="margin:12px 0 0;color:var(--ink-2);font-size:.96rem;">
+      Your company receives a dedicated workspace, pre-loaded industry pipelines, and full administrator access in under 10 seconds.
     </p>
 
+    <div class="vn-plan-summary-box" aria-live="polite">
+      <div class="vn-plan-summary-row">
+        <span class="vn-kpi-label">Selected Trial Plan</span>
+        <span class="vn-badge vn-badge-ok">₹0 Due Today</span>
+      </div>
+      <div class="vn-plan-summary-row" style="margin-top:8px;">
+        <strong id="summary-plan-name" style="font-size:1.15rem;color:var(--ink);">Growth</strong>
+        <strong id="summary-plan-price" class="vn-tabular" style="font-size:1.1rem;color:var(--brand);">₹5,999 / mo</strong>
+      </div>
+      <p id="summary-plan-meta" style="margin:6px 0 0;font-size:.84rem;color:var(--muted);">
+        Full access for 14 days &middot; Upgrade manually via UPI/NEFT with 18% GST invoice only if you continue.
+      </p>
+    </div>
+
+    <ul class="vn-check-list" style="margin-top:22px;">
+      <li>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        <span>PostgreSQL row-level isolation dedicated to your workspace</span>
+      </li>
+      <li>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        <span>Works immediately with Android Caller App v2.7 &amp; Windows Tracker v1.4</span>
+      </li>
+      <li>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        <span>Import Indian mobile &amp; STD landline leads on day one</span>
+      </li>
+      <li>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        <span>Want to look around first? <a href="https://demo.vaaniapp.co.in/" target="_blank" rel="noopener">Explore Live Demo &rarr;</a></span>
+      </li>
+    </ul>
+  </aside>
+
+  <!-- Right Compact Signup Form Card -->
+  <section class="vn-card" aria-labelledby="signup-form-heading">
+    <h2 class="vn-h3" id="signup-form-heading" style="margin-bottom:4px;">Workspace &amp; Owner Details</h2>
+    <p style="margin:0 0 20px;font-size:.88rem;color:var(--muted);">Fields marked <span class="vn-req">*</span> are required.</p>
+
     {% if errors %}
-      <div class="alert alert-error" role="alert" style="margin-bottom:1.1rem;">
-        <strong>Please fix the following:</strong>
-        <ul style="margin:.4rem 0 0;padding-left:1.2rem;">
+      <div class="vn-alert vn-alert-error" role="alert">
+        <strong>Please review the following:</strong>
+        <ul style="margin:6px 0 0;padding-left:18px;">
           {% for err in errors %}<li>{{ err }}</li>{% endfor %}
         </ul>
       </div>
     {% endif %}
 
-    <form method="post" id="signup-form">
+    <form method="post" id="signup-form" aria-labelledby="signup-form-heading">
       {% csrf_token %}
-      <input type="text" name="website_url" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;" aria-hidden="true">
+      <input type="text" name="website_url" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
 
-      <div class="field">
-        <label for="company_name">Company / Organization Name</label>
+      <div class="vn-field">
+        <label for="company_name">Company / Organization Name <span class="vn-req" aria-hidden="true">*</span></label>
         <input type="text" id="company_name" name="company_name" value="{{ form_data.company_name }}"
-               required autocomplete="organization" enterkeyhint="next" placeholder="e.g. Acme Admissions Pvt Ltd"
-               data-error="company-err" oninput="syncSlug(this.value)">
-        <div id="company-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter your organization name.</div>
+               required autocomplete="organization" enterkeyhint="next" placeholder="Acme Consulting Pvt Ltd"
+               data-error="company-err">
+        <div id="company-err" class="vn-field-error">Enter your company or organization name.</div>
       </div>
 
-      <div class="field">
-        <label for="slug">Workspace Subdomain</label>
-        <span id="slug-hint" class="hint">Your team will access Vaani at <strong id="slug-preview">{% if form_data.slug %}{{ form_data.slug }}{% else %}your-company{% endif %}.{{ saas_base_domain }}</strong></span>
-        <input type="text" id="slug" name="slug" value="{{ form_data.slug }}"
-               required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]"
-               spellcheck="false" autocapitalize="none" enterkeyhint="next"
-               aria-describedby="slug-hint" data-error="slug-err" placeholder="acme-admissions"
-               oninput="updatePreview(this.value)">
-        <div id="slug-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Use 3–50 lowercase letters, numbers, or hyphens.</div>
+      <div class="vn-field">
+        <label for="slug">Workspace Code &amp; Address <span class="vn-req" aria-hidden="true">*</span></label>
+        <div class="vn-input-group">
+          <input type="text" id="slug" name="slug" value="{{ form_data.slug }}"
+                 required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]"
+                 spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next"
+                 aria-describedby="slug-hint" data-error="slug-err" placeholder="acme-consulting">
+          <span class="vn-input-suffix">.{{ saas_base_domain }}</span>
+        </div>
+        <span id="slug-hint" class="vn-hint">Employees enter <strong id="slug-preview" class="vn-mono">{% if form_data.slug %}{{ form_data.slug }}{% else %}your-company{% endif %}</strong> in the Android &amp; Windows apps.</span>
+        <div id="slug-err" class="vn-field-error">Use 3–50 lowercase letters, numbers, or hyphens.</div>
       </div>
 
-      <div class="grid grid-2">
-        <div class="field">
+      <div class="vn-form-row-2">
+        <div class="vn-field">
           <label for="industry_preset">Industry Preset</label>
           <select id="industry_preset" name="industry_preset">
             {% for val, lbl in industries %}
@@ -49,105 +91,141 @@
             {% endfor %}
           </select>
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="plan_code">Trial Plan</label>
           <select id="plan_code" name="plan_code">
             {% for p in plans %}
-              <option value="{{ p.code }}" {% if form_data.plan_code == p.code %}selected{% endif %}>{{ p.name }} — ₹{{ p.monthly_price_inr|floatformat:0 }}/mo ({{ p.max_active_users }} seats)</option>
+              <option
+                value="{{ p.code }}"
+                data-plan-name="{{ p.name }}"
+                data-plan-price="₹{{ p.monthly_price_inr|floatformat:'0g' }} / mo"
+                data-plan-seats="{{ p.max_active_users|floatformat:'0g' }} seats &middot; {{ p.monthly_ai_minutes|floatformat:'0g' }} AI mins/mo"
+                {% if form_data.plan_code == p.code %}selected{% endif %}>
+                {{ p.name }} — ₹{{ p.monthly_price_inr|floatformat:"0g" }}/mo ({{ p.max_active_users }} seats)
+              </option>
             {% endfor %}
           </select>
         </div>
       </div>
 
-      <div class="grid grid-2">
-        <div class="field">
-          <label for="owner_first_name">Your First Name</label>
+      <div class="vn-form-row-2">
+        <div class="vn-field">
+          <label for="owner_first_name">First Name <span class="vn-req" aria-hidden="true">*</span></label>
           <input type="text" id="owner_first_name" name="owner_first_name" value="{{ form_data.owner_first_name }}"
                  required autocomplete="given-name" enterkeyhint="next" data-error="fname-err">
-          <div id="fname-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter your first name.</div>
+          <div id="fname-err" class="vn-field-error">Enter your first name.</div>
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="owner_last_name">Last Name</label>
           <input type="text" id="owner_last_name" name="owner_last_name" value="{{ form_data.owner_last_name }}"
                  autocomplete="family-name" enterkeyhint="next">
         </div>
       </div>
 
-      <div class="grid grid-2">
-        <div class="field">
-          <label for="owner_email">Work Email</label>
-          <span id="email-hint" class="hint">Used as your workspace owner sign-in identity.</span>
+      <div class="vn-form-row-2">
+        <div class="vn-field">
+          <label for="owner_email">Work Email <span class="vn-req" aria-hidden="true">*</span></label>
           <input type="email" id="owner_email" name="owner_email" value="{{ form_data.owner_email }}"
-                 required autocomplete="username" spellcheck="false" enterkeyhint="next"
-                 aria-describedby="email-hint" data-error="email-err" placeholder="founder@company.com">
-          <div id="email-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Enter a valid email like you@company.com.</div>
+                 required autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off"
+                 enterkeyhint="next" aria-describedby="email-hint" data-error="email-err" placeholder="founder@company.com">
+          <span id="email-hint" class="vn-hint">Your sign-in email for the workspace.</span>
+          <div id="email-err" class="vn-field-error">Enter a valid work email address.</div>
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="phone">Phone / WhatsApp</label>
           <input type="tel" id="phone" name="phone" value="{{ form_data.phone }}"
                  autocomplete="tel" inputmode="tel" enterkeyhint="next" placeholder="+91 98300 00000">
         </div>
       </div>
 
-      <div class="field">
-        <label for="password">Admin Password</label>
-        <span id="pwd-hint" class="hint">Minimum 8 characters. Password managers &amp; pasting are supported.</span>
-        <div style="display:flex;gap:.5rem;">
+      <div class="vn-field">
+        <label for="password">Admin Password <span class="vn-req" aria-hidden="true">*</span></label>
+        <div class="vn-password-wrap">
           <input type="password" id="password" name="password" required minlength="8"
-                 autocomplete="new-password" enterkeyhint="done" aria-describedby="pwd-hint" data-error="pwd-err" style="flex:1;">
-          <button type="button" class="btn btn-outline btn-sm" id="toggle-pwd" aria-pressed="false" onclick="togglePassword()">Show</button>
+                 autocomplete="new-password" enterkeyhint="done" aria-describedby="pwd-hint" data-error="pwd-err">
+          <button type="button" class="vn-pwd-toggle" data-pwd-toggle="password" aria-pressed="false" aria-label="Show password">
+            <svg class="vn-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="vn-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
         </div>
-        <div id="pwd-err" class="field-error"><span role="img" aria-label="Error">⚠</span> Password must be at least 8 characters.</div>
+        <span id="pwd-hint" class="vn-hint">Minimum 8 characters. Password managers and pasting are supported.</span>
+        <div id="pwd-err" class="vn-field-error">Password must be at least 8 characters.</div>
       </div>
 
-      <button type="submit" class="btn btn-primary" style="width:100%;padding:.8rem;font-size:1rem;margin-top:.35rem;">
-        Create Workspace &amp; Start 14-Day Trial
+      <button type="submit" class="vn-btn vn-btn-primary vn-btn-lg vn-btn-full" style="margin-top:6px;">
+        Create Workspace
       </button>
-      <p style="text-align:center;color:var(--muted);font-size:.84rem;margin:.85rem 0 0;">
-        Already have a workspace? <a href="/login/">Sign in here</a> · Want to explore first? <a href="https://demo.vaaniapp.co.in/">Open Live Demo</a>
+
+      <p style="text-align:center;color:var(--muted);font-size:.83rem;margin:14px 0 0;">
+        Already have an account? <a href="{% url 'web:login' %}">Sign in</a> &middot;
+        <a href="{% url 'billing:pricing' %}">Compare plans</a>
       </p>
     </form>
-  </div>
+  </section>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-let slugTouched = Boolean(document.getElementById('slug').value);
-document.getElementById('slug').addEventListener('input', () => { slugTouched = true; });
-function syncSlug(name) {
-  if (slugTouched) return;
-  const s = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
-  document.getElementById('slug').value = s;
-  updatePreview(s);
-}
-function updatePreview(s) {
-  document.getElementById('slug-preview').textContent = (s || 'your-company') + '.{{ saas_base_domain }}';
-}
-function togglePassword() {
-  const inp = document.getElementById('password');
-  const btn = document.getElementById('toggle-pwd');
-  const show = inp.type === 'password';
-  inp.type = show ? 'text' : 'password';
-  btn.textContent = show ? 'Hide' : 'Show';
-  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
-}
-// Sync ARIA aria-invalid and aria-describedby cleanly with :user-invalid
-document.querySelectorAll('#signup-form input, #signup-form select').forEach(el => {
-  el.setAttribute('aria-invalid', 'false');
-  const sync = () => {
-    const inv = el.matches(':user-invalid');
-    el.setAttribute('aria-invalid', inv ? 'true' : 'false');
-    const errId = el.dataset.error;
-    if (!errId) return;
-    const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errId);
-    if (inv) ids.push(errId);
-    if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
-    else el.removeAttribute('aria-describedby');
-  };
-  el.addEventListener('blur', sync);
-  el.addEventListener('input', sync);
-  el.addEventListener('invalid', sync);
-});
+(function () {
+  var companyInput = document.getElementById('company_name');
+  var slugInput = document.getElementById('slug');
+  var slugPreview = document.getElementById('slug-preview');
+  var planSelect = document.getElementById('plan_code');
+  var sumName = document.getElementById('summary-plan-name');
+  var sumPrice = document.getElementById('summary-plan-price');
+  var sumMeta = document.getElementById('summary-plan-meta');
+  var slugTouched = Boolean(slugInput && slugInput.value);
+
+  function updateSlugPreview(val) {
+    if (slugPreview) slugPreview.textContent = (val || 'your-company');
+  }
+
+  if (companyInput && slugInput) {
+    companyInput.addEventListener('input', function () {
+      if (slugTouched) return;
+      var s = companyInput.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+      slugInput.value = s;
+      updateSlugPreview(s);
+    });
+    slugInput.addEventListener('input', function () {
+      slugTouched = true;
+      updateSlugPreview(slugInput.value);
+    });
+  }
+
+  function syncPlanSummary() {
+    if (!planSelect || !sumName) return;
+    var opt = planSelect.options[planSelect.selectedIndex];
+    if (!opt) return;
+    sumName.textContent = opt.getAttribute('data-plan-name') || opt.textContent;
+    if (sumPrice) sumPrice.textContent = opt.getAttribute('data-plan-price') || '';
+    if (sumMeta) {
+      var seats = opt.getAttribute('data-plan-seats') || '';
+      sumMeta.innerHTML = seats + ' &middot; Full 14-day free trial with no card required.';
+    }
+  }
+  if (planSelect) {
+    planSelect.addEventListener('change', syncPlanSummary);
+    syncPlanSummary();
+  }
+
+  document.querySelectorAll('#signup-form input, #signup-form select').forEach(function (el) {
+    el.setAttribute('aria-invalid', 'false');
+    function sync() {
+      var inv = el.matches(':user-invalid');
+      el.setAttribute('aria-invalid', inv ? 'true' : 'false');
+      var errId = el.dataset.error;
+      if (!errId) return;
+      var ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) { return id && id !== errId; });
+      if (inv) ids.push(errId);
+      if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+      else el.removeAttribute('aria-describedby');
+    }
+    el.addEventListener('blur', sync);
+    el.addEventListener('input', sync);
+    el.addEventListener('invalid', sync);
+  });
+})();
 </script>
 {% endblock %}

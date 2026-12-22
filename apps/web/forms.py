@@ -12,15 +12,33 @@ ACCESS = set(User.Role.values)
 
 class LoginForm(AuthenticationForm):
     def clean(self):
-        username = self.cleaned_data.get("username")
+        username = (self.cleaned_data.get("username") or "").strip()
         password = self.cleaned_data.get("password")
 
-        if username is not None and password:
+        if username and password:
             self.user_cache = authenticate(
                 self.request, username=username, password=password
             )
+            # Support signing in with Work Email in addition to Username
+            if self.user_cache is None and "@" in username:
+                candidates = User.objects.filter(email__iexact=username).order_by("-is_active", "pk")
+                req_org = getattr(self.request, "organization", None) if self.request else None
+                if req_org is not None and not getattr(req_org, "slug", "") == "default":
+                    org_match = candidates.filter(organization=req_org).first()
+                    if org_match is not None:
+                        candidates = [org_match]
+                for cand in candidates:
+                    auth_user = authenticate(
+                        self.request, username=cand.username, password=password
+                    )
+                    if auth_user is not None:
+                        self.user_cache = auth_user
+                        break
+                    if cand.check_password(password) and not cand.is_active:
+                        raise forms.ValidationError('This account is inactive.', code='inactive')
+
             if self.user_cache is None:
-                user = User.objects.filter(username=username).first()
+                user = User.objects.filter(username__iexact=username).first()
                 if user and user.check_password(password) and not user.is_active:
                     raise forms.ValidationError('This account is inactive.', code='inactive')
                 raise self.get_invalid_login_error()

@@ -1,51 +1,48 @@
 {% extends "billing/_saas_shell.html" %}
 {% block content %}
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.4rem;">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:24px;">
   <div>
-    <span class="badge badge-info">Platform Super-Admin</span>
-    <h1 style="margin:.35rem 0 0;font-size:1.75rem;">Vaani SaaS Command Center</h1>
+    <span class="vn-kicker" style="margin-bottom:6px;">Platform Super-Admin</span>
+    <h1 class="vn-h2" style="font-size:1.75rem;">Vaani SaaS Command Center</h1>
   </div>
-  <a href="/dashboard/" class="btn btn-outline btn-sm">Back to Workspace</a>
+  <a href="/dashboard/" class="vn-btn vn-btn-outline vn-btn-sm">Back to Workspace</a>
 </div>
 
-<section class="grid grid-4" style="margin-bottom:1.5rem;">
-  <div class="card"><div class="kpi-label">Total Workspaces</div><div class="kpi-value">{{ kpis.total_orgs }}</div></div>
-  <div class="card"><div class="kpi-label">Active Paying</div><div class="kpi-value" style="color:var(--ok);">{{ kpis.active_paying }}</div></div>
-  <div class="card"><div class="kpi-label">Active Trials</div><div class="kpi-value" style="color:var(--brand);">{{ kpis.active_trials }}</div></div>
-  <div class="card"><div class="kpi-label">Monthly Recurring Revenue</div><div class="kpi-value">₹{{ kpis.mrr_inr|floatformat:0 }}</div></div>
-  <div class="card"><div class="kpi-label">Suspended</div><div class="kpi-value" style="color:var(--err);">{{ kpis.suspended }}</div></div>
-  <div class="card"><div class="kpi-label">Total Active Seats</div><div class="kpi-value">{{ kpis.total_seats }}</div></div>
-  <div class="card"><div class="kpi-label">Pending Upgrades</div><div class="kpi-value" style="color:var(--warn);">{{ kpis.pending_requests }}</div></div>
+<section class="vn-grid vn-grid-4" style="margin-bottom:24px;">
+  <div class="vn-card"><div class="vn-kpi-label">Total Workspaces</div><div class="vn-kpi-value">{{ kpis.total_orgs }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Active Paying</div><div class="vn-kpi-value" style="color:var(--ok);">{{ kpis.active_paying }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Active Trials</div><div class="vn-kpi-value" style="color:var(--brand);">{{ kpis.active_trials }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Monthly Recurring Revenue</div><div class="vn-kpi-value">₹{{ kpis.mrr_inr|floatformat:"0g" }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Suspended</div><div class="vn-kpi-value" style="color:var(--err);">{{ kpis.suspended }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Total Active Seats</div><div class="vn-kpi-value">{{ kpis.total_seats }}</div></div>
+  <div class="vn-card"><div class="vn-kpi-label">Pending Upgrades</div><div class="vn-kpi-value" style="color:var(--warn);">{{ kpis.pending_requests }}</div></div>
 </section>
 
 {% if pending_requests %}
-<section style="margin-bottom:1.5rem;">
-  <div tabindex="0" role="region" aria-labelledby="pending-req-caption" class="table-wrapper">
-    <table class="saas-table">
-      <caption id="pending-req-caption">Pending Manual Activation / Upgrade Requests ({{ pending_requests|length }})</caption>
+<section style="margin-bottom:24px;">
+  <div class="vn-table-wrap" tabindex="0" role="region" aria-labelledby="pending-req-caption">
+    <div class="vn-table-head-bar"><h2 id="pending-req-caption">Pending Activation / Upgrade Requests ({{ pending_requests|length }})</h2></div>
+    <table class="vn-table">
       <thead>
-        <tr>
-          <th scope="col">Workspace</th><th scope="col">Requested Plan</th><th scope="col">UTR / Ref</th>
-          <th scope="col">Note</th><th scope="col">Action</th>
-        </tr>
+        <tr><th scope="col">Workspace</th><th scope="col">Requested Plan</th><th scope="col">UTR / Ref</th><th scope="col">Note</th><th scope="col">Action</th></tr>
       </thead>
       <tbody>
         {% for req in pending_requests %}
         <tr>
           <th scope="row"><a href="{% url 'billing:platform-org-detail' req.organization.pk %}">{{ req.organization.name }}</a><br><small style="color:var(--muted);">{{ req.organization.slug }}</small></th>
-          <td data-label="Plan"><strong>{{ req.requested_plan.name }}</strong> ({{ req.billing_cycle }}){% if req.requested_seats %}<br><small>{{ req.requested_seats }} custom seats</small>{% endif %}</td>
-          <td data-label="UTR"><code>{{ req.payment_reference|default:"—" }}</code></td>
-          <td data-label="Note">{{ req.note|default:"—"|truncatechars:80 }}</td>
-          <td data-label="Action" style="white-space:nowrap;">
+          <td><strong>{{ req.requested_plan.name }}</strong> ({{ req.billing_cycle }}){% if req.requested_seats %}<br><small>{{ req.requested_seats }} custom seats</small>{% endif %}</td>
+          <td><code>{{ req.payment_reference|default:"—" }}</code></td>
+          <td>{{ req.note|default:"—"|truncatechars:80 }}</td>
+          <td style="white-space:nowrap;">
             <form method="post" action="{% url 'billing:platform-review-upgrade' req.pk %}" style="display:inline;">
               {% csrf_token %}
               <input type="hidden" name="decision" value="approve">
-              <button type="submit" class="btn btn-primary btn-sm">Approve &amp; Activate</button>
+              <button type="submit" class="vn-btn vn-btn-primary vn-btn-sm">Approve &amp; Activate</button>
             </form>
             <form method="post" action="{% url 'billing:platform-review-upgrade' req.pk %}" style="display:inline;">
               {% csrf_token %}
               <input type="hidden" name="decision" value="reject">
-              <button type="submit" class="btn btn-outline btn-sm">Reject</button>
+              <button type="submit" class="vn-btn vn-btn-outline vn-btn-sm">Reject</button>
             </form>
           </td>
         </tr>
@@ -56,45 +53,45 @@
 </section>
 {% endif %}
 
-<section class="grid grid-2" style="margin-bottom:1.5rem;align-items:start;">
-  <div class="card">
-    <h2 style="margin:0 0 .8rem;font-size:1.1rem;">Provision New Tenant Workspace</h2>
+<section class="vn-grid vn-grid-2" style="margin-bottom:24px;align-items:start;">
+  <div class="vn-card">
+    <h2 class="vn-h3" style="margin-bottom:14px;">Provision New Tenant Workspace</h2>
     <form method="post" action="{% url 'billing:platform-create-org' %}">
       {% csrf_token %}
-      <div class="grid grid-2">
-        <div class="field"><label for="c_name">Company Name</label><input id="c_name" name="company_name" required placeholder="Sunrise Overseas"></div>
-        <div class="field"><label for="c_slug">Subdomain Slug</label><input id="c_slug" name="slug" required placeholder="sunrise" pattern="[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]"></div>
+      <div class="vn-form-row-2">
+        <div class="vn-field"><label for="c_name">Company Name</label><input id="c_name" name="company_name" required placeholder="Sunrise Overseas"></div>
+        <div class="vn-field"><label for="c_slug">Subdomain Slug</label><input id="c_slug" name="slug" required placeholder="sunrise" pattern="[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]"></div>
       </div>
-      <div class="grid grid-2">
-        <div class="field"><label for="c_email">Owner Email</label><input id="c_email" name="owner_email" type="email" required placeholder="admin@sunrise.in"></div>
-        <div class="field"><label for="c_pwd">Initial Password</label><input id="c_pwd" name="owner_password" type="password" required minlength="8"></div>
+      <div class="vn-form-row-2">
+        <div class="vn-field"><label for="c_email">Owner Email</label><input id="c_email" name="owner_email" type="email" required placeholder="admin@sunrise.in"></div>
+        <div class="vn-field"><label for="c_pwd">Initial Password</label><input id="c_pwd" name="owner_password" type="password" required minlength="8"></div>
       </div>
-      <div class="grid grid-3">
-        <div class="field">
+      <div class="vn-grid vn-grid-3" style="gap:12px;">
+        <div class="vn-field">
           <label for="c_ind">Industry</label>
           <select id="c_ind" name="industry_preset">{% for v, l in industries %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
         </div>
-        <div class="field">
+        <div class="vn-field">
           <label for="c_plan">Plan</label>
           <select id="c_plan" name="plan_code">{% for p in plans %}<option value="{{ p.code }}">{{ p.name }}</option>{% endfor %}</select>
         </div>
-        <div class="field"><label for="c_trial">Trial Days</label><input id="c_trial" name="trial_days" type="number" value="14" min="1" max="365"></div>
+        <div class="vn-field"><label for="c_trial">Trial Days</label><input id="c_trial" name="trial_days" type="number" value="14" min="1" max="365"></div>
       </div>
-      <button type="submit" class="btn btn-primary">Provision Workspace</button>
+      <button type="submit" class="vn-btn vn-btn-primary">Provision Workspace</button>
     </form>
   </div>
 
-  <div class="card">
-    <h2 style="margin:0 0 .8rem;font-size:1.1rem;">Recent Billing &amp; Lifecycle Audit</h2>
-    <div style="display:grid;gap:.55rem;max-height:310px;overflow:auto;">
+  <div class="vn-card">
+    <h2 class="vn-h3" style="margin-bottom:14px;">Recent Billing &amp; Lifecycle Audit</h2>
+    <div style="display:grid;gap:10px;max-height:340px;overflow:auto;">
       {% for log in recent_audits %}
-        <div style="padding:.55rem .7rem;border:1px solid var(--border);border-radius:9px;font-size:.86rem;">
-          <div style="display:flex;justify-content:space-between;gap:.5rem;">
+        <div style="padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:.86rem;">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
             <strong>{{ log.organization.name }}</strong>
-            <span class="badge badge-muted">{{ log.action }}</span>
+            <span class="vn-badge vn-badge-muted">{{ log.action }}</span>
           </div>
-          <div style="color:var(--muted);margin-top:.2rem;">{{ log.summary }}</div>
-          <div style="font-size:.76rem;color:#94a3b8;margin-top:.15rem;">{{ log.created_at|date:"d M Y, H:i" }}{% if log.actor %} · {{ log.actor.username }}{% endif %}</div>
+          <div style="color:var(--ink-2);margin-top:4px;">{{ log.summary }}</div>
+          <div style="font-size:.76rem;color:var(--muted);margin-top:3px;">{{ log.created_at|date:"d M Y, H:i" }}{% if log.actor %} &middot; {{ log.actor.username }}{% endif %}</div>
         </div>
       {% empty %}
         <p style="color:var(--muted);margin:0;">No billing events yet.</p>
@@ -104,36 +101,31 @@
 </section>
 
 <section>
-  <form method="get" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.85rem;">
-    <input type="search" name="q" value="{{ q }}" placeholder="Search company, slug, or owner email..." style="padding:.55rem .8rem;border:1px solid #cbd5e1;border-radius:9px;min-width:260px;">
-    <select name="status" style="padding:.55rem .8rem;border:1px solid #cbd5e1;border-radius:9px;">
+  <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+    <input type="search" name="q" value="{{ q }}" class="vn-input" placeholder="Search company, slug, or owner email..." style="max-width:300px;">
+    <select name="status" class="vn-input" style="max-width:200px;">
       <option value="">All Statuses</option>
       {% for v, l in status_choices %}<option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
     </select>
-    <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    <button type="submit" class="vn-btn vn-btn-outline">Filter</button>
   </form>
 
-  <div tabindex="0" role="region" aria-labelledby="orgs-caption" class="table-wrapper">
-    <table class="saas-table">
-      <caption id="orgs-caption">All Tenant Organizations ({{ orgs|length }})</caption>
+  <div class="vn-table-wrap" tabindex="0" role="region" aria-labelledby="orgs-caption">
+    <div class="vn-table-head-bar"><h2 id="orgs-caption">All Tenant Organizations ({{ orgs|length }})</h2></div>
+    <table class="vn-table">
       <thead>
-        <tr>
-          <th scope="col">Organization</th><th scope="col">Subdomain</th><th scope="col">Plan</th>
-          <th scope="col">Status</th><th scope="col">Active Seats</th><th scope="col">Leads</th><th scope="col">Manage</th>
-        </tr>
+        <tr><th scope="col">Organization</th><th scope="col">Subdomain</th><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Active Seats</th><th scope="col">Leads</th><th scope="col">Manage</th></tr>
       </thead>
       <tbody>
         {% for o in orgs %}
         <tr>
-          <th scope="row">{{ o.name }}{% if o.is_demo %} <span class="badge badge-info">DEMO</span>{% endif %}<br><small style="color:var(--muted);">{{ o.owner_email|default:"—" }}</small></th>
-          <td data-label="Subdomain"><code>{{ o.subdomain_host }}</code></td>
-          <td data-label="Plan">{% if o.subscription %}{{ o.subscription.plan.name }} ({{ o.subscription.billing_cycle }}){% else %}—{% endif %}</td>
-          <td data-label="Status">
-            <span class="badge {% if o.status == 'ACTIVE' %}badge-ok{% elif o.status == 'TRIAL' %}badge-info{% elif o.status == 'PAST_DUE' %}badge-warn{% else %}badge-err{% endif %}">{{ o.get_status_display }}</span>
-          </td>
-          <td data-label="Seats">{{ o.active_users_count }} / {% if o.subscription %}{{ o.subscription.effective_seat_limit }}{% else %}—{% endif %}</td>
-          <td data-label="Leads">{{ o.leads_count }}</td>
-          <td data-label="Manage"><a href="{% url 'billing:platform-org-detail' o.pk %}" class="btn btn-outline btn-sm">Inspect &amp; Billing</a></td>
+          <th scope="row">{{ o.name }}{% if o.is_demo %} <span class="vn-badge vn-badge-brand">DEMO</span>{% endif %}<br><small style="color:var(--muted);">{{ o.owner_email|default:"—" }}</small></th>
+          <td><code>{{ o.subdomain_host }}</code></td>
+          <td>{% if o.subscription %}{{ o.subscription.plan.name }} ({{ o.subscription.billing_cycle }}){% else %}—{% endif %}</td>
+          <td><span class="vn-badge {% if o.status == 'ACTIVE' %}vn-badge-ok{% elif o.status == 'TRIAL' %}vn-badge-brand{% elif o.status == 'PAST_DUE' %}vn-badge-warn{% else %}vn-badge-err{% endif %}">{{ o.get_status_display }}</span></td>
+          <td>{{ o.active_users_count }} / {% if o.subscription %}{{ o.subscription.effective_seat_limit }}{% else %}—{% endif %}</td>
+          <td>{{ o.leads_count }}</td>
+          <td><a href="{% url 'billing:platform-org-detail' o.pk %}" class="vn-btn vn-btn-outline vn-btn-sm">Inspect &amp; Billing</a></td>
         </tr>
         {% endfor %}
       </tbody>
