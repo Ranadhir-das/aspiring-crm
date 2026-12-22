@@ -36,6 +36,7 @@
     {% if desktop_tracker.available %}
       <a
         href="{{ desktop_tracker.download_url }}"
+        data-dl-cta
         class="vn-btn {% if is_primary %}vn-btn-primary{% else %}vn-btn-dark{% endif %} vn-btn-lg vn-btn-full"
         download="{{ desktop_tracker.file_name|default:'VaaniTrackerSetup.exe' }}"
       >

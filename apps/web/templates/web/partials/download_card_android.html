@@ -42,6 +42,7 @@
     {% if apk.available %}
       <a
         href="{{ apk.download_url }}"
+        data-dl-cta
         class="vn-btn {% if is_primary %}vn-btn-primary{% else %}vn-btn-dark{% endif %} vn-btn-lg vn-btn-full"
         download="{{ apk.file_name|default:'vaani-caller.apk' }}"
       >

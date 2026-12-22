@@ -101,7 +101,7 @@
                 data-plan-price="₹{{ p.monthly_price_inr|floatformat:'0g' }} / mo"
                 data-plan-seats="{{ p.max_active_users|floatformat:'0g' }} seats &middot; {{ p.monthly_ai_minutes|floatformat:'0g' }} AI mins/mo"
                 {% if form_data.plan_code == p.code %}selected{% endif %}>
-                {{ p.name }} — ₹{{ p.monthly_price_inr|floatformat:"0g" }}/mo ({{ p.max_active_users }} seats)
+                {{ p.name }} — ₹{{ p.monthly_price_inr|floatformat:"0g" }}/mo
               </option>
             {% endfor %}
           </select>

@@ -178,6 +178,11 @@
         card.classList.toggle("vn-dl-card--primary", isPrimary);
         var badge = card.querySelector("[data-rec-badge]");
         if (badge) badge.hidden = !isPrimary;
+        var cta = card.querySelector("[data-dl-cta]");
+        if (cta) {
+          cta.classList.toggle("vn-btn-primary", isPrimary);
+          cta.classList.toggle("vn-btn-dark", !isPrimary);
+        }
       });
       var primaryCard = grid.querySelector('[data-platform-card="' + platform + '"]');
       if (primaryCard && grid.firstElementChild !== primaryCard) {

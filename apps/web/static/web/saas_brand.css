@@ -213,7 +213,14 @@ section[id], div[id^="module-"], article[id] {
   padding: 0 22px;
   font-size: 0.975rem;
 }
-.vn-btn-full { width: 100%; }
+.vn-btn-full {
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  padding: 10px 16px;
+}
 
 .vn-btn-primary,
 a.vn-btn-primary {
@@ -550,6 +557,15 @@ a.vn-btn-outline-dark:hover {
 .vn-badge-muted { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 
 .vn-grid { display: grid; gap: 20px; }
+.vn-grid > *,
+.vn-dl-grid > *,
+.vn-pricing-grid > *,
+.vn-modules-grid > *,
+.vn-workflow-row > *,
+.vn-hero-grid > *,
+.vn-signup-grid > *,
+.vn-auth-grid > *,
+.vn-demo-grid > * { min-width: 0; }
 .vn-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vn-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vn-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1212,26 +1228,31 @@ table.vn-table tbody tr:last-child td {
   object-fit: cover;
 }
 
-/* Integration Logos Architectural Grid */
+/* Integration Logos Architectural Grid (3 cols inside half-width desktop column) */
 .vn-integrations-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
-@media (max-width: 900px) { .vn-integrations-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .vn-integrations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .vn-int-tile {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 9px;
+  min-width: 0;
+  padding: 11px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--ink-2);
+}
+.vn-int-tile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vn-int-tile img {
   width: 26px;
@@ -1536,10 +1557,12 @@ table.vn-table tbody tr:last-child td {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 24px;
+  padding: clamp(18px, 2.5vw, 24px);
   box-shadow: var(--shadow-sm);
 }
 .vn-dl-card--primary {
@@ -1550,26 +1573,36 @@ table.vn-table tbody tr:last-child td {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-height: 26px;
 }
 .vn-dl-specs-line {
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--muted);
   padding: 9px 12px;
   border-radius: 8px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 .vn-dl-sub-links {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.82rem;
   color: var(--muted);
+  min-width: 0;
+}
+.vn-dl-sub-links .vn-mono {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vn-dl-accordion {
   border-top: 1px solid var(--border);
