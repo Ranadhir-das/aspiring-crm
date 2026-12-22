@@ -255,7 +255,9 @@ DATABASES = {
         "PASSWORD": env("DB_PASSWORD") if _is_pg else env("DB_PASSWORD", default=""),
         "HOST": env("DB_HOST") if _is_pg else env("DB_HOST", default=""),
         "PORT": env("DB_PORT") if _is_pg else env("DB_PORT", default=""),
-        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=60) if _is_pg else 0,
+        # Default to 0 under Daphne ASGI (per-request close avoids idle connection leaks
+        # across ephemeral sync_to_async threads when running without PgBouncer).
+        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=0) if _is_pg else 0,
         "CONN_HEALTH_CHECKS": _is_pg,
         **(
             {
