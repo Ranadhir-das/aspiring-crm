@@ -1,5 +1,15 @@
 from django.contrib import admin
-from .models import Notice, NoticeAttachment, Project, ProjectDueDateExtensionRequest, ProjectWorkReport, WorkReport
+from .models import (
+    FeeCountry,
+    FeeInstitute,
+    FeeStructure,
+    Notice,
+    NoticeAttachment,
+    Project,
+    ProjectDueDateExtensionRequest,
+    ProjectWorkReport,
+    WorkReport,
+)
 
 
 class NoticeAttachmentInline(admin.TabularInline):
@@ -71,3 +81,25 @@ class WorkReportAdmin(admin.ModelAdmin):
     list_filter = ('date',)
     search_fields = ('employee__username', 'notes')
     readonly_fields = ('updated_at',)
+
+
+@admin.register(FeeCountry)
+class FeeCountryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'sort_order', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name', 'code')
+
+
+@admin.register(FeeInstitute)
+class FeeInstituteAdmin(admin.ModelAdmin):
+    list_display = ('name', 'country', 'city', 'is_active', 'created_at')
+    list_filter = ('country', 'is_active')
+    search_fields = ('name', 'city', 'country__name')
+
+
+@admin.register(FeeStructure)
+class FeeStructureAdmin(admin.ModelAdmin):
+    list_display = ('institute', 'course_name', 'academic_year', 'mime_type', 'file_size', 'is_active', 'updated_at')
+    list_filter = ('institute__country', 'mime_type', 'is_active')
+    search_fields = ('institute__name', 'institute__country__name', 'course_name', 'title', 'original_filename')
+    readonly_fields = ('original_filename', 'mime_type', 'file_size', 'created_at', 'updated_at')

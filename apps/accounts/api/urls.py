@@ -28,6 +28,7 @@ from apps.leads.api.service_views import CallerServicesView
 from .app_update import AppUpdateView
 from .location import MobileLocationView, MobileLocationStatusView
 from .webview_bridge import webview_sso_bridge
+from .fee_structure_views import MobileFeeStructureCatalogView, MobileFeeStructureFileView
 
 
 urlpatterns = [
@@ -79,4 +80,6 @@ urlpatterns = [
         name="admin-employee-capabilities",
     ),
     path("webview-bridge/", webview_sso_bridge, name="mobile-webview-bridge"),
+    path("fee-structures/", MobileFeeStructureCatalogView.as_view(), name="mobile-fee-structures"),
+    path("fee-structures/<int:pk>/file/", MobileFeeStructureFileView.as_view(), name="mobile-fee-structure-file"),
 ]

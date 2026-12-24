@@ -26,6 +26,7 @@ from . import workforce_shift_views as shift_views
 from . import branch_views
 from . import pc_tracking_views as pc_views
 from . import assistant_views
+from . import fee_structure_views
 
 app_name = 'web'
 urlpatterns = [
@@ -196,4 +197,13 @@ urlpatterns = [
     path('counselling/<int:pk>/', counselling_views.counselling_detail, name='counselling-detail'),
     path('admissions/', views.admissions_view, name='admissions'),
     path('admissions/new/', views.admission_create, name='admission-new'),
+    path('fee-structures/', fee_structure_views.fee_structures_page, name='fee-structures'),
+    path('fee-structures/upload/', fee_structure_views.fee_structure_upload, name='fee-structure-upload'),
+    path('fee-structures/<int:pk>/edit/', fee_structure_views.fee_structure_edit, name='fee-structure-edit'),
+    path('fee-structures/<int:pk>/delete/', fee_structure_views.fee_structure_delete, name='fee-structure-delete'),
+    path('fee-structures/<int:pk>/file/', fee_structure_views.fee_structure_file, name='fee-structure-file'),
+    path('fee-structures/countries/create/', fee_structure_views.fee_country_create, name='fee-country-create'),
+    path('fee-structures/countries/<int:pk>/delete/', fee_structure_views.fee_country_delete, name='fee-country-delete'),
+    path('fee-structures/institutes/create/', fee_structure_views.fee_institute_create, name='fee-institute-create'),
+    path('fee-structures/institutes/<int:pk>/delete/', fee_structure_views.fee_institute_delete, name='fee-institute-delete'),
 ]

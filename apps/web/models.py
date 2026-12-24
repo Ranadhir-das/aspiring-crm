@@ -643,3 +643,77 @@ class NoticeAttachment(models.Model):
     def __str__(self):
         return f"{self.original_filename} ({self.notice.title})"
 
+
+class FeeCountry(models.Model):
+    """Country catalog entry for Institute Fee Structures (Country -> Institute -> Course -> File)."""
+    name = models.CharField(max_length=120, unique=True)
+    code = models.CharField(max_length=12, blank=True, default='')
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class FeeInstitute(models.Model):
+    """University / Institute operating within a FeeCountry."""
+    country = models.ForeignKey(FeeCountry, on_delete=models.CASCADE, related_name='institutes')
+    name = models.CharField(max_length=200)
+    city = models.CharField(max_length=120, blank=True, default='')
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['country', 'name'], name='unique_fee_institute_per_country'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.country.name})"
+
+
+class FeeStructure(models.Model):
+    """Uploaded JPEG/Image or PDF fee structure document for a Country -> Institute -> Course."""
+    institute = models.ForeignKey(FeeInstitute, on_delete=models.CASCADE, related_name='fee_structures')
+    course_name = models.CharField(max_length=160, db_index=True)
+    academic_year = models.CharField(max_length=40, blank=True, default='')
+    title = models.CharField(max_length=200, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    file = models.FileField(upload_to='fee_structures/%Y/%m/')
+    original_filename = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=100)
+    file_size = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    uploaded_by = models.ForeignKey(
+        USER,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='uploaded_fee_structures',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['course_name', '-updated_at']
+        indexes = [
+            models.Index(fields=['institute', 'course_name']),
+            models.Index(fields=['is_active', '-updated_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.institute.name} — {self.course_name}"
+
+    @property
+    def file_type(self) -> str:
+        return 'pdf' if (self.mime_type or '').lower() == 'application/pdf' else 'image'
+
