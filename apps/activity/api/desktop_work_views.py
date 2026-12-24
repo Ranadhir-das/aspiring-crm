@@ -169,6 +169,9 @@ class DesktopWorkReportView(APIView):
                 "today_report": serialize_work_report(today_obj),
                 "recent_reports": [serialize_work_report(r) for r in recent_qs],
                 "projects": projects_data,
+                "work_report_projects": [
+                    p for p in projects_data if p.get("status") != Project.Status.COMPLETED
+                ],
                 "attendance_requests": att_requests,
             },
             status=status.HTTP_200_OK,

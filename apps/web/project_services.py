@@ -213,15 +213,19 @@ def sync_project_work_report(
             # Verify employee isolation
             if target_proj.employee_id != employee.pk and getattr(target_proj, "created_by_id", None) != employee.pk and not is_management:
                 raise PermissionError(f"Employee {employee.username} is not permitted to report on project #{project_id}.")
+            if target_proj.status == Project.Status.COMPLETED:
+                raise ValidationError({
+                    "project_id": f'Project "{target_proj.title}" is already completed and cannot be selected for new work reports.'
+                })
             project = target_proj
         except Project.DoesNotExist:
             raise ValidationError({"project_id": f"Project #{project_id} does not exist."})
     elif project_name:
-        # 2. Try unambiguous match by name for this employee
+        # 2. Try unambiguous match by name for this employee (never auto-link to already-completed projects)
         accessible_projects = Project.objects.filter(
             Q(employee=employee) | Q(created_by=employee),
             title__iexact=project_name,
-        )
+        ).exclude(status=Project.Status.COMPLETED)
         if accessible_projects.count() == 1:
             project = accessible_projects.first()
 

@@ -215,6 +215,10 @@ class EmployeeProjectListView(EmployeeView):
         status_param = request.GET.get('status')
         if status_param and status_param in dict(Project.Status.choices):
             query = query.filter(status=status_param)
+        for_work_report = (request.GET.get('for_work_report') or '').strip().lower() in {'1', 'true', 'yes'}
+        exclude_completed = (request.GET.get('exclude_completed') or '').strip().lower() in {'1', 'true', 'yes'}
+        if for_work_report or exclude_completed:
+            query = query.exclude(status=Project.Status.COMPLETED)
         projects_list = list(query.order_by('-created_at')[:100])
         attach_due_date_request_summaries(projects_list)
         projects_data = []
