@@ -3,731 +3,1504 @@
 {% block breadcrumb %}Institute Fee Structures{% endblock %}
 {% block content %}
 <style>
-  .fee-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .fee-country-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-  .fee-country-pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    background: var(--panel); border: 1px solid var(--border); color: var(--text);
-    transition: border-color .15s, background .15s, color .15s;
+  /* Clean, calm, high-clarity Fee Structures Directory (Light & Dark native) */
+  .fs-wrap [hidden],
+  dialog.fs-dialog [hidden] {
+    display: none !important;
   }
-  .fee-country-pill:hover { border-color: var(--accent); color: var(--accent); }
-  .fee-country-pill.active {
-    background: rgba(165, 154, 255, 0.16); border-color: var(--accent); color: var(--accent);
+  .fs-dir-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  [data-theme=light] .fee-country-pill.active {
-    background: #eee8fc; border-color: #7153bb; color: #59449e;
-  }
-  .fee-pill-count {
-    font-size: 10px; padding: 2px 7px; border-radius: 999px;
-    background: rgba(146, 155, 176, 0.16); color: var(--muted); font-weight: 700;
-  }
-  .fee-country-pill.active .fee-pill-count {
-    background: var(--accent); color: #121024;
-  }
-  [data-theme=light] .fee-country-pill.active .fee-pill-count {
-    background: #7153bb; color: #fff;
+  .fs-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 1320px;
   }
 
-  .fee-flow-strip {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-    padding: 12px 18px; border-bottom: 1px solid var(--border);
-    font-size: 12px; color: var(--muted);
+  /* Header */
+  .fs-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
   }
-  .fee-flow-step {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 4px 10px; border-radius: 8px;
-    background: rgba(165, 154, 255, 0.08); color: var(--text); font-weight: 600;
+  .fs-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--ws-muted);
   }
-  .fee-flow-step .step-num {
-    width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-    background: var(--accent); color: #15122b; font-size: 10px; font-weight: 800;
+  .fs-stat-dot { opacity: .45; }
+  .fs-stat-strong { color: var(--ws-text); font-weight: 600; }
+  .fs-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
-  [data-theme=light] .fee-flow-step .step-num { background: #7153bb; color: #fff; }
-  .fee-flow-arrow { color: var(--muted); font-weight: 700; }
+  .fs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--ws-border-strong);
+    background: var(--ws-surface);
+    color: var(--ws-text);
+    cursor: pointer;
+    text-decoration: none;
+    line-height: 1.25;
+    transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
+  }
+  .fs-btn:hover {
+    border-color: var(--ws-accent);
+    color: var(--ws-accent);
+  }
+  .fs-btn.primary {
+    background: var(--ws-accent);
+    border-color: var(--ws-accent);
+    color: #fff;
+    box-shadow: 0 2px 10px color-mix(in oklab, var(--ws-accent) 28%, transparent);
+  }
+  .fs-btn.primary:hover {
+    filter: brightness(1.06);
+    color: #fff;
+  }
+  .fs-btn.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--ws-muted);
+    padding: 7px 10px;
+  }
+  .fs-btn.ghost:hover {
+    background: var(--ws-surface-2);
+    color: var(--ws-text);
+  }
+  .fs-btn.danger {
+    color: #dc2626;
+    border-color: color-mix(in oklab, #dc2626 35%, var(--ws-border));
+  }
+  .fs-btn.danger:hover {
+    background: color-mix(in oklab, #dc2626 10%, var(--ws-surface));
+    border-color: #dc2626;
+    color: #dc2626;
+  }
+  .fs-btn.sm {
+    padding: 6px 11px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
 
-  .fee-filter-form {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr) auto;
-    gap: 12px; padding: 18px 20px; align-items: end;
+  /* Toolbar: Single Search + View Toggle */
+  .fs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: var(--ws-shadow);
   }
-  .fee-filter-form .field { margin: 0; }
-  .fee-filter-form .field label {
-    display: block; font-size: 11px; font-weight: 600; color: var(--muted);
-    margin-bottom: 6px; letter-spacing: .3px;
+  .fs-search-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 320px;
+    min-width: 0;
   }
-  .fee-filter-actions { display: flex; gap: 8px; align-items: center; }
+  .fs-search-input-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+  .fs-search-input-wrap svg {
+    position: absolute;
+    left: 12px;
+    color: var(--ws-muted);
+    pointer-events: none;
+  }
+  .fs-search-input-wrap input {
+    width: 100%;
+    padding: 9px 12px 9px 36px;
+    border-radius: 10px;
+    border: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+    color: var(--ws-text);
+    font-size: 13.5px;
+  }
+  .fs-search-input-wrap input:focus {
+    outline: none;
+    border-color: var(--ws-accent);
+    background: var(--ws-surface);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ws-accent) 14%, transparent);
+  }
+  .fs-segment {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--ws-surface-2);
+    border: 1px solid var(--ws-border);
+    gap: 3px;
+  }
+  .fs-segment a {
+    padding: 6px 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ws-muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .fs-segment a:hover { color: var(--ws-text); }
+  .fs-segment a.active {
+    background: var(--ws-surface);
+    color: var(--ws-text);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+  }
 
-  .fee-upload-panel {
-    border-top: 3px solid var(--accent);
-    margin-bottom: 22px;
+  /* Step Breadcrumb Bar */
+  .fs-path {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .fee-step-fieldset {
-    border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
-    margin: 0; background: rgba(255, 255, 255, 0.015);
+  .fs-crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
   }
-  [data-theme=light] .fee-step-fieldset { background: #fafbfe; }
-  .fee-step-fieldset legend {
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
-    color: var(--accent); padding: 0 8px;
+  .fs-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ws-muted);
+    font-weight: 500;
+    text-decoration: none;
+    padding: 4px 9px;
+    border-radius: 8px;
   }
-  .fee-inline-toggle {
-    display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
-    background: none; border: 0; padding: 0; color: var(--accent);
-    font-size: 11.5px; font-weight: 600; cursor: pointer;
+  a.fs-crumb:hover {
+    background: var(--ws-surface);
+    color: var(--ws-accent);
   }
-  .fee-inline-toggle:hover { text-decoration: underline; }
-  .fee-inline-box {
-    display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px;
-    margin-top: 10px; padding: 12px; border-radius: 9px;
-    border: 1px dashed var(--border); background: rgba(165, 154, 255, 0.05);
+  .fs-crumb.current {
+    color: var(--ws-text);
+    font-weight: 700;
+    background: color-mix(in oklab, var(--ws-accent) 10%, var(--ws-surface));
   }
-  .fee-course-chips {
-    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
-  }
-  .fee-course-chip {
-    border: 1px solid var(--border); background: var(--panel); color: var(--text);
-    border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 600;
-    cursor: pointer; transition: all .15s;
-  }
-  .fee-course-chip:hover, .fee-course-chip[aria-pressed="true"] {
-    border-color: var(--accent); background: rgba(165, 154, 255, 0.16); color: var(--accent);
-  }
-  [data-theme=light] .fee-course-chip[aria-pressed="true"] {
-    background: #eee8fc; border-color: #7153bb; color: #59449e;
-  }
-  .fee-file-drop {
-    border: 1.5px dashed var(--border); border-radius: 10px; padding: 14px 16px;
-    background: rgba(165, 154, 255, 0.04); display: flex; flex-direction: column; gap: 6px;
-  }
-  .fee-file-drop input[type="file"] {
-    padding: 8px 10px; background: var(--panel); width: 100%;
-  }
-  .fee-file-meta-live {
-    font-size: 11.5px; color: var(--mint); font-weight: 600; display: none;
+  .fs-crumb-sep { color: var(--ws-muted); opacity: .5; }
+  .fs-step-hint {
+    font-size: 12px;
+    color: var(--ws-muted);
+    font-weight: 500;
   }
 
-  .fee-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    gap: 18px; margin-top: 18px;
+  /* Step 1: Country Cards Grid */
+  .fs-country-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
   }
-  .fee-card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
-    overflow: hidden; display: flex; flex-direction: column;
+  .fs-country-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 20px;
+    border-radius: 15px;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    box-shadow: var(--ws-shadow);
+    text-decoration: none;
+    color: var(--ws-text);
     transition: border-color .16s, transform .16s, box-shadow .16s;
   }
-  .fee-card:hover {
-    border-color: rgba(165, 154, 255, 0.55);
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+  .fs-country-card:hover {
+    border-color: var(--ws-accent);
+    transform: translateY(-2px);
+    color: var(--ws-text);
   }
-  .fee-card-media {
-    position: relative; height: 188px; background: #0e111a;
-    border-bottom: 1px solid var(--border); display: flex; align-items: center;
-    justify-content: center; overflow: hidden; cursor: pointer; padding: 0;
-    border-left: 0; border-right: 0; border-top: 0; width: 100%;
+  .fs-country-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
-  [data-theme=light] .fee-card-media { background: #f2f4fa; }
-  .fee-card-media img {
-    width: 100%; height: 100%; object-fit: cover; display: block;
-    transition: transform .22s ease;
+  .fs-code-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 40px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    background: color-mix(in oklab, var(--ws-accent) 12%, var(--ws-surface));
+    color: var(--ws-accent);
   }
-  .fee-card-media:hover img { transform: scale(1.03); }
-  .fee-pdf-cover {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px; padding: 20px; text-align: center; color: var(--text); width: 100%; height: 100%;
-    background: radial-gradient(circle at 50% 25%, rgba(248, 113, 113, 0.14), transparent 70%);
+  .fs-card-arrow { color: var(--ws-muted); transition: transform .15s, color .15s; }
+  .fs-country-card:hover .fs-card-arrow,
+  .fs-inst-card:hover .fs-card-arrow {
+    color: var(--ws-accent);
+    transform: translateX(2px);
   }
-  .fee-pdf-icon {
-    width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
-    background: rgba(248, 113, 113, 0.16); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.35);
-    font-weight: 800; font-size: 14px; letter-spacing: .5px;
+  .fs-country-name {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    color: var(--ws-text);
   }
-  [data-theme=light] .fee-pdf-icon { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
-  .fee-pdf-name {
-    font-size: 12px; font-weight: 600; max-width: 90%;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  .fs-country-counts {
+    font-size: 12.5px;
+    color: var(--ws-muted);
+    margin-top: 2px;
   }
-  .fee-media-badge {
-    position: absolute; top: 10px; right: 10px;
-    padding: 4px 9px; border-radius: 6px; font-size: 10px; font-weight: 800;
-    letter-spacing: .6px; backdrop-filter: blur(6px);
-  }
-  .fee-media-badge.pdf { background: rgba(185, 28, 28, 0.88); color: #fff; }
-  .fee-media-badge.img { background: rgba(20, 23, 31, 0.82); color: #e0e7ff; border: 1px solid rgba(255,255,255,0.16); }
-  .fee-media-hint {
-    position: absolute; bottom: 10px; left: 10px;
-    padding: 4px 9px; border-radius: 6px; font-size: 10.5px; font-weight: 600;
-    background: rgba(12, 14, 20, 0.78); color: #fff;
+  .fs-country-preview {
+    font-size: 12px;
+    color: var(--ws-muted);
+    padding-top: 10px;
+    border-top: 1px solid var(--ws-border);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
-  .fee-card-body { padding: 15px 16px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-  .fee-card-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .fee-card-title { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.3; }
-  .fee-card-sub { font-size: 12px; color: var(--muted); }
-  .fee-card-notes {
-    font-size: 12px; color: var(--muted); line-height: 1.5;
-    padding: 8px 10px; border-radius: 8px; background: rgba(146, 155, 176, 0.08);
-    overflow-wrap: anywhere;
+  /* Step 2: Institute Cards Grid */
+  .fs-section-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .fee-card-meta {
-    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 6px;
+  .fs-section-title {
+    font-size: 20px;
+    font-weight: 750;
+    color: var(--ws-text);
+    letter-spacing: -.02em;
   }
-  .fee-card-actions {
-    display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px;
-    border-top: 1px solid var(--border); background: rgba(255, 255, 255, 0.015);
+  .fs-section-sub {
+    font-size: 13px;
+    color: var(--ws-muted);
+    margin-top: 2px;
   }
-  .fee-card-actions .button { padding: 7px 11px; font-size: 11.5px; flex: 1; min-width: 82px; }
-  .fee-card-actions .button.icon-only { flex: 0 0 auto; min-width: 0; }
-  .button.danger-outline { color: #f87171; border-color: rgba(248, 113, 113, 0.4); }
-  .button.danger-outline:hover { background: rgba(248, 113, 113, 0.14); border-color: #f87171; color: #fecaca; }
-  [data-theme=light] .button.danger-outline { color: #b91c1c; border-color: #fca5a5; }
-  [data-theme=light] .button.danger-outline:hover { background: #fee2e2; color: #991b1b; }
+  .fs-inst-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 16px;
+  }
+  .fs-inst-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    border-radius: 15px;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    box-shadow: var(--ws-shadow);
+    transition: border-color .16s, transform .16s;
+  }
+  .fs-inst-card:hover {
+    border-color: var(--ws-accent);
+    transform: translateY(-2px);
+  }
+  .fs-inst-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    text-decoration: none;
+    color: inherit;
+  }
+  .fs-inst-name {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ws-text);
+    line-height: 1.35;
+  }
+  .fs-inst-city {
+    font-size: 12.5px;
+    color: var(--ws-muted);
+    margin-top: 3px;
+  }
+  .fs-course-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .fs-course-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--ws-surface-2);
+    border: 1px solid var(--ws-border);
+    color: var(--ws-text);
+    text-decoration: none;
+    transition: border-color .15s, background .15s, color .15s;
+  }
+  .fs-course-pill:hover {
+    border-color: var(--ws-accent);
+    background: color-mix(in oklab, var(--ws-accent) 10%, var(--ws-surface));
+    color: var(--ws-accent);
+  }
+  .fs-kind-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    letter-spacing: .04em;
+  }
+  .fs-kind-tag.pdf {
+    background: color-mix(in oklab, #dc2626 14%, var(--ws-surface));
+    color: #dc2626;
+  }
+  .fs-kind-tag.img {
+    background: color-mix(in oklab, var(--ws-accent) 14%, var(--ws-surface));
+    color: var(--ws-accent);
+  }
 
-  /* Manage Directory Panel */
-  .fee-directory-grid {
-    display: grid; grid-template-columns: 1fr 1.35fr; gap: 18px; padding: 18px 20px;
+  /* Step 3: Course Tabs + Direct On-Page Document Viewer */
+  .fs-course-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
-  .fee-dir-list {
-    display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
-    max-height: 290px; overflow-y: auto;
+  .fs-course-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    color: var(--ws-text);
+    text-decoration: none;
+    transition: all .15s;
   }
-  .fee-dir-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px;
-    background: rgba(255, 255, 255, 0.015); font-size: 12.5px;
+  .fs-course-tab:hover {
+    border-color: var(--ws-accent);
+    color: var(--ws-accent);
   }
-  .fee-dir-row strong { display: block; color: var(--text); }
-  .fee-dir-row small { color: var(--muted); }
-  .fee-dir-add-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .fee-dir-add-form input, .fee-dir-add-form select { flex: 1; min-width: 120px; padding: 9px 11px; font-size: 12px; }
+  .fs-course-tab.active {
+    background: var(--ws-accent);
+    border-color: var(--ws-accent);
+    color: #fff;
+  }
+  .fs-course-tab.active .fs-kind-tag {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+  }
 
-  /* Native <dialog> Modals with light-dismiss */
-  dialog.fee-dialog {
-    padding: 0; border: 1px solid var(--border); border-radius: 14px;
-    background: var(--panel); color: var(--text);
-    width: min(960px, calc(100vw - 28px)); max-height: calc(100dvh - 32px);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden;
+  .fs-viewer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+    gap: 18px;
+    align-items: start;
   }
-  dialog.fee-dialog.compact { width: min(560px, calc(100vw - 28px)); }
-  dialog.fee-dialog::backdrop {
-    background: rgba(6, 8, 14, 0.72); backdrop-filter: blur(4px);
+  .fs-viewer-canvas {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--ws-shadow);
   }
-  .fee-dialog-shell { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
-  .fee-dialog-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  .fs-canvas-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+    font-size: 12.5px;
+    color: var(--ws-muted);
   }
-  .fee-dialog-head h2 { font-size: 16px; margin: 0; }
-  .fee-dialog-head p { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .fee-dialog-body { padding: 18px 20px; overflow: auto; flex: 1; }
-  .fee-preview-stage {
-    background: #0b0d14; border: 1px solid var(--border); border-radius: 10px;
-    min-height: 360px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  .fs-canvas-filename {
+    font-weight: 600;
+    color: var(--ws-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  [data-theme=light] .fee-preview-stage { background: #f2f4fa; }
-  .fee-preview-stage img { max-width: 100%; max-height: 70dvh; object-fit: contain; display: block; }
-  .fee-preview-stage iframe { width: 100%; height: min(72dvh, 680px); border: 0; background: #fff; }
-  .fee-dialog-foot {
-    display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
-    padding: 14px 20px; border-top: 1px solid var(--border);
+  .fs-canvas-stage {
+    background: var(--ws-surface-2);
+    min-height: 460px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .fee-form-error {
-    color: #f87171; font-size: 12px; font-weight: 600; margin-top: 6px;
+  .fs-canvas-img-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 16px;
+    background: transparent;
+    border: 0;
+    cursor: zoom-in;
   }
-  input:user-invalid, select:user-invalid { border-color: #f87171; }
+  .fs-canvas-img-btn img {
+    max-width: 100%;
+    max-height: 68vh;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  }
+  .fs-canvas-stage iframe {
+    width: 100%;
+    height: min(74vh, 720px);
+    border: 0;
+    background: #fff;
+    display: block;
+  }
 
-  @media (max-width: 1080px) {
-    .fee-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .fee-directory-grid { grid-template-columns: 1fr; }
+  .fs-info-card {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: var(--ws-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
-  @media (max-width: 760px) {
-    .fee-filter-form { grid-template-columns: 1fr; }
-    .fee-inline-box { grid-template-columns: 1fr; }
-    .fee-grid { grid-template-columns: 1fr; }
+  .fs-info-head h3 {
+    font-size: 17px;
+    font-weight: 750;
+    color: var(--ws-text);
+    margin: 0;
+  }
+  .fs-info-head p {
+    font-size: 13px;
+    color: var(--ws-muted);
+    margin: 4px 0 0;
+  }
+  .fs-dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 14px;
+    margin: 0;
+    font-size: 13px;
+    padding: 14px 0;
+    border-top: 1px solid var(--ws-border);
+    border-bottom: 1px solid var(--ws-border);
+  }
+  .fs-dl dt { color: var(--ws-muted); font-weight: 500; }
+  .fs-dl dd { margin: 0; color: var(--ws-text); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .fs-notes-box {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--ws-accent) 7%, var(--ws-surface-2));
+    border: 1px solid color-mix(in oklab, var(--ws-accent) 22%, var(--ws-border));
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ws-text);
+  }
+  .fs-notes-label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--ws-accent);
+    margin-bottom: 5px;
+  }
+  .fs-info-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fs-admin-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ws-border);
+  }
+
+  /* Clean Table View (Search Results & All Sheets) */
+  .fs-table-card {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 15px;
+    overflow: hidden;
+    box-shadow: var(--ws-shadow);
+  }
+  .fs-table-wrap { overflow-x: auto; }
+  .fs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .fs-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ws-muted);
+    background: var(--ws-th-bg);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ws-border);
+    white-space: nowrap;
+  }
+  .fs-table td {
+    padding: 13px 16px;
+    border-top: 1px solid var(--ws-border);
+    color: var(--ws-text);
+    vertical-align: middle;
+  }
+  .fs-table tbody tr:hover { background: var(--ws-surface-2); }
+  .fs-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+
+  /* Empty State */
+  .fs-empty {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 16px;
+    padding: 48px 24px;
+    text-align: center;
+    box-shadow: var(--ws-shadow);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .fs-empty-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in oklab, var(--ws-accent) 12%, var(--ws-surface));
+    color: var(--ws-accent);
+    margin-bottom: 4px;
+  }
+  .fs-empty h2 { font-size: 18px; color: var(--ws-text); margin: 0; }
+  .fs-empty p { font-size: 13.5px; color: var(--ws-muted); max-width: 460px; margin: 0; line-height: 1.55; }
+  .fs-empty-steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 8px 0 12px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--ws-surface-2);
+    border: 1px solid var(--ws-border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ws-muted);
+  }
+  .fs-empty-steps strong { color: var(--ws-text); }
+
+  /* Native <dialog> Modals */
+  dialog.fs-dialog {
+    padding: 0;
+    border: 1px solid var(--ws-border-strong);
+    border-radius: 16px;
+    background: var(--ws-surface);
+    color: var(--ws-text);
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 32px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  dialog.fs-dialog.wide { width: min(920px, calc(100vw - 24px)); }
+  dialog.fs-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(4px);
+  }
+  .fs-dialog-inner {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 34px);
+  }
+  .fs-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--ws-border);
+  }
+  .fs-dialog-head h2 { font-size: 16.5px; margin: 0; color: var(--ws-text); }
+  .fs-dialog-head p { font-size: 12.5px; color: var(--ws-muted); margin: 3px 0 0; }
+  .fs-dialog-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+    color: var(--ws-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .fs-dialog-close:hover { color: var(--ws-text); border-color: var(--ws-border-strong); }
+  .fs-dialog-body {
+    padding: 20px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .fs-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 22px;
+    border-top: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+  }
+
+  .fs-field { display: flex; flex-direction: column; gap: 6px; }
+  .fs-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fs-field label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ws-text);
+    margin: 0;
+  }
+  .fs-link-toggle {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--ws-accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fs-link-toggle:hover { text-decoration: underline; }
+  .fs-field input[type="text"],
+  .fs-field select,
+  .fs-field textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--ws-border-strong);
+    background: var(--ws-surface-2);
+    color: var(--ws-text);
+    font-size: 13.5px;
+  }
+  .fs-field input:focus,
+  .fs-field select:focus,
+  .fs-field textarea:focus {
+    outline: none;
+    border-color: var(--ws-accent);
+    background: var(--ws-surface);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ws-accent) 14%, transparent);
+  }
+  .fs-field-row {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 12px;
+  }
+  .fs-quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .fs-chip-btn {
+    border: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+    color: var(--ws-muted);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fs-chip-btn:hover,
+  .fs-chip-btn[aria-pressed="true"] {
+    border-color: var(--ws-accent);
+    color: var(--ws-accent);
+    background: color-mix(in oklab, var(--ws-accent) 10%, var(--ws-surface));
+  }
+  .fs-file-box {
+    border: 1.5px dashed var(--ws-border-strong);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--ws-surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fs-file-box input[type="file"] { font-size: 13px; padding: 6px; background: var(--ws-surface); }
+  .fs-file-live { font-size: 12px; font-weight: 600; color: #16a34a; display: none; }
+  .fs-error-msg { font-size: 12.5px; font-weight: 600; color: #dc2626; }
+
+  /* Directory Modal Tabs */
+  .fs-dir-tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--ws-border);
+    padding-bottom: 12px;
+  }
+  .fs-dir-tab {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--ws-surface-2);
+    color: var(--ws-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fs-dir-tab.active {
+    background: color-mix(in oklab, var(--ws-accent) 12%, var(--ws-surface));
+    border-color: color-mix(in oklab, var(--ws-accent) 30%, var(--ws-border));
+    color: var(--ws-accent);
+  }
+  .fs-dir-form {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fs-dir-form input, .fs-dir-form select {
+    flex: 1 1 140px;
+    padding: 8px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--ws-border-strong);
+    background: var(--ws-surface-2);
+    color: var(--ws-text);
+    font-size: 13px;
+  }
+  .fs-dir-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 290px;
+    overflow-y: auto;
+  }
+  .fs-dir-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--ws-border);
+    background: var(--ws-surface-2);
+    font-size: 13px;
+  }
+  .fs-dir-item strong { display: block; color: var(--ws-text); }
+  .fs-dir-item small { color: var(--ws-muted); }
+
+  /* Lightbox Stage */
+  .fs-lightbox-stage {
+    background: var(--ws-surface-2);
+    border-radius: 10px;
+    min-height: 360px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .fs-lightbox-stage img { max-width: 100%; max-height: 74vh; object-fit: contain; display: block; }
+  .fs-lightbox-stage iframe { width: 100%; height: min(74vh, 700px); border: 0; background: #fff; }
+
+  @media (max-width: 960px) {
+    .fs-viewer-layout { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 680px) {
+    .fs-field-row { grid-template-columns: 1fr; }
+    .fs-country-grid, .fs-inst-grid { grid-template-columns: 1fr; }
+    .fs-toolbar { padding: 10px; }
   }
 </style>
 
-<div class="page-heading">
-  <div>
-    <p class="eyebrow">ADMISSIONS · FEES DIRECTORY</p>
-    <h1>Institute Fee Structures<span class="accent">.</span></h1>
-    <p>Browse verified fee sheets by Country → Institute → Course. Instantly synced with the Vaani Caller App.</p>
+<div class="fs-wrap">
+  <!-- Clean Header -->
+  <div class="fs-header">
+    <div>
+      <div class="eyebrow">ADMISSIONS · FEES DIRECTORY</div>
+      <h1>Institute Fee Structures<span class="accent">.</span></h1>
+      <div class="fs-header-meta">
+        <span><span class="fs-stat-strong">{{ total_countries }}</span> {{ total_countries|pluralize:"Country,Countries" }}</span>
+        <span class="fs-stat-dot">·</span>
+        <span><span class="fs-stat-strong">{{ total_institutes }}</span> Institute{{ total_institutes|pluralize }}</span>
+        <span class="fs-stat-dot">·</span>
+        <span><span class="fs-stat-strong">{{ total_fee_count }}</span> Fee Sheet{{ total_fee_count|pluralize }}</span>
+        <span class="fs-stat-dot">·</span>
+        <span>Synced with Vaani Caller App</span>
+      </div>
+    </div>
+
+    {% if can_manage %}
+    <div class="fs-header-actions">
+      <button type="button" class="fs-btn" id="open-directory-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>Manage Directory</span>
+      </button>
+      <button type="button" class="fs-btn primary js-open-upload" data-country="{{ selected_country_id }}" data-institute="{{ selected_institute_id }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Upload Fee Sheet</span>
+      </button>
+    </div>
+    {% endif %}
   </div>
-  {% if can_manage %}
-  <div class="fee-hero-actions">
-    <button type="button" class="button" id="toggle-directory-btn" aria-expanded="false" aria-controls="fee-directory-panel">
-      🌍 Countries &amp; Institutes
-    </button>
-    <button type="button" class="button primary" id="toggle-upload-btn" aria-expanded="{% if total_fee_count == 0 %}true{% else %}false{% endif %}" aria-controls="fee-upload-panel">
-      ＋ Upload Fee Structure
-    </button>
+
+  <!-- Single Clean Search + Mode Bar -->
+  <div class="fs-toolbar">
+    <search style="flex: 1 1 320px; min-width: 0;">
+      <form method="get" action="{% url 'web:fee-structures' %}" class="fs-search-form" aria-label="Search fee structures">
+        <div class="fs-search-input-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <label for="fs-search-input" class="sr-only">Search country, institute, city, or course</label>
+          <input type="search" id="fs-search-input" name="q" value="{{ search_q }}" placeholder="Search by country, institute, city, or course (e.g. MBBS, Russia)..." autocomplete="off">
+        </div>
+        <button type="submit" class="fs-btn">Search</button>
+        {% if search_q %}
+        <a href="{% url 'web:fee-structures' %}" class="fs-btn ghost">Clear</a>
+        {% endif %}
+      </form>
+    </search>
+
+    <nav class="fs-segment" aria-label="View mode">
+      <a href="{% url 'web:fee-structures' %}" class="{% if browse_stage != 'all' and browse_stage != 'search' %}active{% endif %}">Browse by Country</a>
+      <a href="{% url 'web:fee-structures' %}?view=all" class="{% if browse_stage == 'all' %}active{% endif %}">All Sheets ({{ total_fee_count }})</a>
+    </nav>
   </div>
+
+  {% if browse_stage == 'country' %}
+    <!-- STEP 1: SELECT A COUNTRY -->
+    <div class="fs-path">
+      <nav class="fs-crumbs" aria-label="Fee structure path">
+        <span class="fs-crumb current">1. Select Country</span>
+        <span class="fs-crumb-sep">›</span>
+        <span class="fs-crumb">2. Institute</span>
+        <span class="fs-crumb-sep">›</span>
+        <span class="fs-crumb">3. Course &amp; Fee Sheet</span>
+      </nav>
+    </div>
+
+    {% if countries %}
+    <div class="fs-country-grid" aria-label="Countries">
+      {% for c in countries %}
+      <a href="{% url 'web:fee-structures' %}?country={{ c.pk }}" class="fs-country-card">
+        <div class="fs-country-top">
+          <span class="fs-code-badge">{{ c.code|default:c.name|slice:":2"|upper }}</span>
+          <svg class="fs-card-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+        <div>
+          <div class="fs-country-name">{{ c.name }}</div>
+          <div class="fs-country-counts">{{ c.institute_count }} institute{{ c.institute_count|pluralize }} · {{ c.fee_count }} fee sheet{{ c.fee_count|pluralize }}</div>
+        </div>
+        {% if c.preview_institutes %}
+        <div class="fs-country-preview">
+          {% for inst in c.preview_institutes %}{{ inst.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if c.extra_institute_count %} + {{ c.extra_institute_count }} more{% endif %}
+        </div>
+        {% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <section class="fs-empty">
+      <div class="fs-empty-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/></svg>
+      </div>
+      <h2>No fee structures added yet</h2>
+      <p>Organize university &amp; college fee charts once so every caller can look them up in seconds on desktop or the Vaani App.</p>
+      <div class="fs-empty-steps">
+        <strong>Country</strong> <span>→</span> <strong>Institute</strong> <span>→</span> <strong>Course</strong> <span>→</span> <strong>JPEG / PDF</strong>
+      </div>
+      {% if can_manage %}
+      <button type="button" class="fs-btn primary js-open-upload" data-country="" data-institute="">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Upload First Fee Sheet</span>
+      </button>
+      {% endif %}
+    </section>
+    {% endif %}
+
+  {% elif browse_stage == 'institute' and selected_country %}
+    <!-- STEP 2: SELECT AN INSTITUTE INSIDE SELECTED COUNTRY -->
+    <div class="fs-path">
+      <nav class="fs-crumbs" aria-label="Fee structure path">
+        <a href="{% url 'web:fee-structures' %}" class="fs-crumb">Countries</a>
+        <span class="fs-crumb-sep">›</span>
+        <span class="fs-crumb current">{{ selected_country.name }}</span>
+        <span class="fs-crumb-sep">›</span>
+        <span class="fs-crumb">Course &amp; Fee Sheet</span>
+      </nav>
+      <span class="fs-step-hint">Step 2 of 3 · Choose an institute or click a course directly</span>
+    </div>
+
+    <div class="fs-section-bar">
+      <div>
+        <h2 class="fs-section-title">{{ selected_country.name }}</h2>
+        <div class="fs-section-sub">{{ filtered_institutes|length }} institute{{ filtered_institutes|length|pluralize }} available</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'web:fee-structures' %}" class="fs-btn sm">← All Countries</a>
+        {% if can_manage %}
+        <button type="button" class="fs-btn primary sm js-open-upload" data-country="{{ selected_country.pk }}" data-institute="">
+          + Add Sheet to {{ selected_country.name }}
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if filtered_institutes %}
+    <div class="fs-inst-grid" aria-label="Institutes in {{ selected_country.name }}">
+      {% for inst in filtered_institutes %}
+      <article class="fs-inst-card">
+        <a href="{% url 'web:fee-structures' %}?country={{ selected_country.pk }}&amp;institute={{ inst.pk }}" class="fs-inst-head">
+          <div>
+            <div class="fs-inst-name">{{ inst.name }}</div>
+            <div class="fs-inst-city">
+              {% if inst.city %}{{ inst.city }} · {% endif %}{{ inst.fee_count }} course sheet{{ inst.fee_count|pluralize }}
+            </div>
+          </div>
+          <svg class="fs-card-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
+
+        {% if inst.course_items %}
+        <div class="fs-course-pills">
+          {% for item in inst.course_items %}
+          <a href="{% url 'web:fee-structures' %}?country={{ selected_country.pk }}&amp;institute={{ inst.pk }}&amp;fee={{ item.pk }}" class="fs-course-pill">
+            <span>{{ item.course_name }}{% if item.academic_year %} ({{ item.academic_year }}){% endif %}</span>
+            <span class="fs-kind-tag {% if item.file_type == 'pdf' %}pdf{% else %}img{% endif %}">
+              {% if item.file_type == 'pdf' %}PDF{% else %}IMG{% endif %}
+            </span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="fs-inst-city">No fee sheet uploaded for this institute yet.</div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <section class="fs-empty">
+      <h2>No institutes in {{ selected_country.name }} yet</h2>
+      <p>Upload a fee sheet to add the first institute under {{ selected_country.name }}.</p>
+      {% if can_manage %}
+      <button type="button" class="fs-btn primary js-open-upload" data-country="{{ selected_country.pk }}" data-institute="">+ Upload Fee Sheet</button>
+      {% endif %}
+    </section>
+    {% endif %}
+
+  {% elif browse_stage == 'course' and selected_country and selected_institute %}
+    <!-- STEP 3: SELECT COURSE & VIEW FEE SHEET IMMEDIATELY ON PAGE -->
+    <div class="fs-path">
+      <nav class="fs-crumbs" aria-label="Fee structure path">
+        <a href="{% url 'web:fee-structures' %}" class="fs-crumb">Countries</a>
+        <span class="fs-crumb-sep">›</span>
+        <a href="{% url 'web:fee-structures' %}?country={{ selected_country.pk }}" class="fs-crumb">{{ selected_country.name }}</a>
+        <span class="fs-crumb-sep">›</span>
+        <span class="fs-crumb current">{{ selected_institute.name }}</span>
+      </nav>
+      <span class="fs-step-hint">Step 3 of 3 · Select a course to view its fee sheet</span>
+    </div>
+
+    <div class="fs-section-bar">
+      <div>
+        <h2 class="fs-section-title">{{ selected_institute.name }}</h2>
+        <div class="fs-section-sub">
+          {{ selected_country.name }}{% if selected_institute.city %} · {{ selected_institute.city }}{% endif %} · {{ institute_courses|length }} course{{ institute_courses|length|pluralize }}
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'web:fee-structures' %}?country={{ selected_country.pk }}" class="fs-btn sm">← Back to {{ selected_country.name }}</a>
+        {% if can_manage %}
+        <button type="button" class="fs-btn primary sm js-open-upload" data-country="{{ selected_country.pk }}" data-institute="{{ selected_institute.pk }}">
+          + Add Course Sheet
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if institute_courses %}
+    <!-- Course Selector Tabs -->
+    <nav class="fs-course-tabs" aria-label="Available courses">
+      {% for item in institute_courses %}
+      <a href="{% url 'web:fee-structures' %}?country={{ selected_country.pk }}&amp;institute={{ selected_institute.pk }}&amp;fee={{ item.pk }}"
+         class="fs-course-tab {% if active_fee and active_fee.pk == item.pk %}active{% endif %}">
+        <span>{{ item.course_name }}{% if item.academic_year %} · {{ item.academic_year }}{% endif %}</span>
+        <span class="fs-kind-tag {% if item.file_type == 'pdf' %}pdf{% else %}img{% endif %}">
+          {% if item.file_type == 'pdf' %}PDF{% else %}IMG{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </nav>
+
+    {% if active_fee %}
+    <!-- Direct Live Document Viewer + Info Panel -->
+    <div class="fs-viewer-layout">
+      <section class="fs-viewer-canvas" aria-label="Fee structure document preview">
+        <div class="fs-canvas-bar">
+          <span class="fs-canvas-filename">{{ active_fee.original_filename }}</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            {% if active_fee.file_type == 'image' %}
+            <button type="button" class="fs-btn sm js-open-preview"
+              data-url="{% url 'web:fee-structure-file' active_fee.pk %}"
+              data-download-url="{% url 'web:fee-structure-file' active_fee.pk %}?download=1"
+              data-file-type="image"
+              data-title="{{ selected_institute.name }} — {{ active_fee.course_name }}"
+              data-subtitle="{{ selected_country.name }}{% if active_fee.academic_year %} · {{ active_fee.academic_year }}{% endif %}">
+              Full Screen
+            </button>
+            {% else %}
+            <a href="{% url 'web:fee-structure-file' active_fee.pk %}" target="_blank" rel="noopener" class="fs-btn sm">Open PDF Tab ↗</a>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="fs-canvas-stage">
+          {% if active_fee.file_type == 'image' %}
+          <button type="button" class="fs-canvas-img-btn js-open-preview"
+            data-url="{% url 'web:fee-structure-file' active_fee.pk %}"
+            data-download-url="{% url 'web:fee-structure-file' active_fee.pk %}?download=1"
+            data-file-type="image"
+            data-title="{{ selected_institute.name }} — {{ active_fee.course_name }}"
+            data-subtitle="{{ selected_country.name }}{% if active_fee.academic_year %} · {{ active_fee.academic_year }}{% endif %}"
+            aria-label="Zoom {{ selected_institute.name }} {{ active_fee.course_name }} fee structure">
+            <img src="{% url 'web:fee-structure-file' active_fee.pk %}" alt="{{ selected_institute.name }} {{ active_fee.course_name }} fee structure">
+          </button>
+          {% else %}
+          <iframe src="{% url 'web:fee-structure-file' active_fee.pk %}" title="{{ selected_institute.name }} {{ active_fee.course_name }} fee structure PDF"></iframe>
+          {% endif %}
+        </div>
+      </section>
+
+      <aside class="fs-info-card" aria-label="Fee sheet details">
+        <div class="fs-info-head">
+          <h3>{{ active_fee.course_name }}</h3>
+          <p>{% if active_fee.title %}{{ active_fee.title }}{% else %}{{ selected_institute.name }}{% endif %}</p>
+        </div>
+
+        <dl class="fs-dl">
+          <dt>Country</dt>
+          <dd>{{ selected_country.name }}</dd>
+          <dt>Institute</dt>
+          <dd>{{ selected_institute.name }}</dd>
+          {% if selected_institute.city %}
+          <dt>City</dt>
+          <dd>{{ selected_institute.city }}</dd>
+          {% endif %}
+          {% if active_fee.academic_year %}
+          <dt>Academic Year</dt>
+          <dd>{{ active_fee.academic_year }}</dd>
+          {% endif %}
+          <dt>Format</dt>
+          <dd>{% if active_fee.file_type == 'pdf' %}PDF Document{% else %}Image ({{ active_fee.mime_type|cut:"image/"|upper }}){% endif %}</dd>
+          <dt>File Size</dt>
+          <dd>{{ active_fee.file_size|filesizeformat }}</dd>
+          <dt>Updated</dt>
+          <dd>{{ active_fee.updated_at|date:"d M Y" }}</dd>
+        </dl>
+
+        {% if active_fee.notes %}
+        <div class="fs-notes-box">
+          <span class="fs-notes-label">Notes for Callers</span>
+          {{ active_fee.notes|linebreaksbr }}
+        </div>
+        {% endif %}
+
+        <div class="fs-info-actions">
+          <a href="{% url 'web:fee-structure-file' active_fee.pk %}?download=1" class="fs-btn primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download Fee Sheet</span>
+          </a>
+          <a href="{% url 'web:fee-structure-file' active_fee.pk %}" target="_blank" rel="noopener" class="fs-btn">
+            Open in New Tab ↗
+          </a>
+
+          {% if can_manage %}
+          <div class="fs-admin-row">
+            <button type="button" class="fs-btn sm js-open-edit"
+              data-action="{% url 'web:fee-structure-edit' active_fee.pk %}"
+              data-institute="{{ selected_institute.name }} ({{ selected_country.name }})"
+              data-course="{{ active_fee.course_name }}"
+              data-year="{{ active_fee.academic_year }}"
+              data-title="{{ active_fee.title }}"
+              data-notes="{{ active_fee.notes }}"
+              data-filename="{{ active_fee.original_filename }}">
+              Edit / Replace
+            </button>
+            <form method="post" action="{% url 'web:fee-structure-delete' active_fee.pk %}" class="js-confirm-delete" data-confirm-msg="Delete fee structure for {{ selected_institute.name }} — {{ active_fee.course_name }}?">
+              {% csrf_token %}
+              <input type="hidden" name="filter_country" value="{{ selected_country.pk }}">
+              <input type="hidden" name="filter_institute" value="{{ selected_institute.pk }}">
+              <button type="submit" class="fs-btn sm danger" style="width:100%;">Delete</button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+      </aside>
+    </div>
+    {% endif %}
+    {% else %}
+    <section class="fs-empty">
+      <h2>No fee sheets uploaded for {{ selected_institute.name }}</h2>
+      <p>Upload a JPEG image or PDF fee chart for any course under this institute.</p>
+      {% if can_manage %}
+      <button type="button" class="fs-btn primary js-open-upload" data-country="{{ selected_country.pk }}" data-institute="{{ selected_institute.pk }}">+ Upload Fee Sheet</button>
+      {% endif %}
+    </section>
+    {% endif %}
+
+  {% else %}
+    <!-- SEARCH RESULTS OR ALL SHEETS TABLE VIEW -->
+    <div class="fs-section-bar">
+      <div>
+        <h2 class="fs-section-title">
+          {% if search_q %}Search results for &ldquo;{{ search_q }}&rdquo;{% elif selected_course %}{{ selected_course }} Fee Structures{% else %}All Fee Sheets{% endif %}
+        </h2>
+        <div class="fs-section-sub">{{ fee_items|length }} fee sheet{{ fee_items|length|pluralize }} found</div>
+      </div>
+      <a href="{% url 'web:fee-structures' %}" class="fs-btn sm">← Browse by Country</a>
+    </div>
+
+    {% if fee_items %}
+    <section class="fs-table-card" aria-label="Fee sheets list">
+      <div class="fs-table-wrap">
+        <table class="fs-table">
+          <thead>
+            <tr>
+              <th>Country</th>
+              <th>Institute</th>
+              <th>Course</th>
+              <th>Format</th>
+              <th>Updated</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for fee in fee_items %}
+            <tr>
+              <td><strong>{{ fee.institute.country.name }}</strong></td>
+              <td>
+                <a href="{% url 'web:fee-structures' %}?country={{ fee.institute.country_id }}&amp;institute={{ fee.institute_id }}&amp;fee={{ fee.pk }}" style="font-weight:600; color:var(--ws-text);">
+                  {{ fee.institute.name }}
+                </a>
+                {% if fee.institute.city %}<div style="font-size:12px; color:var(--ws-muted);">{{ fee.institute.city }}</div>{% endif %}
+              </td>
+              <td>
+                <span style="font-weight:600;">{{ fee.course_name }}</span>
+                {% if fee.academic_year %}<span style="font-size:12px; color:var(--ws-muted);"> · {{ fee.academic_year }}</span>{% endif %}
+                {% if fee.notes %}<div style="font-size:12px; color:var(--ws-muted); max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ fee.notes }}</div>{% endif %}
+              </td>
+              <td>
+                <span class="fs-kind-tag {% if fee.file_type == 'pdf' %}pdf{% else %}img{% endif %}">
+                  {% if fee.file_type == 'pdf' %}PDF{% else %}IMAGE{% endif %}
+                </span>
+                <span style="font-size:12px; color:var(--ws-muted); margin-left:6px;">{{ fee.file_size|filesizeformat }}</span>
+              </td>
+              <td style="white-space:nowrap; color:var(--ws-muted);">{{ fee.updated_at|date:"d M Y" }}</td>
+              <td>
+                <div class="fs-row-actions">
+                  <a href="{% url 'web:fee-structures' %}?country={{ fee.institute.country_id }}&amp;institute={{ fee.institute_id }}&amp;fee={{ fee.pk }}" class="fs-btn sm primary">View</a>
+                  <a href="{% url 'web:fee-structure-file' fee.pk %}?download=1" class="fs-btn sm">Download</a>
+                  {% if can_manage %}
+                  <button type="button" class="fs-btn sm js-open-edit"
+                    data-action="{% url 'web:fee-structure-edit' fee.pk %}"
+                    data-institute="{{ fee.institute.name }} ({{ fee.institute.country.name }})"
+                    data-course="{{ fee.course_name }}"
+                    data-year="{{ fee.academic_year }}"
+                    data-title="{{ fee.title }}"
+                    data-notes="{{ fee.notes }}"
+                    data-filename="{{ fee.original_filename }}">Edit</button>
+                  <form method="post" action="{% url 'web:fee-structure-delete' fee.pk %}" class="js-confirm-delete" data-confirm-msg="Delete fee structure for {{ fee.institute.name }} — {{ fee.course_name }}?">
+                    {% csrf_token %}
+                    <input type="hidden" name="filter_q" value="{{ search_q }}">
+                    <button type="submit" class="fs-btn sm danger">Delete</button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% else %}
+    <section class="fs-empty">
+      <h2>No matching fee sheets</h2>
+      <p>Try a different country, institute, city, or course name, or browse all countries.</p>
+      <a href="{% url 'web:fee-structures' %}" class="fs-btn primary">Browse All Countries</a>
+    </section>
+    {% endif %}
   {% endif %}
 </div>
 
-<!-- KPI Summary Strip -->
-<section class="metrics" aria-label="Fee structure summary">
-  <div class="metric">
-    <div class="metric-top"><span>Countries</span><span class="metric-icon violet">🌍</span></div>
-    <strong>{{ total_countries }}</strong>
-    <div class="metric-bottom">Active study destinations</div>
-  </div>
-  <div class="metric">
-    <div class="metric-top"><span>Institutes</span><span class="metric-icon blue">🏛</span></div>
-    <strong>{{ total_institutes }}</strong>
-    <div class="metric-bottom">Universities &amp; colleges</div>
-  </div>
-  <div class="metric">
-    <div class="metric-top"><span>Fee Sheets</span><span class="metric-icon mint">📄</span></div>
-    <strong>{{ total_fee_count }}</strong>
-    <div class="metric-bottom">Available in CRM &amp; App</div>
-  </div>
-  <div class="metric">
-    <div class="metric-top"><span>Formats</span><span class="metric-icon amber">🖼</span></div>
-    <strong>{{ total_image_count }} / {{ total_pdf_count }}</strong>
-    <div class="metric-bottom">Images · PDFs uploaded</div>
-  </div>
-</section>
-
-{% if can_manage %}
-<!-- Admin Upload Fee Structure Panel -->
-<section id="fee-upload-panel" class="panel fee-upload-panel" {% if total_fee_count > 0 %}hidden{% endif %}>
-  <div class="panel-heading">
-    <div>
-      <h2 id="upload-form-heading">Upload New Fee Structure</h2>
-      <p>Follow Country → Institute → Course and upload a verified JPEG/PNG/WebP image or PDF (max 15 MB).</p>
-    </div>
-    <button type="button" class="notice-close-btn" id="close-upload-btn" aria-label="Close upload panel">✕</button>
-  </div>
-
-  <form method="post" action="{% url 'web:fee-structure-upload' %}" enctype="multipart/form-data" class="form-panel" id="fee-upload-form" aria-labelledby="upload-form-heading">
-    {% csrf_token %}
-    <div class="form-grid">
-      <!-- Step 1: Country -->
-      <fieldset class="fee-step-fieldset">
-        <legend>Step 1 · Country</legend>
-        <div class="field">
-          <label for="upload-country-select">Select Country <span aria-hidden="true">*</span></label>
-          <select id="upload-country-select" name="country_id">
-            <option value="">-- Choose country --</option>
-            {% for c in countries %}
-            <option value="{{ c.pk }}" {% if selected_country_id == c.pk|stringformat:"s" %}selected{% endif %}>
-              {{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-        <button type="button" class="fee-inline-toggle" id="toggle-new-country" aria-expanded="false" aria-controls="new-country-box">
-          ＋ Country not listed? Add new country inline
-        </button>
-        <div class="fee-inline-box" id="new-country-box" hidden>
-          <div class="field">
-            <label for="new-country-name">New Country Name</label>
-            <input type="text" id="new-country-name" name="new_country_name" maxlength="120" placeholder="e.g. Russia, Georgia, India">
-          </div>
-          <div class="field">
-            <label for="new-country-code">Short Code (optional)</label>
-            <input type="text" id="new-country-code" name="new_country_code" maxlength="12" placeholder="e.g. RU, GE, IN" autocapitalize="characters">
-          </div>
-        </div>
-      </fieldset>
-
-      <!-- Step 2: Institute -->
-      <fieldset class="fee-step-fieldset">
-        <legend>Step 2 · Institute</legend>
-        <div class="field">
-          <label for="upload-institute-select">Select Institute <span aria-hidden="true">*</span></label>
-          <select id="upload-institute-select" name="institute_id">
-            <option value="">-- Select country first --</option>
-          </select>
-        </div>
-        <button type="button" class="fee-inline-toggle" id="toggle-new-institute" aria-expanded="false" aria-controls="new-institute-box">
-          ＋ Institute not listed? Add new institute inline
-        </button>
-        <div class="fee-inline-box" id="new-institute-box" hidden>
-          <div class="field">
-            <label for="new-institute-name">New Institute Name</label>
-            <input type="text" id="new-institute-name" name="new_institute_name" maxlength="200" placeholder="e.g. Kazan Federal University">
-          </div>
-          <div class="field">
-            <label for="new-institute-city">City / State (optional)</label>
-            <input type="text" id="new-institute-city" name="new_institute_city" maxlength="120" placeholder="e.g. Kazan">
-          </div>
-        </div>
-      </fieldset>
-
-      <!-- Step 3: Course & Metadata -->
-      <fieldset class="fee-step-fieldset span-two">
-        <legend>Step 3 · Course &amp; Fee Sheet File</legend>
-        <div class="field" style="margin-bottom: 14px;">
-          <label for="upload-course-input">Course Name <span aria-hidden="true">*</span></label>
-          <div class="fee-course-chips" role="group" aria-label="Quick course presets">
-            {% for preset in common_courses %}
-            <button type="button" class="fee-course-chip" data-course="{{ preset }}" aria-pressed="false">{{ preset }}</button>
-            {% endfor %}
-          </div>
-          <input type="hidden" name="course_preset" id="upload-course-preset" value="__CUSTOM__">
-          <input type="text" id="upload-course-input" name="course_name" required maxlength="160" placeholder="Click a preset above or type any course (e.g. MBBS, BDS, MBA, B.Sc Nursing)">
-        </div>
-
-        <div class="form-grid" style="gap: 14px;">
-          <div class="field">
-            <label for="upload-academic-year">Academic Year / Intake (optional)</label>
-            <input type="text" id="upload-academic-year" name="academic_year" maxlength="40" placeholder="e.g. 2026-27">
-          </div>
-          <div class="field">
-            <label for="upload-title">Sheet Label (optional)</label>
-            <input type="text" id="upload-title" name="title" maxlength="200" placeholder="e.g. Tuition + Hostel Breakdown">
-          </div>
-          <div class="field span-two">
-            <label for="upload-notes">Caller Guidance Notes (optional)</label>
-            <textarea id="upload-notes" name="notes" rows="2" maxlength="2000" placeholder="Key highlights callers should mention (hostel fee, scholarship, one-time charges, installments)..."></textarea>
-          </div>
-          <div class="field span-two">
-            <label for="upload-fee-file">Fee Structure Document (JPEG / PNG / WebP / PDF) <span aria-hidden="true">*</span></label>
-            <div class="fee-file-drop">
-              <input type="file" id="upload-fee-file" name="fee_file" required accept=".jpg,.jpeg,.png,.webp,.pdf">
-              <small class="muted">Accepted: JPEG (.jpg/.jpeg), PNG, WebP, or PDF (.pdf). Verified by file signature · Max 15 MB.</small>
-              <span class="fee-file-meta-live" id="upload-file-live" role="status"></span>
-            </div>
-          </div>
-        </div>
-      </fieldset>
-    </div>
-
-    <div class="fee-form-error" id="upload-form-error" role="alert" hidden></div>
-
-    <div class="form-actions">
-      <button type="button" class="button" id="cancel-upload-btn">Cancel</button>
-      <button type="submit" class="button primary" id="submit-upload-btn">Upload Fee Structure</button>
-    </div>
-  </form>
-</section>
-
-<!-- Admin Directory Manager (Countries & Institutes) -->
-<section id="fee-directory-panel" class="panel spaced" style="margin-bottom: 22px;" hidden>
-  <div class="panel-heading">
-    <div>
-      <h2>Manage Countries &amp; Institutes</h2>
-      <p>Organize destinations and institutions. Deleting a country or institute removes its attached fee sheets.</p>
-    </div>
-    <button type="button" class="notice-close-btn" id="close-directory-btn" aria-label="Close directory panel">✕</button>
-  </div>
-  <div class="fee-directory-grid">
-    <div>
-      <h3 style="font-size: 13.5px;">Countries ({{ total_countries }})</h3>
-      <form method="post" action="{% url 'web:fee-country-create' %}" class="fee-dir-add-form" aria-label="Add country">
-        {% csrf_token %}
-        <input type="text" name="name" required maxlength="120" placeholder="Country name (e.g. Russia)">
-        <input type="text" name="code" maxlength="12" placeholder="Code (RU)" style="max-width: 96px;" autocapitalize="characters">
-        <button type="submit" class="button primary">Add</button>
-      </form>
-      <div class="fee-dir-list">
-        {% for c in countries %}
-        <div class="fee-dir-row">
-          <div>
-            <strong>{{ c.name }}{% if c.code %} <span class="badge slate">{{ c.code }}</span>{% endif %}</strong>
-            <small>{{ c.institute_count }} institute{{ c.institute_count|pluralize }} · {{ c.fee_count }} fee sheet{{ c.fee_count|pluralize }}</small>
-          </div>
-          <form method="post" action="{% url 'web:fee-country-delete' c.pk %}" class="js-confirm-delete" data-confirm-msg="Delete country '{{ c.name }}' and all {{ c.fee_count }} linked fee sheet(s)?">
-            {% csrf_token %}
-            <button type="submit" class="button danger-outline" style="padding: 5px 10px; font-size: 11px;">Delete</button>
-          </form>
-        </div>
-        {% empty %}
-        <p class="muted" style="padding: 12px 0;">No countries added yet.</p>
-        {% endfor %}
-      </div>
-    </div>
-
-    <div>
-      <h3 style="font-size: 13.5px;">Institutes ({{ total_institutes }})</h3>
-      <form method="post" action="{% url 'web:fee-institute-create' %}" class="fee-dir-add-form" aria-label="Add institute">
-        {% csrf_token %}
-        <select name="country_id" required>
-          <option value="">Select country</option>
-          {% for c in countries %}
-          <option value="{{ c.pk }}">{{ c.name }}</option>
-          {% endfor %}
-        </select>
-        <input type="text" name="name" required maxlength="200" placeholder="Institute name">
-        <input type="text" name="city" maxlength="120" placeholder="City (optional)">
-        <button type="submit" class="button primary">Add</button>
-      </form>
-      <div class="fee-dir-list">
-        {% for inst in all_institutes %}
-        <div class="fee-dir-row">
-          <div>
-            <strong>{{ inst.name }}</strong>
-            <small>{{ inst.country.name }}{% if inst.city %} · {{ inst.city }}{% endif %} · {{ inst.fee_count }} fee sheet{{ inst.fee_count|pluralize }}</small>
-          </div>
-          <form method="post" action="{% url 'web:fee-institute-delete' inst.pk %}" class="js-confirm-delete" data-confirm-msg="Delete institute '{{ inst.name }}' and its {{ inst.fee_count }} fee sheet(s)?">
-            {% csrf_token %}
-            <button type="submit" class="button danger-outline" style="padding: 5px 10px; font-size: 11px;">Delete</button>
-          </form>
-        </div>
-        {% empty %}
-        <p class="muted" style="padding: 12px 0;">No institutes added yet.</p>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-</section>
-{% endif %}
-
-<!-- Quick Country Pills -->
-{% if countries %}
-<nav class="fee-country-bar" aria-label="Filter by country">
-  <a href="{% url 'web:fee-structures' %}" class="fee-country-pill {% if not selected_country_id %}active{% endif %}">
-    <span>All Countries</span>
-    <span class="fee-pill-count">{{ total_fee_count }}</span>
-  </a>
-  {% for c in countries %}
-  <a href="{% url 'web:fee-structures' %}?country={{ c.pk }}" class="fee-country-pill {% if selected_country_id == c.pk|stringformat:'s' %}active{% endif %}">
-    <span>{{ c.name }}</span>
-    <span class="fee-pill-count">{{ c.fee_count }}</span>
-  </a>
-  {% endfor %}
-</nav>
-{% endif %}
-
-<!-- Cascading Country -> Institute -> Course Filter Panel -->
-<section class="panel" aria-label="Filter fee structures">
-  <div class="fee-flow-strip">
-    <span class="fee-flow-step"><span class="step-num">1</span> Country</span>
-    <span class="fee-flow-arrow" aria-hidden="true">→</span>
-    <span class="fee-flow-step"><span class="step-num">2</span> Institute</span>
-    <span class="fee-flow-arrow" aria-hidden="true">→</span>
-    <span class="fee-flow-step"><span class="step-num">3</span> Course</span>
-    <span class="fee-flow-arrow" aria-hidden="true">→</span>
-    <span class="fee-flow-step"><span class="step-num">4</span> View JPEG / PDF</span>
-  </div>
-
-  <search>
-    <form method="get" action="{% url 'web:fee-structures' %}" class="fee-filter-form" id="fee-filter-form" aria-label="Search and filter institute fee structures">
-      <div class="field">
-        <label for="filter-country">1. Country</label>
-        <select id="filter-country" name="country">
-          <option value="">All Countries</option>
-          {% for c in countries %}
-          <option value="{{ c.pk }}" {% if selected_country_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="filter-institute">2. Institute</label>
-        <select id="filter-institute" name="institute">
-          <option value="">All Institutes</option>
-          {% for inst in filtered_institutes %}
-          <option value="{{ inst.pk }}" {% if selected_institute_id == inst.pk|stringformat:"s" %}selected{% endif %}>
-            {{ inst.name }}{% if not selected_country_id %} ({{ inst.country.name }}){% endif %}
-          </option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="filter-course">3. Course</label>
-        <select id="filter-course" name="course">
-          <option value="">All Courses</option>
-          {% for cname in available_courses %}
-          <option value="{{ cname }}" {% if selected_course|lower == cname|lower %}selected{% endif %}>{{ cname }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="filter-search">Quick Search</label>
-        <input type="search" id="filter-search" name="q" value="{{ search_q }}" placeholder="Search institute, city, course, notes..." autocomplete="off">
-      </div>
-
-      <div class="fee-filter-actions">
-        <button type="submit" class="button primary">Filter</button>
-        {% if selected_country_id or selected_institute_id or selected_course or search_q %}
-        <a href="{% url 'web:fee-structures' %}" class="button">Reset</a>
-        {% endif %}
-      </div>
-    </form>
-  </search>
-</section>
-
-<!-- Results Grid -->
-{% if fee_items %}
-<div class="fee-grid" aria-label="Fee structure documents">
-  {% for fee in fee_items %}
-  <article class="fee-card">
-    <button
-      type="button"
-      class="fee-card-media js-open-preview"
-      data-url="{% url 'web:fee-structure-file' fee.pk %}"
-      data-download-url="{% url 'web:fee-structure-file' fee.pk %}?download=1"
-      data-file-type="{{ fee.file_type }}"
-      data-title="{{ fee.institute.name }} — {{ fee.course_name }}"
-      data-subtitle="{{ fee.institute.country.name }}{% if fee.institute.city %} · {{ fee.institute.city }}{% endif %}{% if fee.academic_year %} · {{ fee.academic_year }}{% endif %}"
-      data-notes="{{ fee.notes|default:'' }}"
-      data-filename="{{ fee.original_filename }}"
-      aria-label="Preview {{ fee.institute.name }} {{ fee.course_name }} fee structure"
-    >
-      {% if fee.file_type == 'image' %}
-      <img src="{% url 'web:fee-structure-file' fee.pk %}" alt="{{ fee.institute.name }} {{ fee.course_name }} fee structure" loading="lazy">
-      <span class="fee-media-badge img">IMAGE</span>
-      <span class="fee-media-hint">🔍 Click to zoom</span>
-      {% else %}
-      <div class="fee-pdf-cover">
-        <div class="fee-pdf-icon">PDF</div>
-        <span class="fee-pdf-name">{{ fee.original_filename }}</span>
-        <small class="muted">{{ fee.file_size|filesizeformat }} · Click to preview PDF</small>
-      </div>
-      <span class="fee-media-badge pdf">PDF</span>
-      {% endif %}
-    </button>
-
-    <div class="fee-card-body">
-      <div class="fee-card-tags">
-        <span class="badge violet">{{ fee.institute.country.name }}</span>
-        <span class="badge mint">{{ fee.course_name }}</span>
-        {% if fee.academic_year %}<span class="badge blue">{{ fee.academic_year }}</span>{% endif %}
-      </div>
-      <h3 class="fee-card-title">{{ fee.institute.name }}</h3>
-      <div class="fee-card-sub">
-        {% if fee.institute.city %}{{ fee.institute.city }} · {% endif %}
-        {% if fee.title %}{{ fee.title }}{% else %}{{ fee.original_filename }}{% endif %}
-      </div>
-      {% if fee.notes %}
-      <div class="fee-card-notes">{{ fee.notes|truncatechars:180 }}</div>
-      {% endif %}
-      <div class="fee-card-meta">
-        <span>{{ fee.file_size|filesizeformat }}</span>
-        <span>Updated {{ fee.updated_at|date:"d M Y" }}</span>
-      </div>
-    </div>
-
-    <div class="fee-card-actions">
-      <button
-        type="button"
-        class="button primary js-open-preview"
-        data-url="{% url 'web:fee-structure-file' fee.pk %}"
-        data-download-url="{% url 'web:fee-structure-file' fee.pk %}?download=1"
-        data-file-type="{{ fee.file_type }}"
-        data-title="{{ fee.institute.name }} — {{ fee.course_name }}"
-        data-subtitle="{{ fee.institute.country.name }}{% if fee.institute.city %} · {{ fee.institute.city }}{% endif %}{% if fee.academic_year %} · {{ fee.academic_year }}{% endif %}"
-        data-notes="{{ fee.notes|default:'' }}"
-        data-filename="{{ fee.original_filename }}"
-      >
-        👁 Preview
-      </button>
-      <a href="{% url 'web:fee-structure-file' fee.pk %}?download=1" class="button">⬇ Download</a>
-      {% if can_manage %}
-      <button
-        type="button"
-        class="button icon-only js-open-edit"
-        title="Edit or replace file"
-        aria-label="Edit {{ fee.institute.name }} {{ fee.course_name }}"
-        data-action="{% url 'web:fee-structure-edit' fee.pk %}"
-        data-institute="{{ fee.institute.name }} ({{ fee.institute.country.name }})"
-        data-course="{{ fee.course_name }}"
-        data-year="{{ fee.academic_year }}"
-        data-title="{{ fee.title }}"
-        data-notes="{{ fee.notes }}"
-        data-filename="{{ fee.original_filename }}"
-      >✏</button>
-      <form method="post" action="{% url 'web:fee-structure-delete' fee.pk %}" class="js-confirm-delete" data-confirm-msg="Remove fee structure for {{ fee.institute.name }} — {{ fee.course_name }}?">
-        {% csrf_token %}
-        <input type="hidden" name="filter_country" value="{{ selected_country_id }}">
-        <input type="hidden" name="filter_institute" value="{{ selected_institute_id }}">
-        <input type="hidden" name="filter_course" value="{{ selected_course }}">
-        <input type="hidden" name="filter_q" value="{{ search_q }}">
-        <button type="submit" class="button danger-outline icon-only" title="Delete fee structure" aria-label="Delete {{ fee.institute.name }} {{ fee.course_name }}">🗑</button>
-      </form>
-      {% endif %}
-    </div>
-  </article>
-  {% endfor %}
-</div>
-{% else %}
-<section class="panel spaced">
-  <div class="empty">
-    <span class="empty-icon">🏛</span>
-    <strong>No fee structures found</strong>
-    {% if selected_country_id or selected_institute_id or selected_course or search_q %}
-    <p>Try clearing one of your filters or <a href="{% url 'web:fee-structures' %}">view all fee structures</a>.</p>
-    {% elif can_manage %}
-    <p>Upload your first institute fee structure (JPEG or PDF) above so callers can access it immediately in the CRM and Vaani App.</p>
-    {% else %}
-    <p>Admin hasn't uploaded any fee structures yet. Check back soon.</p>
-    {% endif %}
-  </div>
-</section>
-{% endif %}
-
-<!-- Native Light-Dismiss Preview Dialog -->
-<dialog id="fee-preview-dialog" class="fee-dialog" closedby="any" aria-labelledby="preview-dialog-title">
-  <div class="fee-dialog-shell">
-    <div class="fee-dialog-head">
+<!-- Lightbox Dialog for Full-Screen Image Preview -->
+<dialog id="fee-preview-dialog" class="fs-dialog wide" closedby="any" aria-labelledby="preview-dialog-title">
+  <div class="fs-dialog-inner">
+    <div class="fs-dialog-head">
       <div>
         <h2 id="preview-dialog-title">Fee Structure</h2>
         <p id="preview-dialog-sub"></p>
       </div>
-      <button type="button" class="notice-close-btn" id="close-preview-dialog" aria-label="Close preview">✕</button>
+      <button type="button" class="fs-dialog-close" id="close-preview-dialog" aria-label="Close preview">✕</button>
     </div>
-    <div class="fee-dialog-body">
-      <div class="fee-preview-stage" id="preview-stage"></div>
-      <div class="fee-card-notes" id="preview-notes" style="margin-top: 12px;" hidden></div>
+    <div class="fs-dialog-body">
+      <div class="fs-lightbox-stage" id="preview-stage"></div>
     </div>
-    <div class="fee-dialog-foot">
-      <a href="#" id="preview-open-tab" target="_blank" rel="noopener" class="button">↗ Open in New Tab</a>
-      <a href="#" id="preview-download-btn" class="button primary">⬇ Download File</a>
-      <button type="button" class="button" id="close-preview-dialog-foot">Close</button>
+    <div class="fs-dialog-foot">
+      <a href="#" id="preview-open-tab" target="_blank" rel="noopener" class="fs-btn sm">Open in New Tab ↗</a>
+      <a href="#" id="preview-download-btn" class="fs-btn sm primary">Download File</a>
+      <button type="button" class="fs-btn sm" id="close-preview-dialog-foot">Close</button>
     </div>
   </div>
 </dialog>
 
 {% if can_manage %}
-<!-- Native Light-Dismiss Edit / Replace Dialog -->
-<dialog id="fee-edit-dialog" class="fee-dialog compact" closedby="any" aria-labelledby="edit-dialog-title">
-  <div class="fee-dialog-shell">
-    <div class="fee-dialog-head">
+<!-- Focused Admin Upload Fee Sheet Modal -->
+<dialog id="fee-upload-dialog" class="fs-dialog" closedby="any" aria-labelledby="upload-dialog-title">
+  <div class="fs-dialog-inner">
+    <div class="fs-dialog-head">
       <div>
-        <h2 id="edit-dialog-title">Edit Fee Structure</h2>
+        <h2 id="upload-dialog-title">Upload Fee Sheet</h2>
+        <p>Choose Country → Institute → Course and attach the JPEG/image or PDF.</p>
+      </div>
+      <button type="button" class="fs-dialog-close" id="close-upload-dialog" aria-label="Close upload dialog">✕</button>
+    </div>
+
+    <form method="post" action="{% url 'web:fee-structure-upload' %}" enctype="multipart/form-data" id="fee-upload-form" aria-labelledby="upload-dialog-title" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+      {% csrf_token %}
+      <div class="fs-dialog-body">
+        <!-- 1. Country -->
+        <div class="fs-field">
+          <div class="fs-field-head">
+            <label for="upload-country-select">1. Country *</label>
+            <button type="button" class="fs-link-toggle" id="toggle-new-country" aria-expanded="false">+ Add new country</button>
+          </div>
+          <select id="upload-country-select" name="country_id">
+            <option value="">Select a country...</option>
+            {% for c in countries %}
+            <option value="{{ c.pk }}">{{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}</option>
+            {% endfor %}
+          </select>
+          <div class="fs-field-row" id="new-country-box" hidden>
+            <input type="text" id="new-country-name" name="new_country_name" maxlength="120" placeholder="New country name (e.g. Russia)">
+            <input type="text" id="new-country-code" name="new_country_code" maxlength="12" placeholder="Code (e.g. RU)" autocapitalize="characters">
+          </div>
+        </div>
+
+        <!-- 2. Institute -->
+        <div class="fs-field">
+          <div class="fs-field-head">
+            <label for="upload-institute-select">2. Institute *</label>
+            <button type="button" class="fs-link-toggle" id="toggle-new-institute" aria-expanded="false">+ Add new institute</button>
+          </div>
+          <select id="upload-institute-select" name="institute_id">
+            <option value="">Select a country first...</option>
+          </select>
+          <div class="fs-field-row" id="new-institute-box" hidden>
+            <input type="text" id="new-institute-name" name="new_institute_name" maxlength="200" placeholder="New institute name">
+            <input type="text" id="new-institute-city" name="new_institute_city" maxlength="120" placeholder="City (optional)">
+          </div>
+        </div>
+
+        <!-- 3. Course & Year -->
+        <div class="fs-field-row">
+          <div class="fs-field">
+            <label for="upload-course-input">3. Course *</label>
+            <input type="hidden" name="course_preset" value="__CUSTOM__">
+            <input type="text" id="upload-course-input" name="course_name" required maxlength="160" placeholder="e.g. MBBS, BDS, MBA">
+          </div>
+          <div class="fs-field">
+            <label for="upload-academic-year">Academic Year</label>
+            <input type="text" id="upload-academic-year" name="academic_year" maxlength="40" placeholder="e.g. 2026-27">
+          </div>
+        </div>
+        <div class="fs-quick-chips" role="group" aria-label="Quick course suggestions">
+          {% for preset in common_courses %}
+          <button type="button" class="fs-chip-btn" data-course="{{ preset }}" aria-pressed="false">{{ preset }}</button>
+          {% endfor %}
+        </div>
+
+        <!-- 4. File Upload -->
+        <div class="fs-field">
+          <label for="upload-fee-file">4. Fee Sheet File (JPEG, PNG, WebP or PDF) *</label>
+          <div class="fs-file-box">
+            <input type="file" id="upload-fee-file" name="fee_file" required accept=".jpg,.jpeg,.png,.webp,.pdf">
+            <small style="color:var(--ws-muted);">Verified JPEG/PNG/WebP image or PDF · Max 15 MB</small>
+            <span class="fs-file-live" id="upload-file-live" role="status"></span>
+          </div>
+        </div>
+
+        <!-- Optional Notes -->
+        <div class="fs-field">
+          <label for="upload-notes">Notes for Callers (optional)</label>
+          <textarea id="upload-notes" name="notes" rows="2" maxlength="2000" placeholder="Hostel fee, scholarship, installment info..."></textarea>
+        </div>
+
+        <div class="fs-error-msg" id="upload-form-error" role="alert" hidden></div>
+      </div>
+
+      <div class="fs-dialog-foot">
+        <button type="button" class="fs-btn" id="cancel-upload-dialog">Cancel</button>
+        <button type="submit" class="fs-btn primary" id="submit-upload-btn">Upload Fee Sheet</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- Admin Edit / Replace Modal -->
+<dialog id="fee-edit-dialog" class="fs-dialog" closedby="any" aria-labelledby="edit-dialog-title">
+  <div class="fs-dialog-inner">
+    <div class="fs-dialog-head">
+      <div>
+        <h2 id="edit-dialog-title">Edit Fee Sheet</h2>
         <p id="edit-dialog-sub"></p>
       </div>
-      <button type="button" class="notice-close-btn" id="close-edit-dialog" aria-label="Close edit dialog">✕</button>
+      <button type="button" class="fs-dialog-close" id="close-edit-dialog" aria-label="Close edit dialog">✕</button>
     </div>
-    <form method="post" action="" enctype="multipart/form-data" id="fee-edit-form" class="fee-dialog-body" aria-labelledby="edit-dialog-title">
+    <form method="post" action="" enctype="multipart/form-data" id="fee-edit-form" aria-labelledby="edit-dialog-title" style="display:flex; flex-direction:column; flex:1; min-height:0;">
       {% csrf_token %}
       <input type="hidden" name="filter_country" value="{{ selected_country_id }}">
       <input type="hidden" name="filter_institute" value="{{ selected_institute_id }}">
-      <input type="hidden" name="filter_course" value="{{ selected_course }}">
       <input type="hidden" name="filter_q" value="{{ search_q }}">
-      <div class="form-grid" style="gap: 14px;">
-        <div class="field span-two">
-          <label for="edit-course-name">Course Name <span aria-hidden="true">*</span></label>
-          <input type="text" id="edit-course-name" name="course_name" required maxlength="160">
+      <div class="fs-dialog-body">
+        <div class="fs-field-row">
+          <div class="fs-field">
+            <label for="edit-course-name">Course *</label>
+            <input type="text" id="edit-course-name" name="course_name" required maxlength="160">
+          </div>
+          <div class="fs-field">
+            <label for="edit-academic-year">Academic Year</label>
+            <input type="text" id="edit-academic-year" name="academic_year" maxlength="40" placeholder="2026-27">
+          </div>
         </div>
-        <div class="field">
-          <label for="edit-academic-year">Academic Year</label>
-          <input type="text" id="edit-academic-year" name="academic_year" maxlength="40" placeholder="e.g. 2026-27">
-        </div>
-        <div class="field">
-          <label for="edit-title">Sheet Label</label>
+        <div class="fs-field">
+          <label for="edit-title">Sheet Label (optional)</label>
           <input type="text" id="edit-title" name="title" maxlength="200">
         </div>
-        <div class="field span-two">
-          <label for="edit-notes">Caller Guidance Notes</label>
+        <div class="fs-field">
+          <label for="edit-notes">Notes for Callers</label>
           <textarea id="edit-notes" name="notes" rows="3" maxlength="2000"></textarea>
         </div>
-        <div class="field span-two">
-          <label for="edit-fee-file">Replace Fee File (optional)</label>
+        <div class="fs-field">
+          <label for="edit-fee-file">Replace File (optional)</label>
           <input type="file" id="edit-fee-file" name="fee_file" accept=".jpg,.jpeg,.png,.webp,.pdf">
-          <small class="muted" id="edit-current-file"></small>
+          <small style="color:var(--ws-muted);" id="edit-current-file"></small>
         </div>
       </div>
-      <div class="form-actions" style="margin-top: 20px;">
-        <button type="button" class="button" id="cancel-edit-dialog">Cancel</button>
-        <button type="submit" class="button primary" id="save-edit-btn">Save Changes</button>
+      <div class="fs-dialog-foot">
+        <button type="button" class="fs-btn" id="cancel-edit-dialog">Cancel</button>
+        <button type="submit" class="fs-btn primary">Save Changes</button>
       </div>
     </form>
+  </div>
+</dialog>
+
+<!-- Admin Manage Directory Modal (Countries & Institutes) -->
+<dialog id="fee-directory-dialog" class="fs-dialog" closedby="any" aria-labelledby="dir-dialog-title">
+  <div class="fs-dialog-inner">
+    <div class="fs-dialog-head">
+      <div>
+        <h2 id="dir-dialog-title">Manage Directory</h2>
+        <p>Add or remove countries and institutes. Deleting removes linked fee sheets.</p>
+      </div>
+      <button type="button" class="fs-dialog-close" id="close-dir-dialog" aria-label="Close directory dialog">✕</button>
+    </div>
+    <div class="fs-dialog-body">
+      <div class="fs-dir-tabs" role="tablist">
+        <button type="button" class="fs-dir-tab active" role="tab" aria-selected="true" data-dir-tab="countries">Countries ({{ total_countries }})</button>
+        <button type="button" class="fs-dir-tab" role="tab" aria-selected="false" data-dir-tab="institutes">Institutes ({{ total_institutes }})</button>
+      </div>
+
+      <div id="dir-pane-countries" class="fs-dir-pane">
+        <form method="post" action="{% url 'web:fee-country-create' %}" class="fs-dir-form" aria-label="Add country">
+          {% csrf_token %}
+          <input type="text" name="name" required maxlength="120" placeholder="Country name (e.g. Russia)">
+          <input type="text" name="code" maxlength="12" placeholder="Code (RU)" style="max-width:96px;" autocapitalize="characters">
+          <button type="submit" class="fs-btn primary sm">Add</button>
+        </form>
+        <div class="fs-dir-list">
+          {% for c in countries %}
+          <div class="fs-dir-item">
+            <div>
+              <strong>{{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}</strong>
+              <small>{{ c.institute_count }} institute{{ c.institute_count|pluralize }} · {{ c.fee_count }} sheet{{ c.fee_count|pluralize }}</small>
+            </div>
+            <form method="post" action="{% url 'web:fee-country-delete' c.pk %}" class="js-confirm-delete" data-confirm-msg="Delete '{{ c.name }}' and all {{ c.fee_count }} linked fee sheet(s)?">
+              {% csrf_token %}
+              <button type="submit" class="fs-btn sm danger">Delete</button>
+            </form>
+          </div>
+          {% empty %}
+          <p style="color:var(--ws-muted); font-size:13px; margin:6px 0;">No countries added yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div id="dir-pane-institutes" class="fs-dir-pane" hidden>
+        <form method="post" action="{% url 'web:fee-institute-create' %}" class="fs-dir-form" aria-label="Add institute">
+          {% csrf_token %}
+          <select name="country_id" required>
+            <option value="">Country</option>
+            {% for c in countries %}
+            <option value="{{ c.pk }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="name" required maxlength="200" placeholder="Institute name">
+          <input type="text" name="city" maxlength="120" placeholder="City (optional)">
+          <button type="submit" class="fs-btn primary sm">Add</button>
+        </form>
+        <div class="fs-dir-list">
+          {% for inst in all_institutes %}
+          <div class="fs-dir-item">
+            <div>
+              <strong>{{ inst.name }}</strong>
+              <small>{{ inst.country.name }}{% if inst.city %} · {{ inst.city }}{% endif %} · {{ inst.fee_count }} sheet{{ inst.fee_count|pluralize }}</small>
+            </div>
+            <form method="post" action="{% url 'web:fee-institute-delete' inst.pk %}" class="js-confirm-delete" data-confirm-msg="Delete '{{ inst.name }}' and its {{ inst.fee_count }} fee sheet(s)?">
+              {% csrf_token %}
+              <button type="submit" class="fs-btn sm danger">Delete</button>
+            </form>
+          </div>
+          {% empty %}
+          <p style="color:var(--ws-muted); font-size:13px; margin:6px 0;">No institutes added yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
   </div>
 </dialog>
 {% endif %}
@@ -737,251 +1510,238 @@
 (function () {
   var dataEl = document.getElementById('institutes-by-country-data');
   var institutesByCountry = {};
-  try {
-    institutesByCountry = JSON.parse(dataEl ? dataEl.textContent : '{}');
-  } catch (e) {
-    institutesByCountry = {};
-  }
+  try { institutesByCountry = JSON.parse(dataEl ? dataEl.textContent : '{}'); } catch (e) { institutesByCountry = {}; }
 
-  // Fallback for Safari/older browsers lacking <dialog closedby="any">
-  function enableLightDismissFallback(dialogEl) {
+  // Safari fallback for <dialog closedby="any">
+  function enableLightDismiss(dialogEl) {
     if (!dialogEl || ('closedBy' in HTMLDialogElement.prototype)) return;
-    dialogEl.addEventListener('click', function (event) {
-      if (event.target !== dialogEl) return;
-      var rect = dialogEl.getBoundingClientRect();
-      var inside =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
+    dialogEl.addEventListener('click', function (ev) {
+      if (ev.target !== dialogEl) return;
+      var r = dialogEl.getBoundingClientRect();
+      var inside = r.top <= ev.clientY && ev.clientY <= r.top + r.height && r.left <= ev.clientX && ev.clientX <= r.left + r.width;
       if (!inside) dialogEl.close();
     });
   }
 
-  function populateInstitutes(selectEl, countryId, selectedInstId, emptyLabel) {
+  function populateInstitutes(selectEl, countryId, selectedInstId) {
     if (!selectEl) return;
     selectEl.innerHTML = '';
-    var defaultOpt = document.createElement('option');
-    defaultOpt.value = '';
-    defaultOpt.textContent = emptyLabel;
-    selectEl.appendChild(defaultOpt);
-
-    var list = [];
-    if (countryId && institutesByCountry[countryId]) {
-      list = institutesByCountry[countryId];
-    } else if (!countryId && emptyLabel === 'All Institutes') {
-      Object.keys(institutesByCountry).forEach(function (cid) {
-        (institutesByCountry[cid] || []).forEach(function (inst) { list.push(inst); });
-      });
-    }
-
+    var def = document.createElement('option');
+    def.value = '';
+    def.textContent = countryId ? 'Select an institute...' : 'Select a country first...';
+    selectEl.appendChild(def);
+    var list = (countryId && institutesByCountry[countryId]) ? institutesByCountry[countryId] : [];
     list.forEach(function (inst) {
       var opt = document.createElement('option');
       opt.value = String(inst.id);
       opt.textContent = inst.city ? (inst.name + ' (' + inst.city + ')') : inst.name;
-      if (selectedInstId && String(inst.id) === String(selectedInstId)) {
-        opt.selected = true;
-      }
+      if (selectedInstId && String(inst.id) === String(selectedInstId)) opt.selected = true;
       selectEl.appendChild(opt);
     });
   }
 
-  // Filter Bar Country -> Institute cascade (does not auto-submit)
-  var filterCountry = document.getElementById('filter-country');
-  var filterInstitute = document.getElementById('filter-institute');
-  if (filterCountry && filterInstitute) {
-    filterCountry.addEventListener('change', function () {
-      populateInstitutes(filterInstitute, filterCountry.value, '', 'All Institutes');
-    });
-  }
-
-  // Admin Upload Panel controls
-  var uploadPanel = document.getElementById('fee-upload-panel');
-  var toggleUploadBtn = document.getElementById('toggle-upload-btn');
-  var closeUploadBtn = document.getElementById('close-upload-btn');
-  var cancelUploadBtn = document.getElementById('cancel-upload-btn');
-  var dirPanel = document.getElementById('fee-directory-panel');
-  var toggleDirBtn = document.getElementById('toggle-directory-btn');
-  var closeDirBtn = document.getElementById('close-directory-btn');
-
-  function setPanelVisible(panel, btn, visible) {
-    if (!panel) return;
-    panel.hidden = !visible;
-    if (btn) btn.setAttribute('aria-expanded', visible ? 'true' : 'false');
-  }
-
-  if (toggleUploadBtn && uploadPanel) {
-    toggleUploadBtn.addEventListener('click', function () {
-      setPanelVisible(uploadPanel, toggleUploadBtn, uploadPanel.hidden);
-    });
-  }
-  if (closeUploadBtn) closeUploadBtn.addEventListener('click', function () { setPanelVisible(uploadPanel, toggleUploadBtn, false); });
-  if (cancelUploadBtn) cancelUploadBtn.addEventListener('click', function () { setPanelVisible(uploadPanel, toggleUploadBtn, false); });
-  if (toggleDirBtn && dirPanel) {
-    toggleDirBtn.addEventListener('click', function () {
-      setPanelVisible(dirPanel, toggleDirBtn, dirPanel.hidden);
-    });
-  }
-  if (closeDirBtn) closeDirBtn.addEventListener('click', function () { setPanelVisible(dirPanel, toggleDirBtn, false); });
-
-  // Upload Form Country -> Institute cascade
+  // Upload Dialog
+  var uploadDialog = document.getElementById('fee-upload-dialog');
+  enableLightDismiss(uploadDialog);
   var uploadCountry = document.getElementById('upload-country-select');
   var uploadInstitute = document.getElementById('upload-institute-select');
   var toggleNewCountry = document.getElementById('toggle-new-country');
   var newCountryBox = document.getElementById('new-country-box');
   var newCountryInput = document.getElementById('new-country-name');
-  var toggleNewInstitute = document.getElementById('toggle-new-institute');
-  var newInstituteBox = document.getElementById('new-institute-box');
-  var newInstituteInput = document.getElementById('new-institute-name');
+  var toggleNewInst = document.getElementById('toggle-new-institute');
+  var newInstBox = document.getElementById('new-institute-box');
+  var newInstInput = document.getElementById('new-institute-name');
+  var courseInput = document.getElementById('upload-course-input');
+  var fileInput = document.getElementById('upload-fee-file');
+  var fileLive = document.getElementById('upload-file-live');
+  var uploadErr = document.getElementById('upload-form-error');
+  var submitUploadBtn = document.getElementById('submit-upload-btn');
 
-  if (uploadCountry && uploadInstitute) {
-    populateInstitutes(
-      uploadInstitute,
-      uploadCountry.value,
-      '{{ selected_institute_id|escapejs }}',
-      uploadCountry.value ? '-- Choose institute --' : '-- Select country first --'
-    );
+  function setInlineMode(toggleBtn, selectEl, boxEl, focusEl, showNew) {
+    if (!boxEl || !toggleBtn) return;
+    boxEl.hidden = !showNew;
+    if (selectEl) selectEl.hidden = showNew;
+    toggleBtn.setAttribute('aria-expanded', showNew ? 'true' : 'false');
+    toggleBtn.textContent = showNew
+      ? 'Choose existing instead'
+      : (toggleBtn.id === 'toggle-new-country' ? '+ Add new country' : '+ Add new institute');
+    if (showNew && focusEl) focusEl.focus();
+  }
+
+  document.querySelectorAll('.js-open-upload').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!uploadDialog) return;
+      var cid = btn.getAttribute('data-country') || '';
+      var iid = btn.getAttribute('data-institute') || '';
+      var noCountries = uploadCountry && uploadCountry.options.length <= 1;
+
+      setInlineMode(toggleNewCountry, uploadCountry, newCountryBox, newCountryInput, noCountries);
+      if (uploadCountry && !noCountries) uploadCountry.value = cid;
+      populateInstitutes(uploadInstitute, cid, iid);
+
+      var noInsts = noCountries || (cid && (!institutesByCountry[cid] || institutesByCountry[cid].length === 0));
+      setInlineMode(toggleNewInst, uploadInstitute, newInstBox, newInstInput, Boolean(noInsts));
+
+      if (uploadErr) uploadErr.hidden = true;
+      uploadDialog.showModal();
+    });
+  });
+
+  ['close-upload-dialog', 'cancel-upload-dialog'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b && uploadDialog) b.addEventListener('click', function () { uploadDialog.close(); });
+  });
+
+  if (uploadCountry) {
     uploadCountry.addEventListener('change', function () {
-      populateInstitutes(
-        uploadInstitute,
-        uploadCountry.value,
-        '',
-        uploadCountry.value ? '-- Choose institute --' : '-- Select country first --'
-      );
-      if (uploadCountry.value && newCountryInput) {
-        newCountryInput.value = '';
+      populateInstitutes(uploadInstitute, uploadCountry.value, '');
+      var hasInsts = uploadCountry.value && institutesByCountry[uploadCountry.value] && institutesByCountry[uploadCountry.value].length > 0;
+      if (uploadCountry.value && !hasInsts) {
+        setInlineMode(toggleNewInst, uploadInstitute, newInstBox, newInstInput, true);
+      } else {
+        setInlineMode(toggleNewInst, uploadInstitute, newInstBox, newInstInput, false);
       }
     });
   }
 
-  if (toggleNewCountry && newCountryBox) {
+  if (toggleNewCountry) {
     toggleNewCountry.addEventListener('click', function () {
       var show = newCountryBox.hidden;
-      newCountryBox.hidden = !show;
-      toggleNewCountry.setAttribute('aria-expanded', show ? 'true' : 'false');
-      if (show && newCountryInput) newCountryInput.focus();
-    });
-  }
-  if (toggleNewInstitute && newInstituteBox) {
-    toggleNewInstitute.addEventListener('click', function () {
-      var show = newInstituteBox.hidden;
-      newInstituteBox.hidden = !show;
-      toggleNewInstitute.setAttribute('aria-expanded', show ? 'true' : 'false');
-      if (show && newInstituteInput) newInstituteInput.focus();
+      setInlineMode(toggleNewCountry, uploadCountry, newCountryBox, newCountryInput, show);
+      if (show) {
+        if (uploadCountry) uploadCountry.value = '';
+        setInlineMode(toggleNewInst, uploadInstitute, newInstBox, newInstInput, true);
+      } else {
+        if (newCountryInput) newCountryInput.value = '';
+      }
     });
   }
 
-  // Course Preset Chips
-  var courseInput = document.getElementById('upload-course-input');
-  var courseChips = document.querySelectorAll('.fee-course-chip');
-  courseChips.forEach(function (chip) {
+  if (toggleNewInst) {
+    toggleNewInst.addEventListener('click', function () {
+      var show = newInstBox.hidden;
+      setInlineMode(toggleNewInst, uploadInstitute, newInstBox, newInstInput, show);
+      if (show && uploadInstitute) uploadInstitute.value = '';
+      if (!show && newInstInput) newInstInput.value = '';
+    });
+  }
+
+  // Course preset chips
+  var chips = document.querySelectorAll('.fs-chip-btn');
+  chips.forEach(function (chip) {
     chip.addEventListener('click', function () {
       var val = chip.getAttribute('data-course') || '';
-      courseChips.forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
-      if (courseInput) {
-        courseInput.value = val;
-        courseInput.focus();
-      }
+      chips.forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+      if (courseInput) { courseInput.value = val; courseInput.focus(); }
     });
   });
   if (courseInput) {
     courseInput.addEventListener('input', function () {
-      var current = (courseInput.value || '').trim().toLowerCase();
-      courseChips.forEach(function (c) {
-        var match = (c.getAttribute('data-course') || '').toLowerCase() === current;
-        c.setAttribute('aria-pressed', match ? 'true' : 'false');
-      });
+      var cur = (courseInput.value || '').trim().toLowerCase();
+      chips.forEach(function (c) { c.setAttribute('aria-pressed', (c.getAttribute('data-course') || '').toLowerCase() === cur ? 'true' : 'false'); });
     });
   }
 
-  // File selection feedback
-  var fileInput = document.getElementById('upload-fee-file');
-  var fileLive = document.getElementById('upload-file-live');
   if (fileInput && fileLive) {
     fileInput.addEventListener('change', function () {
       var f = fileInput.files && fileInput.files[0];
-      if (!f) {
-        fileLive.style.display = 'none';
-        fileLive.textContent = '';
-        return;
-      }
-      var mb = (f.size / (1024 * 1024)).toFixed(2);
+      if (!f) { fileLive.style.display = 'none'; fileLive.textContent = ''; return; }
       fileLive.style.display = 'block';
-      fileLive.textContent = 'Selected: ' + f.name + ' (' + mb + ' MB)';
+      fileLive.textContent = 'Ready: ' + f.name + ' (' + (f.size / (1024 * 1024)).toFixed(2) + ' MB)';
     });
   }
 
-  // Upload form client validation + double-submit guard
   var uploadForm = document.getElementById('fee-upload-form');
-  var uploadErr = document.getElementById('upload-form-error');
-  var submitUploadBtn = document.getElementById('submit-upload-btn');
   if (uploadForm) {
     uploadForm.addEventListener('submit', function (e) {
-      var hasCountry = (uploadCountry && uploadCountry.value) || (newCountryInput && newCountryInput.value.trim());
-      var hasInst = (uploadInstitute && uploadInstitute.value) || (newInstituteInput && newInstituteInput.value.trim());
+      var hasCountry = (uploadCountry && !uploadCountry.hidden && uploadCountry.value) || (newCountryInput && newCountryInput.value.trim());
+      var hasInst = (uploadInstitute && !uploadInstitute.hidden && uploadInstitute.value) || (newInstInput && newInstInput.value.trim());
       var hasCourse = courseInput && courseInput.value.trim();
       var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
       var msg = '';
-      if (!hasCountry) msg = 'Please select an existing country or enter a new country name.';
-      else if (!hasInst) msg = 'Please select an institute or enter a new institute name.';
-      else if (!hasCourse) msg = 'Please enter or pick a course name.';
-      else if (!hasFile) msg = 'Please choose a JPEG/PNG/WebP image or PDF fee structure file.';
+      if (!hasCountry) msg = 'Please select a country or add a new country name.';
+      else if (!hasInst) msg = 'Please select an institute or add a new institute name.';
+      else if (!hasCourse) msg = 'Please enter a course name.';
+      else if (!hasFile) msg = 'Please choose a JPEG, PNG, WebP, or PDF file.';
       else if (fileInput.files[0].size > 15 * 1024 * 1024) msg = 'File exceeds the 15 MB limit.';
 
       if (msg) {
         e.preventDefault();
-        if (uploadErr) {
-          uploadErr.textContent = msg;
-          uploadErr.hidden = false;
-        }
+        if (uploadErr) { uploadErr.textContent = msg; uploadErr.hidden = false; }
         return;
       }
       if (uploadErr) uploadErr.hidden = true;
-      if (submitUploadBtn) {
-        submitUploadBtn.disabled = true;
-        submitUploadBtn.textContent = 'Uploading...';
-      }
+      if (submitUploadBtn) { submitUploadBtn.disabled = true; submitUploadBtn.textContent = 'Uploading...'; }
     });
   }
 
-  // Preview Modal (<dialog closedby="any">)
+  // Edit Dialog
+  var editDialog = document.getElementById('fee-edit-dialog');
+  enableLightDismiss(editDialog);
+  var editForm = document.getElementById('fee-edit-form');
+  document.querySelectorAll('.js-open-edit').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!editDialog || !editForm) return;
+      editForm.action = btn.getAttribute('data-action') || '';
+      document.getElementById('edit-dialog-sub').textContent = btn.getAttribute('data-institute') || '';
+      document.getElementById('edit-course-name').value = btn.getAttribute('data-course') || '';
+      document.getElementById('edit-academic-year').value = btn.getAttribute('data-year') || '';
+      document.getElementById('edit-title').value = btn.getAttribute('data-title') || '';
+      document.getElementById('edit-notes').value = btn.getAttribute('data-notes') || '';
+      document.getElementById('edit-fee-file').value = '';
+      document.getElementById('edit-current-file').textContent = 'Current file: ' + (btn.getAttribute('data-filename') || '') + ' (leave empty to keep)';
+      editDialog.showModal();
+    });
+  });
+  ['close-edit-dialog', 'cancel-edit-dialog'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b && editDialog) b.addEventListener('click', function () { editDialog.close(); });
+  });
+
+  // Directory Dialog + Tabs
+  var dirDialog = document.getElementById('fee-directory-dialog');
+  enableLightDismiss(dirDialog);
+  var openDirBtn = document.getElementById('open-directory-btn');
+  var closeDirBtn = document.getElementById('close-dir-dialog');
+  if (openDirBtn && dirDialog) openDirBtn.addEventListener('click', function () { dirDialog.showModal(); });
+  if (closeDirBtn && dirDialog) closeDirBtn.addEventListener('click', function () { dirDialog.close(); });
+  document.querySelectorAll('.fs-dir-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      var target = tab.getAttribute('data-dir-tab');
+      document.querySelectorAll('.fs-dir-tab').forEach(function (t) {
+        var active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      var cPane = document.getElementById('dir-pane-countries');
+      var iPane = document.getElementById('dir-pane-institutes');
+      if (cPane) cPane.hidden = target !== 'countries';
+      if (iPane) iPane.hidden = target !== 'institutes';
+    });
+  });
+
+  // Preview Lightbox Dialog
   var previewDialog = document.getElementById('fee-preview-dialog');
-  enableLightDismissFallback(previewDialog);
-  var previewTitle = document.getElementById('preview-dialog-title');
-  var previewSub = document.getElementById('preview-dialog-sub');
+  enableLightDismiss(previewDialog);
   var previewStage = document.getElementById('preview-stage');
-  var previewNotes = document.getElementById('preview-notes');
-  var previewOpenTab = document.getElementById('preview-open-tab');
-  var previewDownloadBtn = document.getElementById('preview-download-btn');
-  var closePreviewBtn = document.getElementById('close-preview-dialog');
-  var closePreviewFoot = document.getElementById('close-preview-dialog-foot');
-
-  function closePreview() {
-    if (previewDialog && previewDialog.open) previewDialog.close();
-  }
   if (previewDialog) {
-    previewDialog.addEventListener('close', function () {
-      if (previewStage) previewStage.innerHTML = '';
-    });
+    previewDialog.addEventListener('close', function () { if (previewStage) previewStage.innerHTML = ''; });
   }
-  if (closePreviewBtn) closePreviewBtn.addEventListener('click', closePreview);
-  if (closePreviewFoot) closePreviewFoot.addEventListener('click', closePreview);
-
+  ['close-preview-dialog', 'close-preview-dialog-foot'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b && previewDialog) b.addEventListener('click', function () { previewDialog.close(); });
+  });
   document.querySelectorAll('.js-open-preview').forEach(function (btn) {
     btn.addEventListener('click', function () {
       if (!previewDialog || !previewStage) return;
       var url = btn.getAttribute('data-url') || '';
       var dlUrl = btn.getAttribute('data-download-url') || url;
-      var fileType = btn.getAttribute('data-file-type') || 'pdf';
+      var fileType = btn.getAttribute('data-file-type') || 'image';
       var title = btn.getAttribute('data-title') || 'Fee Structure';
-      var subtitle = btn.getAttribute('data-subtitle') || '';
-      var notes = (btn.getAttribute('data-notes') || '').trim();
-
-      if (previewTitle) previewTitle.textContent = title;
-      if (previewSub) previewSub.textContent = subtitle;
-      if (previewOpenTab) previewOpenTab.href = url;
-      if (previewDownloadBtn) previewDownloadBtn.href = dlUrl;
-
+      document.getElementById('preview-dialog-title').textContent = title;
+      document.getElementById('preview-dialog-sub').textContent = btn.getAttribute('data-subtitle') || '';
+      document.getElementById('preview-open-tab').href = url;
+      document.getElementById('preview-download-btn').href = dlUrl;
       previewStage.innerHTML = '';
       if (fileType === 'image') {
         var img = document.createElement('img');
@@ -994,62 +1754,14 @@
         iframe.title = title;
         previewStage.appendChild(iframe);
       }
-
-      if (previewNotes) {
-        if (notes) {
-          previewNotes.textContent = 'Notes: ' + notes;
-          previewNotes.hidden = false;
-        } else {
-          previewNotes.hidden = true;
-          previewNotes.textContent = '';
-        }
-      }
       previewDialog.showModal();
     });
   });
 
-  // Edit / Replace File Modal (<dialog closedby="any">)
-  var editDialog = document.getElementById('fee-edit-dialog');
-  enableLightDismissFallback(editDialog);
-  var editForm = document.getElementById('fee-edit-form');
-  var editSub = document.getElementById('edit-dialog-sub');
-  var editCourse = document.getElementById('edit-course-name');
-  var editYear = document.getElementById('edit-academic-year');
-  var editTitle = document.getElementById('edit-title');
-  var editNotes = document.getElementById('edit-notes');
-  var editCurrentFile = document.getElementById('edit-current-file');
-  var editFile = document.getElementById('edit-fee-file');
-  var closeEditBtn = document.getElementById('close-edit-dialog');
-  var cancelEditBtn = document.getElementById('cancel-edit-dialog');
-
-  function closeEdit() {
-    if (editDialog && editDialog.open) editDialog.close();
-  }
-  if (closeEditBtn) closeEditBtn.addEventListener('click', closeEdit);
-  if (cancelEditBtn) cancelEditBtn.addEventListener('click', closeEdit);
-
-  document.querySelectorAll('.js-open-edit').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (!editDialog || !editForm) return;
-      editForm.action = btn.getAttribute('data-action') || '';
-      if (editSub) editSub.textContent = btn.getAttribute('data-institute') || '';
-      if (editCourse) editCourse.value = btn.getAttribute('data-course') || '';
-      if (editYear) editYear.value = btn.getAttribute('data-year') || '';
-      if (editTitle) editTitle.value = btn.getAttribute('data-title') || '';
-      if (editNotes) editNotes.value = btn.getAttribute('data-notes') || '';
-      if (editFile) editFile.value = '';
-      if (editCurrentFile) {
-        editCurrentFile.textContent = 'Current file: ' + (btn.getAttribute('data-filename') || '') + ' (leave empty to keep current file)';
-      }
-      editDialog.showModal();
-    });
-  });
-
-  // Confirm delete handlers
+  // Delete confirmations
   document.querySelectorAll('.js-confirm-delete').forEach(function (form) {
     form.addEventListener('submit', function (e) {
-      var msg = form.getAttribute('data-confirm-msg') || 'Are you sure you want to delete this item?';
-      if (!window.confirm(msg)) {
+      if (!window.confirm(form.getAttribute('data-confirm-msg') || 'Are you sure you want to delete this item?')) {
         e.preventDefault();
       }
     });

@@ -116,8 +116,10 @@ def fee_structures_page(request):
 
     selected_country_id = (request.GET.get('country') or '').strip()
     selected_institute_id = (request.GET.get('institute') or '').strip()
+    selected_fee_id = (request.GET.get('fee') or '').strip()
     selected_course = (request.GET.get('course') or '').strip()
     search_q = (request.GET.get('q') or '').strip()
+    view_mode = (request.GET.get('view') or '').strip().lower()
 
     countries = list(
         FeeCountry.objects.filter(is_active=True)
@@ -141,9 +143,47 @@ def fee_structures_page(request):
         .order_by('country__sort_order', 'country__name', 'name')
     )
 
-    # Filtered institutes dropdown for currently selected country
+    all_active_fees = list(
+        FeeStructure.objects.filter(
+            is_active=True,
+            institute__is_active=True,
+            institute__country__is_active=True,
+        )
+        .select_related('institute', 'institute__country', 'uploaded_by')
+        .order_by('institute__country__sort_order', 'institute__country__name', 'institute__name', 'course_name', '-updated_at')
+    )
+
+    # Group institutes by country and fees by institute in-memory (zero N+1 queries)
+    inst_by_country_objs = {}
+    for inst in all_institutes:
+        inst_by_country_objs.setdefault(inst.country_id, []).append(inst)
+        inst.course_items = []
+
+    inst_lookup = {inst.id: inst for inst in all_institutes}
+    for fee in all_active_fees:
+        parent_inst = inst_lookup.get(fee.institute_id)
+        if parent_inst is not None:
+            parent_inst.course_items.append(fee)
+
+    for c in countries:
+        c_insts = inst_by_country_objs.get(c.id, [])
+        c.preview_institutes = c_insts[:3]
+        c.extra_institute_count = max(0, len(c_insts) - 3)
+
+    # Resolve selected objects cleanly
+    selected_country = None
     if selected_country_id.isdigit():
-        filtered_institutes = [i for i in all_institutes if i.country_id == int(selected_country_id)]
+        selected_country = next((c for c in countries if c.id == int(selected_country_id)), None)
+
+    selected_institute = None
+    if selected_institute_id.isdigit():
+        selected_institute = inst_lookup.get(int(selected_institute_id))
+        if selected_institute and not selected_country:
+            selected_country = next((c for c in countries if c.id == selected_institute.country_id), None)
+            selected_country_id = str(selected_institute.country_id)
+
+    if selected_country:
+        filtered_institutes = inst_by_country_objs.get(selected_country.id, [])
     else:
         filtered_institutes = all_institutes
 
@@ -157,8 +197,8 @@ def fee_structures_page(request):
         .order_by('institute__country__sort_order', 'institute__country__name', 'institute__name', 'course_name', '-updated_at')
     )
 
-    total_fee_count = qs.count()
-    total_pdf_count = qs.filter(mime_type='application/pdf').count()
+    total_fee_count = len(all_active_fees)
+    total_pdf_count = sum(1 for f in all_active_fees if f.mime_type == 'application/pdf')
     total_image_count = total_fee_count - total_pdf_count
 
     if selected_country_id.isdigit():
@@ -166,7 +206,6 @@ def fee_structures_page(request):
     if selected_institute_id.isdigit():
         qs = qs.filter(institute_id=int(selected_institute_id))
 
-    # Distinct courses available in the current Country/Institute scope
     available_courses = list(
         qs.values_list('course_name', flat=True).distinct().order_by('course_name')
     )
@@ -185,6 +224,29 @@ def fee_structures_page(request):
         )
 
     fee_items = list(qs)
+
+    # Step 3 active fee sheet when browsing an institute
+    institute_courses = selected_institute.course_items if selected_institute else []
+    active_fee = None
+    if institute_courses:
+        if selected_fee_id.isdigit():
+            active_fee = next((f for f in institute_courses if f.id == int(selected_fee_id)), None)
+        if not active_fee and selected_course:
+            active_fee = next((f for f in institute_courses if f.course_name.lower() == selected_course.lower()), None)
+        if not active_fee:
+            active_fee = institute_courses[0]
+
+    # Determine simple display stage
+    if search_q:
+        browse_stage = 'search'
+    elif view_mode == 'all' or (selected_course and not selected_institute):
+        browse_stage = 'all'
+    elif selected_institute:
+        browse_stage = 'course'
+    elif selected_country:
+        browse_stage = 'institute'
+    else:
+        browse_stage = 'country'
 
     institutes_by_country = {}
     for inst in all_institutes:
@@ -205,6 +267,12 @@ def fee_structures_page(request):
         available_courses=available_courses,
         common_courses=COMMON_FEE_COURSES,
         fee_items=fee_items,
+        selected_country=selected_country,
+        selected_institute=selected_institute,
+        institute_courses=institute_courses,
+        active_fee=active_fee,
+        browse_stage=browse_stage,
+        view_mode=view_mode,
         selected_country_id=selected_country_id,
         selected_institute_id=selected_institute_id,
         selected_course=selected_course,
